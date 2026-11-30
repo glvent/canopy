@@ -10,14 +10,13 @@ rendering/input release record below describes the earlier six-example baseline.
 All individual examples have since been replaced by `examples/showcase/`; the
 example counts in these records describe the code that existed when they ran.
 
-Final local checks ran on 2026-09-05. This record describes executed checks;
-the configured Windows CI jobs have not run in this workspace. Stable parity
-remains gated on those jobs. See [parity](../parity.md) for behavior coverage and
+The local baseline ran on 2026-09-05. A later 12-job CI run passed on
+Windows, Linux and macOS. See [Windows validation](windows.md) for the run and its scope. See [parity](../parity.md) for behavior coverage and
 known upstream quirks.
 
 ## Package matrix
 
-Each passing combination ran all 22 `tests/**/test_*.nim` files and compiled all
+Each local combination ran all 22 `tests/**/test_*.nim` files and compiled all
 six examples. Platform-specific tests execute only on their matching OS; the
 Windows test's non-Windows branch does not count as Windows validation.
 
@@ -27,7 +26,6 @@ Windows test's non-Windows branch does not count as Windows validation.
 | macOS 27.0, Apple M4 arm64 | 2.2.10 | pass | pass |
 | Linux arm64, `nimlang/nim:2.2.0` container | 2.2.0 | pass | pass |
 | Linux arm64, `nimlang/nim:2.2.10` container | 2.2.10 | pass | pass |
-| Windows 10/11 / CI `windows-latest` | 2.2.0, 2.2.10 | runtime pending | runtime pending |
 
 Reproduce from the repository root with the selected Nim on `PATH`:
 
@@ -77,11 +75,7 @@ Nim 2.2.0 and 2.2.10, ARC and ORC, successfully generated Windows amd64 C for
 `test_windows.nim` and all six examples. Imported Win32 member spellings were
 inspected in generated C. This is neither a C compile/link nor a Windows run.
 The console tests allocate/open a real console, validate modes and rollback,
-and inject a key through `WriteConsoleInputW`; their actual execution remains
-the release gate. See [Windows validation](windows.md).
-
-The checked-in workflow configures all 12 OS/version/manager combinations.
-No remote workflow result is claimed.
+and inject a key through `WriteConsoleInputW`; all four subsequent Windows CI jobs ran these tests successfully. See [Windows validation](windows.md).
 
 ## Independent references and release artifacts
 
@@ -106,6 +100,4 @@ No remote workflow result is claimed.
   `90160057`. Timings are recorded as local measurements without a comparative
   performance claim.
 
-Implementation is complete against the audited stable API target. Actual
-Windows execution is the remaining acceptance step before declaring stable
-cross-platform parity.
+Implementation is complete against the audited stable API target. Native Windows CI has since satisfied the runtime gate.

@@ -24,7 +24,7 @@ specific fixture evidence are separated in [upstream-inventory.md](upstream-inve
 conversions. Terminal `applyBuffer`/`applyBufferWithCursor` and calendar metrics
 were also corrected during final audit; terminal transaction/oracle tests and
 384 independent upstream metric cases cover them. No known implementation
-finding remains open; Windows execution remains a release acceptance gate.
+finding remains open. Native Windows results are recorded in [Windows validation](../validation/windows.md).
 
 ## Native equivalents, not missing operations
 
@@ -100,4 +100,4 @@ claims; blocks without a fill render exactly as upstream, which the block matrix
 `canopy/ui/animation/index` adds native tweens, easing, timelines, analytical springs,
 scheduling, buffer transitions and reduced motion. These are Canopy extensions,
 not Ratatui compatibility claims. See [animation contracts](../animation.md) and
-[validation](../validation/animation.md); Windows runtime acceptance remains open.
+[validation](../validation/animation.md).

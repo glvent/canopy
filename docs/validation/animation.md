@@ -1,7 +1,7 @@
 # Animation validation
 
 Executed on 2026-09-05, macOS arm64. Animation is a Canopy extension; this
-record does not change Ratatui parity or the Windows runtime acceptance gate.
+record describes the initial animation checks and subsequent native CI results.
 
 ## Numerical and integration checks
 
@@ -52,10 +52,9 @@ nimble bench
 Both animation tests and both affected examples generated Windows amd64 C
 successfully under Nim 2.2.0/2.2.10 and ARC/ORC. This is not C linking or runtime
 validation. The existing CI matrix includes the new tests and example through
-the glob-based runner. No Windows host was available for execution; the existing
-[Windows runtime gate](windows.md) remains open. Linux animation
-runtime tests were not executed in this change; prior rendering/input Linux
-results in the main validation record remain historical.
+the glob-based runner. The initial checks generated C locally. The later CI matrix ran both animation
+test files on Windows and Linux under both compilers and memory managers.
+See [Windows validation](windows.md).
 
 ## Local benchmarks
 
