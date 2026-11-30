@@ -128,12 +128,14 @@ suite "native filled blocks":
     var buf = initBuffer(initRect(0, 0, 6, 4))
     for cell in buf.content.mitems: cell.bg = green
     filledBlock(ColorKind.Blue).render(buf.area, buf)
-    check buf[0, 0].symbol == "▗"
-    check buf[5, 0].symbol == "▖"
-    check buf[0, 3].symbol == "▝"
-    check buf[5, 3].symbol == "▘"
+    check buf[0, 0].symbol == " "
+    check buf[5, 0].symbol == " "
+    check buf[0, 3].symbol == " "
+    check buf[5, 3].symbol == " "
     check buf[2, 0].symbol == "▄"
-    check buf[0, 1].symbol == "▐"
+    check buf[2, 3].symbol == "▀"
+    check buf[0, 1].symbol == "█"
+    check buf[5, 1].symbol == "█"
     for x in 0..5:
       check buf[x, 0].fg == blue and buf[x, 0].bg == green
       check buf[x, 3].fg == blue and buf[x, 3].bg == green

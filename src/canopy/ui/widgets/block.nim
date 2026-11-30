@@ -153,8 +153,13 @@ func withFill*(b: Block, color: Color): Block =
 
 func withFill*(b: Block, color: ColorKind): Block = b.withFill(style.color(color))
 func filledBlock*(color: Color): Block =
-  ## Solid panel with softened corners: quadrant half-block borders drawn in the fill color.
-  borderedBlock().withBorderType(BorderType.QuadrantInside).withFill(color)
+  ## Solid panel with softened corners: half-block top and bottom edges and full-block sides
+  ## drawn in the fill color, with blank corners. Each corner loses a notch one cell wide and
+  ## half a cell tall, which is roughly square on a 1:2 cell and reads as a rounded corner.
+  ## Quadrant corner glyphs would only square off a box inset by half a cell.
+  borderedBlock().withBorderSet(BorderSet(topLeft: " ", topRight: " ", bottomLeft: " ",
+    bottomRight: " ", verticalLeft: "█", verticalRight: "█", horizontalTop: "▄",
+    horizontalBottom: "▀")).withFill(color)
 
 func filledBlock*(color: ColorKind): Block = filledBlock(style.color(color))
 
