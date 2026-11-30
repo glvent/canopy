@@ -2,7 +2,7 @@
 
 Source baseline: `ratatui` 0.30.2, `ratatui-core` 0.1.2, `ratatui-widgets` 0.3.2. This inventory covers public, stable official APIs. Trait conversions and borrowed/owned duplicate implementations map to the same Nim value operation. Rust ABI, deprecated aliases, unstable-feature APIs, `no_std`, backend-specific crates other than the selected native terminal backend, and third-party widgets are outside scope.
 
-**Implemented** means the listed stable behavior has a native API or an explicitly stated Nim equivalent. Evidence describes the actual checks; it does not assert that every public field or every possible combination has an individual test. `R` means checked-in exact Ratatui fixture comparisons in `tests/reference/test_reference.nim`. See [api-gaps.md](api-gaps.md) for adaptations and limits, and [validation.md](../validation/README.md) for executed platform checks. Windows runtime acceptance is still open.
+**Implemented** means the listed stable behavior has a native API or an explicitly stated Nim equivalent. Evidence describes the actual checks; it does not assert that every public field or every possible combination has an individual test. `R` means checked-in exact Ratatui fixture comparisons in `tests/reference/test_reference.nim`. See [api-gaps.md](api-gaps.md) for adaptations and limits, and [validation.md](../validation/README.md) for executed platform checks.
 
 ## Core
 
@@ -34,10 +34,10 @@ Source baseline: `ratatui` 0.30.2, `ratatui-core` 0.1.2, `ratatui-widgets` 0.3.2
 | `CompletedFrame`: buffer, area, frame count | owning `CompletedFrame` snapshot | **implemented**, 204 terminal cases compare frame buffer/area/count; native counter wrap test |
 | `TerminalOptions`, `Viewport::{Fullscreen,Fixed,Inline}` | `TerminalOptions`, `Viewport` | **implemented**, all viewports in 204-case oracle |
 | `Terminal`: constructors, `backend/backend_mut`, `draw/try_draw`, `autoresize`, `resize`, `get_frame`, `flush`, `swap_buffers`, `current_buffer_mut`, `apply_buffer`, `apply_buffer_with_cursor`, `insert_before`, `clear`, `viewport_area`, `size`, `window_size`, cursor get/set/show/hide | `Terminal[B]`, public backend/viewportArea, `currentBufferMut`, matching camelCase operations; exceptions replace Rust Result | **implemented**, `test_terminal` transactions/manual presentation/failure recovery; 732 complete reference snapshots |
-| `init`, `restore`, panic hook and terminal mode restoration | explicit backend/terminal lifecycle and `withTerminal` finally cleanup; handled interrupts unwind through application scopes | **implemented**, `test_ansi`, `test_input`, real `test_pty`; native `test_windows` execution pending |
-| `Backend`: `draw`, `hide_cursor`, `show_cursor`, `get_cursor_position`, `set_cursor_position`, `clear`, `clear_region`, `append_lines`, `window_size`, `flush`; `ClearType`, `WindowSize` | documented generic backend contract plus scroll-region operations | **implemented**, ANSI bytes/errors, PTYs, exact TestBackend snapshots; Windows runtime gate |
+| `init`, `restore`, panic hook and terminal mode restoration | explicit backend/terminal lifecycle and `withTerminal` finally cleanup; handled interrupts unwind through application scopes | **implemented**, `test_ansi`, `test_input`, real `test_pty`; native `test_windows` passed |
+| `Backend`: `draw`, `hide_cursor`, `show_cursor`, `get_cursor_position`, `set_cursor_position`, `clear`, `clear_region`, `append_lines`, `window_size`, `flush`; `ClearType`, `WindowSize` | documented generic backend contract plus scroll-region operations | **implemented**, ANSI bytes/errors, PTYs, exact TestBackend snapshots; native Windows console tests |
 | `TestBackend`: `new`, `buffer`, `resize`, cursor/clear/draw, assertion/debug behavior | `backends/test.initTestBackend`, public buffer/history/scrollback and standard Nim assertions | **implemented**, `test_terminal`, `test_terminal_reference` |
-| `CrosstermBackend`: `new`, writer access, backend contract | `backends/ansi.initAnsiBackend`, public output/input files, native platform layer | **implemented**, macOS/Linux PTYs; Windows native tests and C generation, execution pending |
+| `CrosstermBackend`: `new`, writer access, backend contract | `backends/ansi.initAnsiBackend`, public output/input files, native platform layer | **implemented**, macOS/Linux PTYs; Windows native console tests |
 
 ## Widgets
 
@@ -67,8 +67,8 @@ Rendering evidence compares complete logical cells and relevant state. The named
 | Capability | Status and acceptance |
 |---|---|
 | Explicit color/style JSON independent of Rust serde | **done**, `test_foundation` |
-| Optional input: blocking/timed keyboard, mouse, resize, focus, bracketed paste; incremental fragmented UTF-8/escape parsing; enhanced capability flags; distinguish unsupported events | **implemented**, `test_input`, real `test_pty`; `test_windows` implemented, execution pending |
+| Optional input: blocking/timed keyboard, mouse, resize, focus, bracketed paste; incremental fragmented UTF-8/escape parsing; enhanced capability flags; distinguish unsupported events | **implemented**, `test_input`, real `test_pty`; `test_windows` passed natively |
 | Fullscreen/fixed/inline viewports, insertion above inline output, scrolling regions | **implemented**, exact terminal oracle plus native backend integration |
 | Examples: dashboard, gallery, inline output, custom widget, custom backend, keyboard input | **implemented** in the all-in-one `examples/showcase/` app (inline output via `--inline`, custom backend as its cell counter); compiled in CI |
-| macOS/Linux/Windows and Nim 2.2.0/2.2.10 ARC/ORC CI; benchmarks for layout/wrapping/table/diff | **configured** 12-job CI; macOS/Linux combinations executed locally; Windows execution pending. Native ARC/ORC workloads recorded in `benchmarks/README.md` |
+| macOS/Linux/Windows and Nim 2.2.0/2.2.10 ARC/ORC CI; benchmarks for layout/wrapping/table/diff | **passed** all 12 CI combinations. Native ARC/ORC workloads recorded in `benchmarks/README.md` |
 | API docs and Ratatui migration guide | **implemented**, `nimble docs`, `docs/guide.md`, `docs/migration.md`, backend/input guides |

@@ -19,7 +19,7 @@ Milestones are gates, not claims of parity. Check a box only after its acceptanc
 - [x] Test and ANSI backends, native POSIX/Windows lifecycle and scrolling implementation.
 - [x] Fullscreen/fixed/inline viewports and insertion above; 204-case upstream oracle.
 - [x] Lifecycle/failure checks on macOS/Linux; runnable keyboard example.
-- [ ] Execute Windows lifecycle/failure checks (release gate; tests and CI implemented).
+- [x] Execute Windows lifecycle and failure checks.
 
 ## 3. Widgets and supporting features
 - [x] Block, Paragraph, List, Table, Tabs.
@@ -36,10 +36,10 @@ Milestones are gates, not claims of parity. Check a box only after its acceptanc
 - [x] Configure macOS/Linux/Windows, Nim 2.2.0/2.2.10, ARC/ORC CI.
 - [x] Execute macOS/Linux tests and compile examples with both Nim versions and managers.
 - [x] Every stable upstream public operation mapped; evidence and limits recorded in parity matrix.
-- [ ] Execute Windows tests/examples with both Nim versions and managers.
-- [ ] Declare stable parity only after the remaining Windows release gate passes.
+- [x] Run the Windows tests and compile the showcase with both Nim versions and managers.
+- [ ] Declare stable parity for a release.
 
-Implementation and available-platform validation cover the complete plan. The unchecked Windows gate is explicit; no Windows host or remote CI run was available in this workspace. This does not prevent reviewing the implemented library, but it prevents a stable-parity release claim.
+The [Windows runtime gate](../validation/windows.md) passed. The package remains a development release.
 
 ## Ownership
 - Lead: package, geometry, style, text, buffer, umbrella exports, terminal integration, documentation, CI, final validation.
@@ -57,7 +57,7 @@ Workers own only assigned paths. Reassignment is recorded here or in the worker 
 ### Gate evidence
 - Foundation: Nim 2.2.10 ARC + ORC; official Unicode17 766 grapheme and 36,001 width cases; complete-cell reference adapters.
 - Layout: ARC + ORC; 391 upstream cases + 2,000 systematic cases + 18 reference cases. Five degenerate inputs have multiple upstream outputs due to randomized solver ordering. Native outputs occur among locked upstream outputs; sampled alternatives retained explicitly.
-- Terminal: 204 upstream cases / 732 snapshots plus transactional errors and counter wrapping; native ANSI/input/PTY suites pass on macOS/Linux. Native Windows lifecycle/input tests are implemented and compile to C with correct Win32 field aliases; execution pending.
+- Terminal: 204 upstream cases / 732 snapshots plus transactional errors and counter wrapping; native ANSI/input/PTY suites pass on macOS/Linux. Native Windows lifecycle and input tests passed in all four CI combinations.
 - Widgets: all 17 built-ins, state and supporting symbols have exact reference coverage. Final public-API audit added newline construction, ScrollbarSet interoperability, palette conversions, calendar dimensions and terminal apply-buffer APIs.
 - Release: six examples, isolated Nimble installation/consumer, API docs and benchmarks are delivered. [Validation record](../validation/README.md) lists actual platform/compiler checks; [parity](../parity.md) records limits.
 
@@ -74,6 +74,18 @@ Workers own only assigned paths. Reassignment is recorded here or in the worker 
 - [x] Clipped Unicode-safe buffer transitions and shared reduced motion.
 - [x] Interactive animation gallery, dashboard integration and separate API docs.
 - [x] Native compiler/ARC/ORC matrix, PTY controls, recovery checks and measured benchmarks.
-- [ ] Windows runtime acceptance remains open; C generation does not close this gate.
+- [x] Run the animation suites on Windows with both Nim versions and managers.
 
 See [animation contracts](../animation.md) and the [executed validation record](../validation/animation.md).
+
+## Canopy interaction extension
+
+- [x] Contracts: identity, frame registration, focus, modals, routing, keymaps and text units.
+- [x] Focus manager, scopes, modal stack, hit testing and pointer capture.
+- [x] Configurable keymaps with contexts, override layers and legacy-encoding normalization.
+- [x] Unicode-aware editing model, `TextInput` and `TextArea` with undo, selection and paste.
+- [x] Forms with validation timing, command palette, tree view and dialogs.
+- [x] Showcase Controls page, API docs, benchmarks, POSIX PTY and tmux checks.
+- [x] Native Windows console acceptance: CI run 43134278516 passed on `windows-latest`.
+
+See [interaction contracts](../interaction.md) and the [executed validation record](../validation/interaction.md).

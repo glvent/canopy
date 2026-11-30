@@ -29,9 +29,9 @@ nim r --mm:arc tools/tester.nim
 nim r --mm:orc tools/tester.nim
 ```
 
-GitHub Actions is configured to run that suite on `windows-latest` with Nim 2.2.0 and 2.2.10,
-under ARC and ORC. A green Windows matrix is the runtime evidence for these
-checks.
+All four `windows-latest` jobs passed at commit `a9c356d` with Nim 2.2.0 and
+2.2.10 under ARC and ORC. Each job ran the native suite, including the
+console lifecycle and injected-key tests, and compiled the showcase. See [CI run 43135158348](https://github.com/glvent/canopy/actions/runs/43135158348).
 
 From another host, semantic analysis and C generation can catch Nim errors and
 expose the emitted imported field accesses for inspection without making a
@@ -50,4 +50,4 @@ and input backend paths covered above; it does not establish global platform
 parity or cover optional upstream/Rust backend integrations.
 
 Final local C generation passed for this test and all six examples under Nim
-2.2.0 and 2.2.10, both ARC and ORC. No Windows runtime result is claimed.
+2.2.0 and 2.2.10, both ARC and ORC.
