@@ -45,6 +45,16 @@ suite "routing":
     check right.targets(id("name")) and fm.focused == some(id("list"))
     check fm.route(mouse(MouseEventKind.ScrollDown, 1, 3, none(MouseButton))).targets(id("list"))
 
+  test "disabling a captured control releases it":
+    var fm = initFocusManager()
+    fm.layout()
+    check fm.route(mouse(MouseEventKind.Down, 3, 2)).targets(id("list"))
+    fm.beginFrame()
+    fm.register(id("list"), initRect(0, 1, 10, 5), enabled = false)
+    discard fm.endFrame()
+    check fm.captured.isNone
+    check fm.route(mouse(MouseEventKind.Drag, 3, 2)).target.isNone
+
   test "resize makes pointer routing stale until the next frame":
     var fm = initFocusManager()
     fm.layout()

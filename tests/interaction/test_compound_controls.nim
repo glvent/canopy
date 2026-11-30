@@ -136,7 +136,11 @@ suite "palette":
     let registry = initCommandRegistry([command("a", "Open File", actionId("a")),
       command("b", "Open Folder", actionId("b")), command("c", "Format Document",
       actionId("c")), command("d", "Go to File", actionId("d"))])
-    check registry.rank("").len == 4
+    for query in ["", "  "]:
+      let all = registry.rank(query)
+      check all.len == 4
+      for i, item in all:
+        check item.index == i
     let f = registry.rank("of")
     check f.len == 3 # Format Document has no o after f
     check registry[f[0].index].label == "Open File"
@@ -147,6 +151,14 @@ suite "palette":
     check fuzzyMatch("é", "Écrire").isSome
     expect ValueError: discard initCommandRegistry([command("a", "x", actionId("a")),
       command("a", "y", actionId("b"))])
+
+  test "replacing the command registry invalidates cached matches":
+    var state = initPaletteState(id("commands"))
+    let first = initCommandRegistry([command("open", "Open", actionId("open"))])
+    let second = initCommandRegistry([command("quit", "Quit", actionId("quit"))])
+    state.query.setText("open")
+    check state.selectedCommand(first).get.id == id("open")
+    check state.selectedCommand(second).isNone
 
   test "open, filter, navigate, execute once, and dismiss restores focus":
     var term = initTerminal(initTestBackend(60, 16))

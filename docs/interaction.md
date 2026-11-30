@@ -106,8 +106,8 @@ modal, or the user clicks a control. Logical focus is independent of terminal
 At `endFrame`, if the focused control is missing, disabled or outside the
 active domain, focus falls back in this order: the nearest following focusable
 control from the previous frame's order that still exists in the domain; else
-the nearest preceding one; else the first focusable control in the domain when
-the ID was never registered (pending programmatic focus); else none.
+the nearest preceding one. If neither survives, focus moves to the first tab
+stop in the active domain, or clears when the domain has no tab stops.
 Traversal in an empty modal domain consumes Tab so it cannot escape; in an
 empty base domain it is not consumed.
 

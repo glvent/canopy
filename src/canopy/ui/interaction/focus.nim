@@ -311,5 +311,6 @@ proc endFrame*(fm: var FocusManager): bool {.discardable.} =
     fm.enterTop()
   elif fm.focusedId.len > 0 and not fm.validIn(fm.focusedId, fm.activeDomain):
     fm.focusedId = fm.fallback(old, oldIndex, fm.focusedId)
-  if fm.captured.len > 0 and fm.captured notin fm.index: fm.captured = ControlId("")
+  if fm.captured.len > 0 and not fm.validIn(fm.captured, fm.activeDomain):
+    fm.setCapture(none(ControlId))
   fm.focusedId != before

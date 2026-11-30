@@ -12,9 +12,11 @@ type
     shortcut*: string ## Hint text, such as `$chord`; display only.
     enabled*: bool
     action*: ActionId
+  RegistryRevision = ref object
+    ## Identifies a snapshot across registry copies and replacements.
   CommandRegistry* = object
     commands: seq[Command]
-    revision: int
+    revision: RegistryRevision
   PaletteMatch* = object
     index*: int ## Position in the registry.
     score*: int
@@ -27,7 +29,8 @@ type
     keymap*: Keymap
     isOpen: bool
     matches: seq[PaletteMatch]
-    seenQuery, seenRegistry: int
+    seenQuery: string
+    seenRegistry: RegistryRevision
     area: Rect
   Palette* = object
     title*: string
@@ -42,6 +45,7 @@ func command*(id: string, label: string, action: ActionId, description = "", sho
     enabled: enabled, action: action)
 
 func initCommandRegistry*(commands: openArray[Command] = []): CommandRegistry =
+  new(result.revision)
   for c in commands:
     for existing in result.commands:
       if existing.id == c.id: raise newException(ValueError, "Duplicate command ID: " & $c.id)
@@ -52,13 +56,13 @@ proc add*(r: var CommandRegistry, c: Command) =
   for existing in r.commands:
     if existing.id == c.id: raise newException(ValueError, "Duplicate command ID: " & $c.id)
   r.commands.add c
-  inc r.revision
+  new(r.revision)
 
 proc setEnabled*(r: var CommandRegistry, id: ControlId, enabled: bool) =
   for c in r.commands.mitems:
     if c.id == id:
       c.enabled = enabled
-      inc r.revision
+      new(r.revision)
 
 func len*(r: CommandRegistry): int = r.commands.len
 func `[]`*(r: CommandRegistry, i: int): Command = r.commands[i]
@@ -143,6 +147,9 @@ func rank*(registry: CommandRegistry, query: string): seq[PaletteMatch] =
     var m = fuzzyMatch(query, c.label)
     if m.isNone: continue
     m.get.index = i
+    if m.get.positions.len == 0:
+      result.add m.get
+      continue
     keyed.add (-m.get.score, clusterCount(c.label), i, m.get)
   keyed.sort(proc(a, b: auto): int = cmp((a.score, a.length, a.index),
     (b.score, b.length, b.index)))
@@ -151,8 +158,7 @@ func rank*(registry: CommandRegistry, query: string): seq[PaletteMatch] =
 # State.
 
 func initPaletteState*(id: ControlId): PaletteState =
-  PaletteState(id: id, query: initTextInputState(id.child("query")), seenQuery: -1,
-    seenRegistry: -1)
+  PaletteState(id: id, query: initTextInputState(id.child("query")))
 
 func isOpen*(s: PaletteState): bool = s.isOpen
 func resultsId*(s: PaletteState): ControlId = s.id.child("results")
@@ -163,7 +169,6 @@ proc open*(s: var PaletteState, fm: var FocusManager) =
   s.query.setText("")
   s.selected = 0
   s.offset = 0
-  s.seenQuery = -1
   fm.openModal(s.id, some(s.query.id))
 
 proc close*(s: var PaletteState, fm: var FocusManager) =
@@ -171,10 +176,11 @@ proc close*(s: var PaletteState, fm: var FocusManager) =
   fm.closeModal(s.id)
 
 proc refresh(s: var PaletteState, registry: CommandRegistry) =
-  if s.seenQuery == s.query.editor.revision and s.seenRegistry == registry.revision: return
-  let queryChanged = s.seenQuery != s.query.editor.revision
-  s.matches = registry.rank(s.query.text)
-  s.seenQuery = s.query.editor.revision
+  let query = s.query.text
+  let queryChanged = s.seenQuery != query
+  if not queryChanged and s.seenRegistry == registry.revision: return
+  s.matches = registry.rank(query)
+  s.seenQuery = query
   s.seenRegistry = registry.revision
   if queryChanged: s.selected = 0; s.offset = 0
   s.selected = clamp(s.selected, 0, max(0, s.matches.high))
