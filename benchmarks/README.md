@@ -55,28 +55,30 @@ parent/project Nim configuration files, then selected `--mm:arc`; this caught
 and led to removal of an earlier configuration that forced ORC. Current project
 configuration respects the memory-manager command-line option.
 
-### Frame cost baseline
+### Frame cost
 
-Recorded on 2026-12-02 before the frame-cost work: same Apple M4 machine, Nim
-2.2.10, release build, `--mm:orc`, scale 1. Each value is the mean of three
-runs (spread under 5%). The full run printed `checksum=90445756`.
+Recorded on 2026-12-02 on the same Apple M4 machine, Nim 2.2.10, release build, `--mm:orc`,
+scale 1. Each value is the mean of three runs. "Before" was measured ahead of the frame-cost
+work, with a spread under 5%; "After" includes cached cell widths, in-place diffing, buffer
+swaps, the sequence-based layout solver and the allocation-free text path, with a spread up to
+25% on a busier machine. Both full runs printed `checksum=90445756`.
 
-| Workload | µs per iteration |
-|---|---:|
-| Layout uncached (8 constraints) | 388.8 |
-| Layout cached (8 constraints) | 0.24 |
-| Paragraph wrap | 2,084.3 |
-| Table render | 543.3 |
-| Buffer diff (240×80, 5% changed) | 1,473.2 |
-| Frame empty, 120×40 | 308.0 |
-| Frame static paragraph, 120×40 | 755.4 |
-| Frame unchanged full text, 120×40 | 831.8 |
-| Frame 5% changed, 120×40 | 891.7 |
-| Frame empty, 240×80 | 1,227.9 |
-| Frame static paragraph, 240×80 | 1,929.5 |
-| Frame unchanged full text, 240×80 | 3,319.6 |
-| Frame 5% changed, 240×80 | 3,528.8 |
-| ANSI frame 5% changed, 240×80 | 3,785.7 |
+| Workload | Before µs | After µs |
+|---|---:|---:|
+| Layout uncached (8 constraints) | 388.8 | 86.8 |
+| Layout cached (8 constraints) | 0.24 | 0.13 |
+| Paragraph wrap | 2,084.3 | 669.1 |
+| Table render | 543.3 | 328.8 |
+| Buffer diff (240×80, 5% changed) | 1,473.2 | 180.9 |
+| Frame empty, 120×40 | 308.0 | 46.2 |
+| Frame static paragraph, 120×40 | 755.4 | 300.2 |
+| Frame unchanged full text, 120×40 | 831.8 | 107.8 |
+| Frame 5% changed, 120×40 | 891.7 | 123.5 |
+| Frame empty, 240×80 | 1,227.9 | 206.8 |
+| Frame static paragraph, 240×80 | 1,929.5 | 685.2 |
+| Frame unchanged full text, 240×80 | 3,319.6 | 372.7 |
+| Frame 5% changed, 240×80 | 3,528.8 | 487.2 |
+| ANSI frame 5% changed, 240×80 | 3,785.7 | 640.7 |
 
 The noninteractive gallery example, since replaced by the interactive
 `examples/showcase/`, rendered through `Terminal[TestBackend]` and printed a

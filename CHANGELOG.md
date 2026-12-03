@@ -40,9 +40,12 @@ All notable changes to Canopy are recorded here. The format follows
   as upstream's borrowed buffer does. Reading it right after `draw` is unchanged.
   Migration: copy the buffer to keep a frame (`let kept = terminal.draw(f).buffer`), and drop
   `buffer:` from any `CompletedFrame(...)` construction.
-- Frames cost less: cells cache their width, diffing reads cells in place, and the terminal
-  swaps its buffers instead of copying them. A 240×80 buffer diff with 5% of cells changed
-  takes about 180 µs instead of 1,470 µs (ORC, release).
+- Frames cost less: cells cache their width, diffing reads cells in place, the terminal swaps
+  its buffers instead of copying them, the layout solver keeps rows in ordered sequences, and
+  text writes no longer allocate per grapheme. At 240×80 (ORC, release) an unchanged full
+  screen of text takes about 370 µs a frame instead of 3,320 µs, a frame with 5% of cells
+  changed 490 µs instead of 3,530 µs, and an uncached layout 87 µs instead of 389 µs. See
+  `benchmarks/README.md` for every workload.
 - **Breaking:** `canopy/internal/widgets/reflow` moved to
   `canopy/core/text/wrap`, and `ReflowLine` is now `WrappedLine`.
   Migration: import `canopy` or `canopy/core/text/wrap` and rename the type.
