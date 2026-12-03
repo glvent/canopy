@@ -5,7 +5,11 @@
 ## movement. Undo history stores edit deltas, not snapshots.
 import std/[strutils, unicode]
 
+import ../../core/layout/geometry
+import ../../core/styling/style
+import ../../core/text/index as text
 import ../../core/text/unicode as canopyUnicode
+import ../../core/text/wrap
 
 type
   TextPos* = object
@@ -34,6 +38,9 @@ type
     tabWidth*: int ## Spaces per inserted tab. Default 4.
     newlinePolicy*: NewlinePolicy ## How a single-line editor treats inserted line breaks.
     maxGraphemes*: int ## Maximum clusters per editor; 0 means unlimited.
+  VisualRow* = tuple[line, first, last: int]
+    ## One row of soft-wrapped text: bytes `first ..< last` of `line`. A position at `last` belongs
+    ## to the next row of the same line, unless this is the line's final row.
 
 func `<`*(a, b: TextPos): bool = a.line < b.line or (a.line == b.line and a.col < b.col)
 func `<=`*(a, b: TextPos): bool = not (b < a)
@@ -183,25 +190,44 @@ func wordRightCol*(line: string, col: int): int =
 func cellsOf*(cluster: string, mask = ""): int =
   if mask.len > 0: canopyUnicode.cellWidth(mask) else: canopyUnicode.cellWidth(cluster)
 
-func columnOf*(line: string, col: int, mask = ""): int =
-  ## Display cells before byte offset `col`.
+func columnOf*(line: string, col: int, mask = "", first = 0): int =
+  ## Display cells between byte offsets `first` and `col`; `first` is the start of a visual row.
   if line.isPlainAscii:
-    let n = clamp(col, 0, line.len)
-    return if mask.len > 0: n*canopyUnicode.cellWidth(mask) else: n
+    let n = clamp(col, 0, line.len) - clamp(first, 0, line.len)
+    return max(0, if mask.len > 0: n*canopyUnicode.cellWidth(mask) else: n)
   for (start, cluster) in clustersWithOffsets(line):
     if start >= col: break
-    result += cellsOf(cluster, mask)
+    if start >= first: result += cellsOf(cluster, mask)
 
-func colAtColumn*(line: string, column: int, mask = ""): int =
-  ## Byte offset of the boundary nearest to display `column`; a click on the right half of a
-  ## wide cluster lands after it.
-  if line.isPlainAscii and mask.len == 0: return clamp(column, 0, line.len)
+func colAtColumn*(line: string, column: int, mask = "", first = 0, last = -1): int =
+  ## Byte offset of the boundary nearest to display `column`, counted from byte `first`, at most
+  ## `last` (the line's end when negative); a click on the right half of a wide cluster lands
+  ## after it.
+  let last = if last < 0: line.len else: min(last, line.len)
+  if line.isPlainAscii and mask.len == 0: return clamp(first + column, first, last)
   var x = 0
   for (start, cluster) in clustersWithOffsets(line):
+    if start < first: continue
+    if start >= last: return last
     let w = cellsOf(cluster, mask)
     if column < x + (w+1) div 2: return start
     x += w
-  line.len
+  last
+
+# Soft wrap.
+
+func visualRows*(line: string, index, width: int): seq[VisualRow] =
+  ## Word-wraps line `index` to `width` cells with the library wrapper, keeping whitespace, and
+  ## returns its rows. A line always has at least one row.
+  let bounds = boundaries(line)
+  var starts: seq[int]
+  for row in wrappedRows(initLine([initSpan(line)]), initStyle(), Alignment.Left, max(1, width),
+      trim = false):
+    let first = bounds[min(row.start, bounds.high)]
+    if starts.len == 0 or first > starts[^1]: starts.add first
+  if starts.len == 0 or starts[0] != 0: starts.insert(0, 0)
+  for i, first in starts:
+    result.add (line: index, first: first, last: if i < starts.high: starts[i+1] else: line.len)
 
 # Editor.
 
@@ -465,6 +491,46 @@ proc moveLines*(e: var Editor, delta: int, extend = false, mask = "") =
     e.setCursorRaw(pos(target, colAtColumn(e.lines[target], column, mask)), extend)
     e.sealed = true
   e.preferred = column
+
+func visualRows*(e: Editor, width: int): seq[VisualRow] =
+  ## Every line's soft-wrapped rows at `width` cells, in order.
+  for i, line in e.lines: result.add visualRows(line, i, width)
+
+func rowOf*(rows: openArray[VisualRow], p: TextPos): int =
+  ## Index of the visual row that shows position `p`.
+  for i, row in rows:
+    if row.line > p.line or (row.line == p.line and row.first > p.col): break
+    result = i
+
+func colInRow(e: Editor, rows: openArray[VisualRow], index, column: int, mask: string): int =
+  let row = rows[index]
+  let line = e.lines[row.line]
+  result = colAtColumn(line, column, mask, row.first, row.last)
+  # The end of a row that continues is the next row's start, so stop before its last cluster.
+  if row.last < line.len and result >= row.last: result = prevBoundary(line, row.last)
+
+proc moveRows*(e: var Editor, rows: openArray[VisualRow], delta: int, extend = false,
+    mask = "") =
+  ## Like `moveLines`, but by soft-wrapped rows from `visualRows`.
+  if rows.len == 0:
+    e.moveLines(delta, extend, mask)
+    return
+  let current = rowOf(rows, e.cursor)
+  let column = if e.preferred >= 0: e.preferred else: columnOf(e.lines[e.cursor.line],
+    e.cursor.col, mask, rows[current].first)
+  let target = current+delta
+  if target < 0: e.moveTo(pos(0, 0), extend)
+  elif target > rows.high: e.moveTo(pos(e.lines.high, e.lines[^1].len), extend)
+  else:
+    e.setCursorRaw(pos(rows[target].line, e.colInRow(rows, target, column, mask)), extend)
+    e.sealed = true
+  e.preferred = column
+
+func posAtRow*(e: Editor, rows: openArray[VisualRow], index, column: int, mask = ""): TextPos =
+  ## The position nearest display `column` on visual row `index`, which is clamped to the rows.
+  if rows.len == 0: return pos(0, 0)
+  let i = clamp(index, 0, rows.high)
+  pos(rows[i].line, e.colInRow(rows, i, column, mask))
 
 proc selectAll*(e: var Editor) =
   e.anchor = pos(0, 0)

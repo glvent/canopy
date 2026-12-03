@@ -306,6 +306,15 @@ always byte offsets on grapheme boundaries.
   style. Invalid also adds a marker glyph so it never relies only on color.
 - `TextArea` keeps a preferred display column for vertical movement and
   scrolls vertically and horizontally.
+- Soft wrap: `initTextArea().withWrap()` word-wraps long lines with the same
+  wrapper as `Paragraph` (`canopy/core/text/wrap`), keeping whitespace so every
+  byte belongs to one row. `visualRows` gives each row as a byte range of its
+  line; a position at a row's end belongs to the next row of the same line.
+  Rows are one cell narrower than the text area so the cursor fits after a
+  full row. Up, Down, PageUp and PageDown move by row and keep the preferred
+  column, `top` and the wheel count rows, clicks map through rows, and the view
+  never scrolls sideways. `wrappedLineCount(width)` measures the rows for
+  sizing the control to its content.
 - No clipboard dependency: copy and cut store text in `state.clipboard` and
   raise the `text.copy`/`text.cut` action; paste comes from bracketed `Paste`
   events or `state.insertText`.

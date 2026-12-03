@@ -265,7 +265,7 @@ proc promptBox(frame: var Frame, area: Rect, t: ControlTheme) =
       displayWidth(hint), faintStyle())
   let placeholder = if agent.running: "The agent is working. You can type your next message."
     else: "Ask the agent to fix, build or explain something"
-  frame.renderControl(fm, initTextArea(placeholder, t),
+  frame.renderControl(fm, initTextArea(placeholder, t).withWrap(),
     initRect(band.x + 2, body.y + 1, band.width - 4, body.height - 2), prompt)
   frame.tint(body, surface)
   if smooth: frame.roundCorners(band, surface, some(barColor), promptRadius)
@@ -273,7 +273,6 @@ proc promptBox(frame: var Frame, area: Rect, t: ControlTheme) =
 proc render(frame: var Frame) =
   let area = frame.area
   let t = theme()
-  let promptRows = clamp(prompt.editor.lineCount, 1, 6) + 4
   let rows = vertical([length(1), length(1), fill(), length(1)]).split(area)
   frame.header(rows[0])
   var main = rows[2]
@@ -286,6 +285,8 @@ proc render(frame: var Frame) =
     main = columns[0]
     divider = columns[2].x
     frame.render(columns[3], agent, contextMeter.value)
+  # The prompt grows with its wrapped rows; its text is 7 cells narrower than the column.
+  let promptRows = clamp(prompt.wrappedLineCount(main.width - 7), 1, 6) + 4
   let body = vertical([fill(), length(promptRows)]).split(main)
   if split:
     for y in rows[2].y..<rows[2].bottom:

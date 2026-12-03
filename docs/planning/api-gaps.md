@@ -107,6 +107,13 @@ callers draw their own rows. Ratatui has no equivalent, and its `List` and `Tabl
 unchanged. `toScrollbarState` sets the scrollbar's content length to the number of offsets,
 because a Ratatui scrollbar's position runs to `content_length - 1`.
 
+## Canopy TextArea soft wrap
+
+`TextArea.withWrap` wraps with the same word wrapper as `Paragraph`, untrimmed, so each visual
+row is a byte range of its line (`VisualRow`, from `visualRows`). The editor moves by row with
+`moveRows`, and `columnOf` and `colAtColumn` measure from a row's start. Ratatui has no text
+area; this is not a compatibility claim.
+
 ## Canopy animation extension
 
 `canopy/ui/animation/index` adds native tweens, easing, timelines, analytical springs,
