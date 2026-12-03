@@ -18,6 +18,6 @@ Import `canopy/ui/controls/index` for the opt-in [interaction layer](docs/intera
 
 See the [milestone checklist](docs/planning/milestones.md), [shared interfaces](docs/interfaces.md), [reference generation](docs/reference.md), [upstream inventory](docs/planning/upstream-inventory.md), and [validation record](docs/validation/README.md). API documentation: `nimble docs`.
 
-Start with the [usage guide](docs/guide.md) and [Ratatui migration guide](docs/migration.md). Run `nim r examples/showcase/showcase.nim` in a terminal of at least 80×24 for an interactive tour of every widget, styling, layout, animation, input and interactive control feature. `nimble bench` runs the recorded benchmark workloads.
+Start with the [usage guide](docs/guide.md) and [Ratatui migration guide](docs/migration.md). Run `nim r examples/showcase/showcase.nim` in a terminal of at least 80×24 for an interactive tour of every widget, styling, layout, animation, input and interactive control feature. `scripts/agent.sh` runs Canopy Agent, a scripted AI coding-agent harness built with Canopy. `nimble bench` runs the recorded benchmark workloads.
 
 Canopy is MIT licensed. Ported algorithms and data retain their upstream notices under `licenses/`; Nimble installations include `canopy/THIRD_PARTY_NOTICES.txt`.

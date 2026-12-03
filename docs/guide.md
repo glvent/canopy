@@ -93,6 +93,12 @@ The header shows the cells sent for the last frame. They are counted by
 `inline_demo.nim`, which draws a progress viewport in normal scrollback and inserts log lines
 above it.
 
+`examples/agent/` is a second, standalone app: Canopy Agent, a scripted AI coding-agent
+harness with a streaming transcript, expandable tool calls with diffs, permission dialogs, a
+command palette (Ctrl-P) and a side panel for the plan, context use and touched files. It runs
+offline and never touches files. Start it with `scripts/agent.sh`; `--autoplay` starts the first
+scenario at once, and `--reduced-motion`, `--round` and `--square` work as in the showcase.
+
 `nimble docs` builds browsable API documentation under `build/docs`. [Migration](migration.md), [input](input.md), [parity](parity.md), and [reference regeneration](reference.md) provide additional details.
 ## Optional animation
 
