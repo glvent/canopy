@@ -89,3 +89,8 @@ See [animation contracts](../animation.md) and the [executed validation record](
 - [x] Native Windows console acceptance: CI run 43134278516 passed on `windows-latest`.
 
 See [interaction contracts](../interaction.md) and the [executed validation record](../validation/interaction.md).
+
+## Canopy waker follow-up
+
+- [ ] Wake Windows polls at once: wait on the console handle and an event object with
+  `WaitForMultipleObjects` instead of checking the waker's flag every 50 ms.

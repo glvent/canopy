@@ -45,6 +45,34 @@ The decoder produces:
 - `FocusGained`, `FocusLost`, `Paste`, and `Resize` events.
 - `Unsupported` with the original `raw` bytes for complete terminal sequences
   that Canopy does not recognize.
+- `Wake` from an attached `Waker` (below); it never comes from the terminal.
+
+### Waking a poll
+
+A `Waker` (Canopy extension) lets another thread, or a POSIX signal handler, end a
+blocked `poll` so the loop can redraw after background work finishes:
+
+```nim
+var waker = initWaker()
+events.attach(waker)
+# On a worker thread, after storing its result somewhere the loop reads:
+waker.wake()
+# In the loop:
+let event = events.poll(-1)
+if event.isSome and event.get.kind == EventKind.Wake: discard # just redraw
+# At exit:
+events.detach(); waker.close()
+```
+
+Events already decoded are served before a `Wake`, and wakes that arrive before
+the next poll coalesce into one event. A `Waker` is a small value: pass a copy to
+the thread, and close it once, after every thread has stopped using it and it is
+detached. On POSIX it is a non-blocking self-pipe watched alongside the input
+descriptor, and `wake` is async-signal-safe; `wakeFd` and `drain` serve loops
+that also wait on other descriptors. On Windows it is an atomic flag that `poll`
+checks between console waits of at most 50 ms, so a wake can take up to 50 ms to
+arrive and a poll with an attached waker never sleeps longer than that between
+checks. The showcase Jobs page advances its jobs from a worker thread this way.
 
 Small helpers read the common cases from an `Event`: `isPress` is true for a key
 press or repeat and false for a release, `mousePosition` is the cell under the

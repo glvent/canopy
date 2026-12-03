@@ -2,6 +2,10 @@
 import ../../core/layout/geometry
 import ../../runtime/backends/types
 
+type WaitResult* {.pure.} = enum
+  ## Why a wait ended: the timeout, readable input, or a waker.
+  Timeout, Ready, Woken
+
 when defined(windows):
   import std/winlean
 
@@ -219,6 +223,25 @@ else:
         if (descriptor.revents and POLLNVAL) != 0: raise newException(IOError, "poll reported an invalid terminal descriptor")
         return (descriptor.revents and (POLLIN or POLLHUP or POLLERR)) != 0
       if rc == 0: return false
+      if errno != EINTR: raiseOSError(osLastError())
+
+  proc waitReadable*(input: File, timeoutMs: int, wakeFd: cint): WaitResult =
+    ## Like `waitReadable`, also ending when `wakeFd` (ignored when negative) becomes readable.
+    ## A ready wake takes precedence over ready input, so a stream of input cannot starve it.
+    let fd = cint(input.getFileHandle)
+    var descriptors = [TPollfd(fd: fd, events: POLLIN), TPollfd(fd: wakeFd, events: POLLIN)]
+    if pendingInput.hasKey(fd) and pendingInput[fd].len > 0:
+      if wakeFd < 0 or poll(addr descriptors[1], Tnfds(1), 0) <= 0: return WaitResult.Ready
+      return WaitResult.Woken
+    while true:
+      let rc = poll(addr descriptors[0], Tnfds(2), cint(timeoutMs))
+      if rc > 0:
+        if ((descriptors[0].revents or descriptors[1].revents) and POLLNVAL) != 0:
+          raise newException(IOError, "poll reported an invalid descriptor")
+        if (descriptors[1].revents and POLLIN) != 0: return WaitResult.Woken
+        if (descriptors[0].revents and (POLLIN or POLLHUP or POLLERR)) != 0: return WaitResult.Ready
+        return WaitResult.Timeout
+      if rc == 0: return WaitResult.Timeout
       if errno != EINTR: raiseOSError(osLastError())
 
   proc readAvailable*(input: File, maxBytes: int): string =

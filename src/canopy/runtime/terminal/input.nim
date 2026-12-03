@@ -2,9 +2,9 @@
 import std/[options, monotimes, times]
 
 import ../../core/layout/geometry
-import ./parser
+import ./[parser, waker]
 import ../../internal/terminal/platform
-export parser
+export parser, waker
 
 type
   InputCapabilities* = object
@@ -21,6 +21,7 @@ type
     escapeStarted: MonoTime
     escapeWaiting: bool
     platformState: PlatformTerminalState
+    waker: Waker
 
 func defaultInputCapabilities*(): InputCapabilities = InputCapabilities(focusEvents: true, bracketedPaste: true)
 func initInput*(input: File = stdin, output: File = stdout, capabilities = defaultInputCapabilities(), rawMode = true): Input =
@@ -71,6 +72,15 @@ proc restore*(source: var Input) =
     if failure.isNil: failure = e
   if not failure.isNil: raise failure
 
+proc attach*(source: var Input, waker: Waker) =
+  ## Makes `wake(waker)` interrupt this input's `poll` with a `Wake` event; replaces any waker
+  ## attached before.
+  source.waker = waker
+
+proc detach*(source: var Input) =
+  ## Stops watching the attached waker, which can then be closed.
+  source.waker = Waker()
+
 proc feed*(source: var Input, data: string) = source.parser.feed(data)
 proc feed*(source: var Input, data: openArray[byte]) = source.parser.feed(data)
 proc drain*(source: var Input): seq[Event] = source.parser.drain()
@@ -85,6 +95,7 @@ proc changedSize(source: var Input): Option[Event] =
 proc poll*(source: var Input, timeoutMs: int): Option[Event] =
   ## Waits up to `timeoutMs` for one event; a negative timeout waits indefinitely. It always
   ## performs at least one wait, so a zero timeout still reports input that is already available.
+  ## Events already decoded come first; then an attached waker's pending wake returns `Wake`.
   let started = getMonoTime()
   var firstWait = true
   while true:
@@ -92,6 +103,7 @@ proc poll*(source: var Input, timeoutMs: int): Option[Event] =
     if result.isSome: return
     result = source.changedSize()
     if result.isSome: return
+    if source.waker.drain(): return some(wakeEvent())
     # Bare Escape must not block longer than a partial CSI sequence would.
     if source.parser.pending == "\e":
       if not source.escapeWaiting:
@@ -106,11 +118,24 @@ proc poll*(source: var Input, timeoutMs: int): Option[Event] =
     if source.escapeWaiting:
       wait = min(wait, max(0, 25-int((getMonoTime()-source.escapeStarted).inMilliseconds)))
     firstWait = false
-    if not waitReadable(source.inputFile, wait):
+    when defined(windows):
+      # The console wait cannot watch the waker's flag, so poll it in slices.
+      let sliced = source.waker.isOpen and (timeoutMs < 0 or wait > 50)
+      if source.waker.isOpen: wait = min(wait, 50)
+      let ready = if waitReadable(source.inputFile, wait): WaitResult.Ready else: WaitResult.Timeout
+    else:
+      const sliced = false
+      let ready = waitReadable(source.inputFile, wait,
+        if source.waker.isOpen: source.waker.wakeFd else: -1)
+    if ready == WaitResult.Woken:
+      if source.waker.drain(): return some(wakeEvent())
+      continue
+    if ready == WaitResult.Timeout:
       if source.escapeWaiting and (getMonoTime()-source.escapeStarted).inMilliseconds >= 25:
         source.parser.finishEscape(); source.escapeWaiting = false
         return source.parser.nextEvent()
-      if timeoutMs < 0: continue
+      if source.waker.drain(): return some(wakeEvent())
+      if timeoutMs < 0 or sliced: continue
       return none(Event)
     let data = readAvailable(source.inputFile)
     if data.len == 0:

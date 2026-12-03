@@ -32,6 +32,7 @@ proc describe(event: input.Event): string =
   of input.EventKind.FocusGained: result = "Focus gained"
   of input.EventKind.FocusLost: result = "Focus lost"
   of input.EventKind.Unsupported: result = "Unsupported sequence " & escape(event.raw)
+  of input.EventKind.Wake: result = "Wake"
 
 proc record*(event: input.Event) =
   ## Called for every event, so the log also shows keys the app handles globally.

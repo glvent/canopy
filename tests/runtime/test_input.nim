@@ -1,5 +1,6 @@
 ## Input parser and poll loop tests.
-import std/[options, os, unittest]
+import std/[monotimes, options, os, times, typedthreads, unittest]
+when not defined(windows): import std/posix
 
 import canopy/core/layout/geometry
 import canopy/runtime/terminal/input
@@ -126,3 +127,61 @@ suite "input lifecycle":
         raise newException(ValueError, "test")
     file.setFilePos(0)
     check file.readAll() == "\e[?1004h\e[?2004h\e[?2004l\e[?1004l"
+
+when not defined(windows):
+  proc pipeInput(): (File, File) =
+    var fds: array[2, cint]
+    doAssert pipe(fds) == 0
+    var reader, writer: File
+    doAssert open(reader, FileHandle(fds[0]), fmRead)
+    doAssert open(writer, FileHandle(fds[1]), fmWrite)
+    (reader, writer)
+
+  proc wakeLater(waker: Waker) {.thread.} =
+    sleep(30); waker.wake()
+
+  suite "waker":
+    test "a wake ends a poll after decoded events and coalesces":
+      let (reader, writer) = pipeInput()
+      defer: close(reader); close(writer)
+      var waker = initWaker()
+      defer: waker.close()
+      var source = initInput(reader, writer, defaultInputCapabilities(), false)
+      check source.poll(0).get.kind == EventKind.Resize # the first size report
+      check source.poll(0).isNone
+      source.attach(waker)
+      source.feed("ab"); waker.wake(); waker.wake()
+      check source.poll(0).get.key.text == "a"
+      check source.poll(0).get.key.text == "b"
+      check source.poll(0).get.kind == EventKind.Wake
+      check source.poll(0).isNone
+
+    test "a wake from another thread interrupts a blocking poll":
+      let (reader, writer) = pipeInput()
+      defer: close(reader); close(writer)
+      var waker = initWaker()
+      defer: waker.close()
+      var source = initInput(reader, writer, defaultInputCapabilities(), false)
+      discard source.poll(0) # the first size report
+      source.attach(waker)
+      var thread: Thread[Waker]
+      createThread(thread, wakeLater, waker)
+      let started = getMonoTime()
+      let event = source.poll(-1)
+      joinThread(thread)
+      check event.isSome and event.get.kind == EventKind.Wake
+      check getMonoTime() - started < initDuration(seconds = 2)
+
+    test "a detached or closed waker never fires":
+      let (reader, writer) = pipeInput()
+      defer: close(reader); close(writer)
+      var waker = initWaker()
+      var source = initInput(reader, writer, defaultInputCapabilities(), false)
+      discard source.poll(0) # the first size report
+      source.attach(waker); source.detach()
+      waker.wake()
+      check source.poll(0).isNone
+      check waker.drain()
+      waker.close(); waker.wake()
+      check not waker.isOpen and not waker.drain() and waker.wakeFd == -1
+      check not Waker().isOpen

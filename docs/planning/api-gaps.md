@@ -113,6 +113,13 @@ because a Ratatui scrollbar's position runs to `content_length - 1`.
 which read presses, clicks and wheel turns over an area from an `Event`. Crossterm leaves these
 checks to each application; they are conveniences, not compatibility claims.
 
+## Canopy waker
+
+`canopy/runtime/terminal/waker` adds `Waker` (`initWaker`, `wake`, `drain`, `close`, and
+`wakeFd` on POSIX) and `Input.attach`/`detach`, which make `poll` return the new
+`EventKind.Wake`. Crossterm offers no way to interrupt its `poll` from another thread; this is
+an extension, and on Windows the wake is checked every 50 ms rather than waited on.
+
 ## Canopy pills
 
 `canopy/ui/widgets/pill` builds spans, not a widget: `pill`, `keyHints`, `leftCap` and

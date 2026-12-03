@@ -168,6 +168,11 @@ proc run() =
   withTerminal(terminal, initRecordingBackend(initAnsiBackend())):
     defer: button_corners.release()
     withInput(events, initInput(capabilities = capabilities, rawMode = false)):
+      var waker = initWaker()
+      events.attach(waker)
+      jobs_page.startWorker(waker)
+      defer:
+        jobs_page.stopWorker(); events.detach(); waker.close()
       discard animator.advance(getMonoTime())
       while true:
         let timeout = updatePages(getMonoTime())
@@ -181,7 +186,8 @@ proc run() =
         inc frames
         let event = events.poll(animator.pollTimeout(getMonoTime(), timeout))
         if events.eof: break
-        if event.isSome:
+        # A wake only means the jobs worker ticked; the next pass picks it up.
+        if event.isSome and event.get.kind != input.EventKind.Wake:
           discard animator.advance(getMonoTime())
           if not handle(event.get): break
 

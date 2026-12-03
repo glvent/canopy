@@ -99,7 +99,7 @@ proc route*(fm: var FocusManager, event: Event): Route =
     fm.markGeometryStale()
   of EventKind.FocusGained: fm.terminalFocused = true
   of EventKind.FocusLost: fm.terminalFocused = false
-  of EventKind.Unsupported: discard
+  of EventKind.Unsupported, EventKind.Wake: discard
   result.target = target
   if target.isSome:
     let registration = fm.registration(target.get)

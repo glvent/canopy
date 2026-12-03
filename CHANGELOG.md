@@ -45,6 +45,11 @@ All notable changes to Canopy are recorded here. The format follows
 - `earliest(a, b)`, `earliest(timeouts)` and `Animator.pollTimeout(now, other)` in
   `canopy/ui/animation` merge poll deadlines, treating negative values as none, and round the
   animator's next wake up to milliseconds. Both examples drop their `wakeWithin` helpers.
+- `canopy/runtime/terminal/waker`, exported with the input module: a `Waker` that ends a
+  blocked `Input.poll` from another thread or a POSIX signal handler. `attach` it to an input;
+  `wake` makes `poll` return a `Wake` event after events already decoded. POSIX uses a
+  self-pipe; Windows checks a flag every 50 ms. The showcase Jobs page runs its jobs on a
+  worker thread that wakes the loop.
 
 ### Fixed
 
@@ -64,6 +69,9 @@ All notable changes to Canopy are recorded here. The format follows
   screen of text takes about 370 µs a frame instead of 3,320 µs, a frame with 5% of cells
   changed 490 µs instead of 3,530 µs, and an uncached layout 87 µs instead of 389 µs. See
   `benchmarks/README.md` for every workload.
+- **Breaking:** `EventKind` gains `Wake`, so a `case` over every event kind no longer compiles.
+  Migration: add `of EventKind.Wake: discard` (or handle it) to exhaustive `case` statements;
+  inputs without an attached `Waker` never produce it.
 - `ControlTheme` gains `hovered`, underlined in `defaultTheme`. Migration: none unless a theme
   is built field by field and should style hover; such a theme leaves hovered buttons unchanged.
 - **Breaking:** `canopy/internal/widgets/reflow` moved to

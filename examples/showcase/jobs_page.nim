@@ -1,6 +1,8 @@
 ## A small application: simulated jobs with progress smoothed by tweens, settings, buttons
-## and mouse hit-testing. The jobs only simulate progress; they run no commands.
-import std/[monotimes, times]
+## and mouse hit-testing. The jobs only simulate progress; they run no commands. A worker
+## thread stands in for background work: it counts ticks and wakes the event loop with a
+## `Waker`, so the loop needs no timer for them.
+import std/[atomics, monotimes, os, times, typedthreads]
 
 import canopy
 import canopy/runtime/terminal/input
@@ -27,11 +29,29 @@ var
   autoAdvance = true
   progress: array[3, Tween[float]]
   listHit, startHit, resetHit: Rect
-  lastTick: MonoTime
+  seenTicks: int
+  worker: Thread[Waker]
+  workerTicks: Atomic[int]
+  jobsRunning, workerStopping: Atomic[bool]
   clock, started = getMonoTime()
     ## The latest update time and the page's start, for the running jobs' spinner.
 
 for i in 0..<progress.len: progress[i] = initTween(0.0, 0.0, DurationZero)
+
+proc tickWorker(waker: Waker) {.thread.} =
+  while not workerStopping.load:
+    sleep(tickMs)
+    if jobsRunning.load:
+      workerTicks.atomicInc
+      waker.wake()
+
+proc startWorker*(waker: Waker) =
+  ## Starts the thread that advances running jobs; `waker` must stay open until `stopWorker`.
+  createThread(worker, tickWorker, waker)
+
+proc stopWorker*() =
+  workerStopping.store(true)
+  joinThread(worker)
 
 proc status(job: Job): string =
   if job.progress == 100: "Done"
@@ -131,12 +151,12 @@ proc update*(now: MonoTime, active: bool): int =
   clock = now
   var running = false
   for job in jobs: running = running or job.running
-  if not running:
-    lastTick = now
-    return -1
-  let ticks = int((now - lastTick).inMilliseconds div tickMs)
+  jobsRunning.store(running)
+  let total = workerTicks.load
+  let ticks = total - seenTicks
+  seenTicks = total
+  if not running: return -1
   if ticks > 0:
-    lastTick = now
     for i, job in jobs.mpairs:
       if job.running:
         job.progress = min(100, job.progress + ticks * [1, 2, 5][speed])
@@ -144,5 +164,5 @@ proc update*(now: MonoTime, active: bool): int =
         if job.progress == 100:
           job.running = false
           if autoAdvance and selected() == i: selection.select((i + 1) mod jobs.len)
-  let next = int(max(0'i64, tickMs - (now - lastTick).inMilliseconds))
-  earliest(next, if active: BrailleSpinner.wakeIn(now - started, animator.reducedMotion) else: -1)
+  # The worker's wake brings the next tick; only the spinner needs a timeout.
+  if active: BrailleSpinner.wakeIn(now - started, animator.reducedMotion) else: -1
