@@ -3,6 +3,7 @@ import canopy
 import canopy/runtime/terminal/input
 import canopy/ui/animation/index as animation
 import canopy/ui/controls/index as controls
+import canopy/runtime/terminal/[capabilities, graphics]
 doAssert displayWidth("👩‍🔬界") == 4
 doAssert colorFromU32(0x123456'u32) == rgbColor(18, 52, 86)
 var parser = initInputParser()
@@ -30,4 +31,41 @@ withTerminal(terminal, initTestBackend(20, 1)):
     frame.renderControl(fm, initTextInput(), frame.area, name)
   doAssert terminal.backend.buffer[2, 0].symbol == "ë"
 doAssert name.text == "Zoë 界"
+
+# 0.2.0 modules: wrapping, scrolling, pills, theme colors, spinners and timeouts.
+doAssert wrappedHeight(initLine("one two three"), 7) == 2
+var scroll = initScrollState(follow = true)
+scroll.setExtent(10, 4)
+doAssert scroll.offset == 6 and scroll.atEnd
+scroll.reveal(1, 1)
+doAssert scroll.offset == 1
+doAssert keyHints([(key: "q", action: "quit")], initStyle().bold(), initStyle()).len > 0
+doAssert defaultThemeColors().accent == color(ColorKind.Cyan)
+doAssert BrailleSpinner.frame(initDuration(milliseconds = 85)) == "⠙"
+doAssert BrailleSpinner.frame(initDuration(milliseconds = 85), reducedMotion = true) == "●"
+doAssert earliest([-1, 30, 10]) == 10
+
+# Event helpers, the waker, capability replies and Kitty graphics strings.
+doAssert keyEvent(KeyCode.Enter).isPress
+doAssert wakeEvent().kind == input.EventKind.Wake
+var waker = initWaker()
+waker.wake()
+doAssert waker.drain() and not waker.drain()
+waker.close()
+var caps = fromEnvironment(proc(name: string): string = "")
+doAssert not caps.applyReply("\e[?2026;2$y") and caps.synchronizedOutput
+doAssert querySequence({}) == "\e[c"
+doAssert deleteImage(7) == "\e_Ga=d,d=I,q=2,i=7\e\\"
+
+# Underline styles, links and the backend's terminal writes.
+withTerminal(terminal, initTestBackend(4, 1)):
+  terminal.setTitle("smoke")
+  terminal.write("raw")
+  let linked = initStyle().underlined().withUnderlineStyle(UnderlineStyle.Curly)
+    .withLink("https://example.com")
+  discard terminal.draw(proc(frame: var Frame) =
+    frame.renderWidget(initParagraph(initText([initLine([initSpan("x", linked)])])), frame.area))
+  let cell = terminal.backend.buffer[0, 0]
+  doAssert cell.underlineStyle == UnderlineStyle.Curly and cell.link.url == "https://example.com"
+  doAssert terminal.backend.title == "smoke" and terminal.backend.written == "raw"
 echo "Installed package imports, animates, edits and renders successfully"

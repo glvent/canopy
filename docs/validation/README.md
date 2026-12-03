@@ -40,7 +40,10 @@ Package and consumer:
   `canopy-0.2.0`. `tools/package_smoke.nim`, compiled with `--skipParentCfg
   --skipUserCfg --skipProjCfg`, resolved every Canopy module from the installed
   package, including `capabilities`, `graphics`, `waker`, `scroll` and `pill`, and
-  ran.
+  ran. It now also covers wrapping, scroll state, key hints, theme colors,
+  spinners, `earliest`, the event helpers, a waker, a capability reply, a Kitty
+  graphics string, a curly underline with a link, and `setTitle` and `write` on
+  `TestBackend`.
 
 Interactive checks, driven with `tui-test`:
 

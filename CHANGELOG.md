@@ -108,6 +108,9 @@ Project:
   non-gating job uploads the benchmark numbers as an artifact. `release.yml` runs the full
   matrix on a `v*` tag, checks the tag against `canopy.nimble`, and drafts a GitHub release
   from that version's section of this file.
+- `tools/package_smoke.nim` exercises the 0.2.0 modules from an installed package: wrapping,
+  scroll state, pills, theme colors, spinners, event helpers, the waker, capability replies,
+  Kitty graphics strings, underline styles and links.
 
 ### Changed
 
