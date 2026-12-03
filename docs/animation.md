@@ -135,6 +135,24 @@ Retarget after `advance(now)`; paused springs remain paused. For a retired root,
 call `play` to schedule it again. Retarget a composed spring while its sequence
 is at that child; to replay a finished sequence, restart the group.
 
+## Spinners
+
+`frameAt(frames, elapsed, interval)` returns the frame showing `elapsed` after a
+spinner started; nothing reads a clock. A `Spinner` bundles frames, an interval and
+a `still` glyph for reduced motion: `BrailleSpinner` (80 ms, `●` when still) and
+`OrbitSpinner` (160 ms, `◐`). `spinner.frame(elapsed, animator.reducedMotion)`
+picks the glyph, and `spinner.wakeIn(elapsed, reducedMotion)` gives the
+milliseconds until it changes, or -1 when it never does, for the poll timeout.
+
+```nim
+let started = getMonoTime()
+# each frame, with `now` the time you advanced the animator to:
+let glyph = BrailleSpinner.frame(now - started, animator.reducedMotion)
+let spinWake = BrailleSpinner.wakeIn(now - started, animator.reducedMotion)
+```
+
+The showcase Jobs page and Canopy Agent's status pill use them.
+
 ## Buffer transitions and reduced motion
 
 ```nim

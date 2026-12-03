@@ -28,12 +28,14 @@ var
   progress: array[3, Tween[float]]
   listHit, startHit, resetHit: Rect
   lastTick: MonoTime
+  clock, started = getMonoTime()
+    ## The latest update time and the page's start, for the running jobs' spinner.
 
 for i in 0..<progress.len: progress[i] = initTween(0.0, 0.0, DurationZero)
 
-func status(job: Job): string =
+proc status(job: Job): string =
   if job.progress == 100: "Done"
-  elif job.running: "Running"
+  elif job.running: BrailleSpinner.frame(clock - started, animator.reducedMotion) & " Running"
   elif job.progress > 0: "Paused"
   else: "Ready"
 
@@ -126,6 +128,7 @@ proc handle*(event: input.Event): bool =
 
 proc update*(now: MonoTime, active: bool): int =
   ## Jobs keep running while other pages are shown.
+  clock = now
   var running = false
   for job in jobs: running = running or job.running
   if not running:
@@ -141,4 +144,6 @@ proc update*(now: MonoTime, active: bool): int =
         if job.progress == 100:
           job.running = false
           if autoAdvance and selected() == i: selection.select((i + 1) mod jobs.len)
-  int(max(0'i64, tickMs - (now - lastTick).inMilliseconds))
+  let next = int(max(0'i64, tickMs - (now - lastTick).inMilliseconds))
+  let spin = if active: BrailleSpinner.wakeIn(now - started, animator.reducedMotion) else: -1
+  if spin < 0: next else: min(next, spin)

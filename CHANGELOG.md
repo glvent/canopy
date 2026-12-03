@@ -38,6 +38,10 @@ All notable changes to Canopy are recorded here. The format follows
   `keyHints(hints, keyStyle, textStyle, caps)` build pill spans, with `SquareCaps`, `RoundCaps`
   and `leftCap`/`rightCap` for other runs. The showcase and Canopy Agent use them in place of
   their own copies.
+- Spinners in `canopy/ui/animation`: `frameAt(frames, elapsed, interval)`, the `Spinner` type
+  with `frame` and `wakeIn`, and `BrailleSpinner` and `OrbitSpinner`, which show a still glyph
+  under reduced motion. The caller passes the time. The showcase Jobs page shows a spinner on
+  running jobs, and Canopy Agent drops its frame tables.
 
 ### Fixed
 

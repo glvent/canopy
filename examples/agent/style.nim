@@ -71,19 +71,15 @@ proc keyHints*(text: string): seq[Span] =
 func spansWidth*(spans: openArray[Span]): int =
   for span in spans: result += span.width
 
-const
-  spinnerFrames = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
-  orbitFrames = ["◐", "◓", "◑", "◒"]
-  spinnerMs* = 80
-    ## Redraw interval while anything animates.
+const spinnerMs* = int(BrailleSpinner.interval.inMilliseconds)
+  ## Redraw interval while anything animates.
+
+let started = getMonoTime()
 
 proc ticks(intervalMs: int): int = int(clock.ticks div 1_000_000 div intervalMs)
 
-proc spinner*(): string =
-  if motion(): spinnerFrames[ticks(spinnerMs) mod spinnerFrames.len] else: "●"
-
-proc orbit*(): string =
-  if motion(): orbitFrames[ticks(160) mod orbitFrames.len] else: "◐"
+proc spinner*(): string = BrailleSpinner.frame(clock - started, animator.reducedMotion)
+proc orbit*(): string = OrbitSpinner.frame(clock - started, animator.reducedMotion)
 
 proc shimmer*(text: string, base: Color, bold = false): seq[Span] =
   ## A highlight that sweeps across `text` from left to right. Static under reduced motion.
