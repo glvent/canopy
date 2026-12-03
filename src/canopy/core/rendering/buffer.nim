@@ -30,8 +30,8 @@ type
     content*: seq[Cell]
   CellUpdate* = tuple[x, y: int, cell: Cell]
 
-func measure(symbol: string): int16 =
-  int16(min(unicode.cellWidth(symbol), int(high(int16))))
+func measure(width: int): int16 = int16(min(width, int(high(int16))))
+func measure(symbol: string): int16 = measure(unicode.cellWidth(symbol))
 
 func initCell*(): Cell = Cell()
 func initCell*(symbol: string): Cell =
@@ -138,16 +138,38 @@ proc setStringn*(buffer: var Buffer, x, y: int, content: string, maxWidth: int,
   result = Position(x: x, y: y)
   if y < buffer.area.y or y >= buffer.area.bottom: return
   let limit = min(buffer.area.right, x+max(0, maxWidth))
-  for symbol in graphemes(content):
-    if hasControl(symbol): continue
-    let width = unicode.cellWidth(symbol)
-    if width == 0: continue
+  # Index of the cell at column `x` is `row + x`; every written column lies inside the area.
+  let row = (y-buffer.area.y)*buffer.area.width - buffer.area.x
+  # Other clusters are measured from `symbol`, a scratch string reused for every cluster, and
+  # copied into the cell's own string, so a write allocates nothing once the cells hold symbols.
+  var symbol = ""
+  for bounds in graphemeBounds(content):
+    let size = bounds.b-bounds.a+1
+    let ascii = size == 1 and content[bounds.a] in ' '..'~'
+    var width = 1
+    if not ascii:
+      symbol.setLen(size)
+      copyMem(addr symbol[0], unsafeAddr content[bounds.a], size)
+      if hasControl(symbol): continue
+      width = unicode.cellWidth(symbol)
+      if width == 0: continue
     if width > limit-result.x: break
     if result.x >= buffer.area.x:
-      buffer[result.x, y].setSymbol(symbol)
-      buffer[result.x, y].setStyle(style)
+      template cell: untyped = buffer.content[row+result.x]
+      if ascii:
+        # `add` is inlined; a reset cell is empty, so this is the usual path.
+        if cell.symbolValue.len == 0: cell.symbolValue.add content[bounds.a]
+        else:
+          cell.symbolValue.setLen(1)
+          cell.symbolValue[0] = content[bounds.a]
+      else:
+        cell.symbolValue.setLen(size)
+        copyMem(addr cell.symbolValue[0], addr symbol[0], size)
+      cell.measured = measure(width)
+      cell.symbolSet = true
+      cell.setStyle(style)
       # Wide graphemes occupy trailing cells that must stay blank for terminal width math.
-      for trailing in 1..<width: buffer[result.x+trailing, y].reset()
+      for trailing in 1..<width: buffer.content[row+result.x+trailing].reset()
     result.x += width
 
 proc setString*(buffer: var Buffer, x, y: int, content: string, style: Style = initStyle()): Position {.discardable.} =

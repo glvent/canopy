@@ -25,6 +25,8 @@ All notable changes to Canopy are recorded here. The format follows
 - `Terminal.beginFrame` autoresizes, clears the current buffer and returns a `Frame`: the start
   of `draw`, for loops that render and then commit with `applyBufferWithCursor`.
   `drawInteractive` starts its passes with it.
+- `graphemeBounds` in `canopy/core/text/unicode` yields each grapheme cluster's byte range
+  without building a string per cluster, and `wrapLine` takes `maxRows` to stop early.
 
 ### Fixed
 

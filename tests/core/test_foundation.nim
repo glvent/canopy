@@ -56,6 +56,16 @@ suite "foundation":
     check changes[1].x == 1
     check diff(next, next).len == 0
     check diff(next, old).len == 1
+  test "setStringn rewrites cells in place with exact symbols and widths":
+    var b = initBuffer(initRect(0, 0, 6, 1))
+    b.setString(0, 0, "世界ab")
+    b.setString(0, 0, "x\ty\r\nzé")
+    check b[0, 0].symbol == "x" and b[1, 0].symbol == "y" and b[2, 0].symbol == "z"
+    check b[3, 0].symbol == "é" and b[3, 0].cellWidth == 1
+    check b[4, 0].symbol == "a" and b[5, 0].symbol == "b"
+    check b[0, 0] == initCell("x")
+    check b.setStringn(0, 0, "a世", 2) == initPosition(1, 0)
+
   test "cached cell width follows the symbol and equality ignores it":
     var c = initCell("界")
     check c.cellWidth == 2

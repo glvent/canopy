@@ -88,6 +88,13 @@ suite "Wrap and paragraph measurement":
     check wrap(initText("abc def"), 3) == @[initLine("abc").withAlignment(Alignment.Left),
       initLine("def").withAlignment(Alignment.Left)]
 
+  test "wrapLine stops at the row limit":
+    let line = initLine("one two three four")
+    let all = wrapLine(line, initStyle(), Alignment.Left, 5, true)
+    check all.len == 4
+    check wrapLine(line, initStyle(), Alignment.Left, 5, true, maxRows = 2) == all[0..1]
+    check wrapLine(line, initStyle(), Alignment.Left, 5, true, maxRows = 0).len == 0
+
   test "zero width wraps to nothing":
     check wrappedHeight(initLine("abc"), 0) == 0
     check wrap(initText("abc"), 0).len == 0

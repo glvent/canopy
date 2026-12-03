@@ -21,6 +21,7 @@ type WrappedLine* = object
 proc whitespace(g: StyledGrapheme): bool =
   # Zero-width space breaks lines even though it is not White_Space; no-break space does not,
   # even though it is.
+  if g.symbol.len == 1: return g.symbol[0] in {'\t'..'\r', ' '}
   if g.symbol == "​": return true
   if g.symbol == " ": return false
   for r in nimUnicode.runes(g.symbol):
@@ -29,9 +30,14 @@ proc whitespace(g: StyledGrapheme): bool =
         0x3000] and int(r) notin 0x2000..0x200A: return false
   true
 
-proc wrappedLine(gs: seq[StyledGrapheme], alignment: Alignment, start: int): WrappedLine =
+proc wrappedLine(gs: sink seq[StyledGrapheme], alignment: Alignment, start: int): WrappedLine =
   result = WrappedLine(graphemes: gs, alignment: alignment, start: start)
-  for g in gs: result.width += cellWidth(g.symbol)
+  for g in result.graphemes: result.width += cellWidth(g.symbol)
+
+proc moveFrom(target, source: var seq[StyledGrapheme]) =
+  ## Appends `source` to `target` by moving each grapheme, leaving `source` empty.
+  for g in source.mitems: target.add move(g)
+  source.setLen(0)
 
 iterator wrappedRows*(line: Line, base: Style, alignment: Alignment, maxWidth: int,
     trim: bool): WrappedLine =
@@ -62,11 +68,10 @@ iterator wrappedRows*(line: Line, base: Style, alignment: Alignment, maxWidth: i
       if wordFound or trimmedOverflow or whitespaceOverflow or untrimmedOverflow:
         if pending.len != 0 or not trim:
           if pending.len == 0 and spaces.len > 0: pendingStart = spaceStarts[0]
-          pending.add spaces
+          pending.moveFrom spaces
           lineWidth += spaceWidth
         if pending.len == 0 and word.len > 0: pendingStart = wordStart
-        pending.add word
-        word.setLen(0)
+        pending.moveFrom word
         lineWidth += wordWidth
         spaces.setLen(0)
         spaceStarts.setLen(0)
@@ -78,7 +83,7 @@ iterator wrappedRows*(line: Line, base: Style, alignment: Alignment, maxWidth: i
           elif spaces.len > 0: spaceStarts[0]
           elif word.len > 0: wordStart
           else: index
-        yield wrappedLine(pending, alignment, rowStart)
+        yield wrappedLine(move(pending), alignment, rowStart)
         emitted = true
         pending = @[]
         lineWidth = 0
@@ -107,18 +112,21 @@ iterator wrappedRows*(line: Line, base: Style, alignment: Alignment, maxWidth: i
       emitted = true
     if pending.len != 0 or not trim:
       if pending.len == 0 and spaces.len > 0: pendingStart = spaceStarts[0]
-      pending.add spaces
+      pending.moveFrom spaces
     if pending.len == 0 and word.len > 0: pendingStart = wordStart
-    pending.add word
+    pending.moveFrom word
     if pending.len > 0:
-      yield wrappedLine(pending, alignment, pendingStart)
+      yield wrappedLine(move(pending), alignment, pendingStart)
       emitted = true
     if not emitted: yield wrappedLine(@[], alignment, 0)
 
 proc wrapLine*(line: Line, base: Style, alignment: Alignment, maxWidth: int,
-    trim: bool): seq[WrappedLine] =
-  ## Collects `wrappedRows`; empty when `maxWidth <= 0`.
-  for row in wrappedRows(line, base, alignment, maxWidth, trim): result.add row
+    trim: bool, maxRows = high(int)): seq[WrappedLine] =
+  ## Collects `wrappedRows`, stopping after `maxRows` rows; empty when `maxWidth <= 0`.
+  if maxRows <= 0: return
+  for row in wrappedRows(line, base, alignment, maxWidth, trim):
+    result.add row
+    if result.len >= maxRows: break
 
 func toLine*(line: WrappedLine): Line =
   ## Rebuilds a `Line`, merging neighbouring graphemes of equal style into one span.
