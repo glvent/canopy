@@ -313,3 +313,22 @@ proc nextWake*(a: Animator, now: MonoTime): Option[Duration] =
   if nearest == Inf: return none(Duration)
   let elapsed = if a.last.isSome: max(0.0, (now-a.last.get).seconds) else: 0.0
   some(initDuration(nanoseconds = int64(ceil(max(0.0, nearest-elapsed)*1e9))))
+
+func earliest*(a, b: int): int =
+  ## The sooner of two poll timeouts in milliseconds, where a negative value means "no
+  ## deadline"; -1 when neither has one.
+  if a < 0 and b < 0: -1
+  elif a < 0: b
+  elif b < 0: a
+  else: min(a, b)
+
+func earliest*(timeouts: openArray[int]): int =
+  ## The soonest of several poll timeouts; -1 when none has a deadline.
+  result = -1
+  for timeout in timeouts: result = earliest(result, timeout)
+
+proc pollTimeout*(a: Animator, now: MonoTime, other = -1): int =
+  ## The input poll timeout in milliseconds: `nextWake` rounded up, or `other` (the
+  ## application's own deadline) if that is sooner. -1 blocks until input.
+  let wake = a.nextWake(now)
+  earliest(other, if wake.isSome: int((wake.get.inNanoseconds + 999_999) div 1_000_000) else: -1)

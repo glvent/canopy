@@ -1,23 +1,94 @@
 # Canopy
 
-Native Nim immediate-mode terminal UI library targeting Ratatui 0.30.2 logical-cell compatibility. **Development release: consult [parity status](docs/parity.md) before relying on stable parity.**
+Canopy is a native Nim immediate-mode terminal UI library. Its core follows Ratatui 0.30.2 cell
+for cell, checked against fixtures generated from the Rust crate, and it adds an animation
+toolkit, an interaction layer and modern terminal features on top. Version 0.2.0 declares stable
+parity with Ratatui 0.30.2 for the audited API; the [parity record](docs/parity.md) lists the
+evidence and its limits.
 
-Requires Nim 2.2.0 or newer. Runtime and normal tests require Nim only. Rust is used solely to regenerate the pinned compatibility fixtures.
+![The hello example: a rounded box saying "Hello from Canopy" above a gauge at 60%](docs/images/hello.svg)
+
+## Quick start
+
+Canopy needs Nim 2.2.0 or newer and a C compiler. Runtime and normal tests need Nim only; Rust
+is used solely to regenerate the pinned compatibility fixtures.
 
 ```sh
 nimble install
-nimble test
-nimble examples
+nim r examples/hello.nim
 ```
 
-`import canopy` provides rendering, geometry, styles, text, buffers, widgets, terminal management and backends. Import `canopy/runtime/terminal/input` explicitly for input; applications own their event loop. Focused imports such as `canopy/core/layout/index` and `canopy/core/rendering/buffer` are supported.
+[`examples/hello.nim`](examples/hello.nim) draws the screen above and follows the arrow keys:
 
-Import `canopy/ui/animation/index` for the native [animation toolkit](docs/animation.md): typed tweens, easing, timelines, springs, buffer transitions and shared reduced motion.
+```nim
+import canopy
+import canopy/runtime/terminal/input
 
-Import `canopy/ui/controls/index` for the opt-in [interaction layer](docs/interaction.md): focus management, configurable keymaps, Unicode text input and text areas, forms, a command palette, a tree and dialogs. It is a Canopy extension, not part of Ratatui compatibility, and applications still own every state value and the event loop.
+var percent = 40
+withTerminal(terminal, initAnsiBackend()):
+  withInput(events, initInput(rawMode = false)):
+    while true:
+      discard terminal.draw(proc(frame: var Frame) =
+        let rows = vertical([length(4), length(3), fill()]).split(frame.area)
+        let greeting = initText([
+          initLine([initSpan("Hello from "), "Canopy".green().bold(), initSpan(" 🌿")]),
+          initLine("Left and Right change the gauge. q quits.".dim())])
+        frame.renderWidget(initParagraph(greeting).centered()
+          .withBlock(borderedBlock().withTitle(" hello ").withBorderType(BorderType.Rounded)), rows[0])
+        frame.renderWidget(initGauge().withPercent(percent).withGaugeStyle(initStyle().cyan())
+          .withBlock(borderedBlock().withTitle(" progress ").withBorderType(BorderType.Rounded)), rows[1]))
+      let event = events.read()
+      if event.kind != EventKind.Key or not event.isPress: continue
+      case event.key.code
+      of KeyCode.Left: percent = max(0, percent - 10)
+      of KeyCode.Right: percent = min(100, percent + 10)
+      of KeyCode.Escape: break
+      else:
+        if event.key.text == "q": break
+```
 
-See the [milestone checklist](docs/planning/milestones.md), [shared interfaces](docs/interfaces.md), [reference generation](docs/reference.md), [upstream inventory](docs/planning/upstream-inventory.md), and [validation record](docs/validation/README.md). API documentation: `nimble docs`.
+Each `draw` renders the whole UI; Canopy sends only the changed cells. `withTerminal` and
+`withInput` restore the terminal on exit, including on exceptions. The application owns the
+event loop, and the library installs no threads, timers or signal handlers unless asked.
 
-Start with the [usage guide](docs/guide.md) and [Ratatui migration guide](docs/migration.md). Run `nim r examples/showcase/showcase.nim` in a terminal of at least 80×24 for an interactive tour of every widget, styling, layout, animation, input and interactive control feature. `nimble bench` runs the recorded benchmark workloads.
+## Features
 
-Canopy is MIT licensed. Ported algorithms and data retain their upstream notices under `licenses/`; Nimble installations include `canopy/THIRD_PARTY_NOTICES.txt`.
+- **Ratatui's widgets and layout**: Block, Paragraph, List, Table, Tabs, Gauge, LineGauge,
+  Sparkline, BarChart, Chart, Canvas, Calendar and Scrollbar, the Cassowary layout solver with
+  every constraint and flex mode, and inline, fixed and fullscreen viewports. Checked-in
+  fixtures from the Rust crate cover cells, styles, diffs and layouts.
+- **Unicode 17**: native grapheme segmentation and display widths, tested against every
+  official grapheme case.
+- **Terminal backends** for POSIX and Windows consoles, and a `TestBackend` for deterministic
+  tests. Synchronized output, cursor shapes, window titles, OSC 52 clipboard writes, OSC 8
+  hyperlinks, curly and dotted underlines, and Kitty graphics builders are all opt-in.
+- **Input** decoding for keys, mouse, paste, focus and resize, with the Kitty keyboard
+  protocol, a capability query, a `Waker` for background threads and an opt-in SIGWINCH
+  handler.
+- **Animation** (`canopy/ui/animation/index`): typed tweens, easing, timelines, springs,
+  spinners, buffer transitions and shared reduced motion. See [animation](docs/animation.md).
+- **Interaction** (`canopy/ui/controls/index`): focus, hover, keymaps, text inputs and text
+  areas with soft wrap, forms, a command palette, a tree and dialogs. See
+  [interaction](docs/interaction.md).
+
+## More
+
+`import canopy` provides rendering, geometry, styles, text, buffers, widgets, terminal management
+and backends. Import `canopy/runtime/terminal/input` for input. The library keeps no global state
+beyond two thread-local tables, the layout cache and the hyperlink URLs. Focused imports such as
+`canopy/core/layout/index` and `canopy/core/rendering/buffer` are supported.
+
+- Start with the [usage guide](docs/guide.md) and the [Ratatui migration guide](docs/migration.md).
+  `nimble docs` builds the API documentation.
+- `nim r examples/showcase/showcase.nim`, in a terminal of at least 80×24, tours every widget,
+  style, layout, animation, input and control. `scripts/agent.sh` runs Canopy Agent, a scripted
+  coding-agent harness built with Canopy.
+- `nimble test` runs the tests, `nimble examples` compiles the examples, and `nimble bench` runs
+  the recorded benchmark workloads.
+- [CHANGELOG](CHANGELOG.md), [milestones](docs/planning/milestones.md),
+  [shared interfaces](docs/interfaces.md), [reference generation](docs/reference.md),
+  [upstream inventory](docs/planning/upstream-inventory.md) and
+  [validation record](docs/validation/README.md).
+
+Canopy is MIT licensed. Ported algorithms and data retain their upstream notices under
+`licenses/`; Nimble installations include `canopy/THIRD_PARTY_NOTICES.txt`.

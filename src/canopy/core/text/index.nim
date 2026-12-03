@@ -135,8 +135,9 @@ func hasControl*(s: string): bool =
 iterator styledGraphemes*(span: Span, base: Style = initStyle()): StyledGrapheme =
   ## Yields renderable clusters with `base` patched by the span style; control clusters are skipped.
   let combined = base.patch(span.style)
-  for symbol in graphemes(span.content):
-    if not hasControl(symbol): yield StyledGrapheme(symbol: symbol, style: combined)
+  for bounds in graphemeBounds(span.content):
+    var symbol = span.content[bounds]
+    if not hasControl(symbol): yield StyledGrapheme(symbol: move(symbol), style: combined)
 
 iterator styledGraphemes*(line: Line, base: Style = initStyle()): StyledGrapheme =
   for span in line.spans:

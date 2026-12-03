@@ -1,5 +1,5 @@
 ## Interactive controls: a validated form, a tree, a command palette and a dialog, all driven by
-## the opt-in interaction layer. The page owns its focus manager and routes every event itself.
+## the opt-in interaction layer. The page routes every event itself through the shared focus manager.
 import std/[monotimes, options, strutils]
 
 import canopy
@@ -21,7 +21,6 @@ let
   closeDialog = actionId("showcase.close-dialog")
 
 var
-  fm = initFocusManager()
   keys = block:
     var k = defaultKeymap()
     k.bindKey(GlobalContext, "ctrl+p", openPalette)
@@ -60,8 +59,8 @@ var
   redraw = false
 
 proc theme(): ControlTheme =
-  result = defaultTheme()
-  result.focusedBorder = accent()
+  ## The control styles follow the showcase palette, with filled accent rows.
+  result = controlTheme(scheme)
   result.highlight = highlight()
   result.match = accent().bold().underlined()
   result.label = initStyle().bold()
@@ -99,6 +98,12 @@ proc render*(frame: var Frame, area: Rect) =
   frame.renderControl(fm, initPalette(theme = t), area, palette, registry)
   frame.renderControl(fm, initDialog(dialogTitle, dialogBody, t), area, dialog)
   if fm.endFrame(): redraw = true
+  if not palette.isOpen and not dialog.isOpen:
+    for box in [columns[0], side[0], side[1]]: frame.hoverPanel(box)
+  if fm.pointer.isSome:
+    let hit = fm.hitTest(fm.pointer.get)
+    if hit.isSome and hit.get.enabled:
+      frame.hoverRow(hit.get.hitArea)
 
 proc perform(r: EventResult) =
   if r.action.isNone: return
@@ -140,7 +145,7 @@ proc handle*(event: input.Event): bool =
       return true
   perform(r)
   if r.consumed: return true
-  if not routing.isPress(event) or route.modal.isSome: return route.modal.isSome
+  if not event.isPress or route.modal.isSome: return route.modal.isSome
   # Keyboard entry and exit: Enter starts at the first field, Escape leaves the controls so
   # Tab and the number keys switch pages again.
   if event.key.code == KeyCode.Enter and fm.focused.isNone:

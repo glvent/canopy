@@ -93,6 +93,26 @@ suite "routing":
     check keys.resolveApplication(fm.route(keyEvent(KeyCode.Character, "c",
       {KeyModifier.Control}))) == some(actionId("exit"))
 
+  test "hover follows the pointer, the topmost control and the active modal":
+    var fm = initFocusManager()
+    fm.layout()
+    check fm.pointer.isNone and not fm.hovered(id("list"))
+    discard fm.route(mouse(MouseEventKind.Moved, 3, 2, none(MouseButton)))
+    check fm.pointer == some(initPosition(3, 2))
+    check fm.hovered(id("list")) and not fm.hovered(id("name"))
+    check fm.hovered(initRect(0, 0, 5, 5)) and not fm.hovered(initRect(5, 0, 5, 5))
+    fm.openModal(id("dialog"))
+    fm.layout(dialog = true)
+    check not fm.hovered(id("list")) and not fm.hovered(initRect(0, 0, 5, 5))
+    fm.trackPointer(mouse(MouseEventKind.Moved, 22, 2, none(MouseButton)))
+    check fm.hovered(id("ok")) and fm.hovered(initRect(21, 2, 4, 1))
+    check not fm.hovered(initRect(0, 2, 30, 1))
+    discard fm.route(Event(kind: EventKind.FocusLost))
+    check fm.pointer.isNone and not fm.hovered(id("ok"))
+    fm.trackPointer(mouse(MouseEventKind.Moved, 22, 2, none(MouseButton)))
+    fm.trackPointer(resizeEvent(40, 10))
+    check fm.pointer.isNone
+
   test "the event that closes a modal does not target the restored control":
     var fm = initFocusManager()
     fm.layout()

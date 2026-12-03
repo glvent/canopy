@@ -16,9 +16,11 @@ withTerminal(terminal, initAnsiBackend()):
       if event.kind == EventKind.Key and event.key.text == "q": break
 ```
 
-`withTerminal` initializes the backend and restores its modes in `finally`. `withInput` does the same for event capabilities. Here the terminal owns raw mode, so input uses `rawMode=false`. Ctrl-C is a key event in raw mode; applications decide how to handle it. Examples explicitly handle exit keys. No library-owned event loop or process-global signal handler is installed. Interrupt handlers that unwind through the scoped helpers get the same cleanup as exceptions.
+`event.isPress`, `event.clickPosition` and `event.wheel(area)` answer the usual questions about an event: a key press that is not a release, where the left button went down, and which way the wheel turned over an area. See [input](input.md). With the interaction layer, `fm.route(event)` also records the pointer, so `fm.hovered(id)` and `fm.hovered(area)` drive hover feedback without a global of your own; see [interaction](interaction.md). For background work, attach a `Waker` to the input: `wake(waker)` from any thread makes the loop's `poll` return a `Wake` event so it can redraw; see [waking a poll](input.md#waking-a-poll).
 
-Each `draw` starts with a clean current buffer. Render the complete UI every time. Canopy sends cell differences to the backend, then applies the frame cursor and flushes output. It commits the frame only after those operations succeed. Failed output invalidates the display for a full repaint on retry; the frame count does not advance. A `CompletedFrame` owns a snapshot. A `Frame` contains a pointer into the terminal and must stay inside its render scope; do not retain it across draws or move the terminal while it is borrowed.
+`withTerminal` initializes the backend and restores its modes in `finally`. `withInput` does the same for event capabilities. Here the terminal owns raw mode, so input uses `rawMode=false`. Ctrl-C is a key event in raw mode; applications decide how to handle it. Examples explicitly handle exit keys. No library-owned event loop is installed, and no signal handler unless an application asks for one with `enableResizeSignal`. The library's only global state is two thread-local tables: the layout cache and the hyperlink URLs that `link` interns. Interrupt handlers that unwind through the scoped helpers get the same cleanup as exceptions.
+
+Each `draw` starts with a clean current buffer. Render the complete UI every time. Canopy sends cell differences to the backend, then applies the frame cursor and flushes output. It commits the frame only after those operations succeed. Failed output invalidates the display for a full repaint on retry; the frame count does not advance. A `CompletedFrame` reads the terminal's committed buffer in place: it shows the latest committed frame, so copy `completed.buffer` to keep one. A `Frame` contains a pointer into the terminal and must stay inside its render scope; do not retain it across draws or move the terminal while it is borrowed.
 
 ## Layout and styles
 
@@ -39,9 +41,32 @@ Store `ListState`, `TableState` and `ScrollbarState` in application state. Call 
 
 `Block.fill` (`withFill(color)`) is a Canopy extension: it paints the background inside the borders, colors the border glyphs' foreground and gives titles a solid tab. `filledBlock(color)` pairs it with half-block top and bottom edges, full-block sides and blank corners for a solid panel with notched, rounded-looking corners that blend into whatever lies underneath. Without a fill, blocks render exactly as Ratatui's.
 
+`pill(text, style, caps)` from `canopy/ui/widgets/pill` returns spans for text on a filled run with a cap at each end, and `keyHints(hints, keyStyle, textStyle, caps)` turns `(key, action)` pairs into help text with each key as a pill. `SquareCaps` pads with filled spaces and works everywhere; `RoundCaps` uses Powerline half circles, which Ghostty, Kitty and WezTerm draw without a Nerd Font. Canopy does not guess the terminal: choose the caps yourself, perhaps from `TERM_PROGRAM` with a command-line override, as both examples do. `caps.leftCap(fill)` and `caps.rightCap(fill)` round the ends of other runs, such as a selected list row.
+
 A custom widget implements `render(widget, area: Rect, buffer: var Buffer)`. A stateful widget adds `state: var YourState`. Generic dispatch finds these procedures without registration or inheritance. The renderer owns clipping to the buffer. Use `buffer.area.intersection(area)` for direct cell writes and `setStringn` for grapheme-safe text. A canvas shape implements `draw(shape, painter: var Painter)`; see the Canvas API and the showcase's Widgets page.
 
 Backends implement the structural contract in [interfaces](interfaces.md). `TestBackend` records updates, screen cells, cursor and scrollback for deterministic tests. `AnsiBackend` uses native OS terminal modes and ANSI/VT output; see [backend behavior](backends.md).
+
+## Wrapping and scrolling
+
+`canopy/core/text/wrap` is the word wrapper `Paragraph` renders with. `wrap(text, width)` returns
+the rows as styled lines, `wrappedHeight(text, width)` counts them, and `wrapLine` gives each row
+as a `WrappedLine` whose `start` indexes the source graphemes. Pass `trim = false` to keep
+leading whitespace. To size a paragraph before rendering it, use `paragraph.lineCount(width)`
+and `paragraph.lineWidth`; they include the block's borders, title rows and padding, which
+`Block.horizontalSpace` and `Block.verticalSpace` also report.
+
+For views that draw their own rows, such as a log or a chat transcript, keep a `ScrollState`
+from `canopy/ui/widgets/scroll`. Each frame, call `setExtent(contentRows, viewportRows)`, then
+draw the rows that `visibleSlices(heights, state.offset, viewportRows)` yields for items of
+varying height. `itemAt` maps a viewport row back to its item, `reveal(first, length)` scrolls
+the least distance that shows a range, and `toScrollbarState` feeds a `Scrollbar`. A state made
+with `initScrollState(follow = true)` sticks to the end as content grows until the user scrolls
+up, and resumes following when they scroll back down. The showcase Text & color page and Canopy
+Agent's transcript use it.
+
+`initTextArea().withWrap()` soft-wraps a text area with the same wrapper; see
+[text controls](interaction.md#text-controls).
 
 ## Viewports and lower-level rendering
 
@@ -51,7 +76,41 @@ Use `clear` after external output changes, or `invalidate` when the next draw sh
 
 Advanced integrations can use `getFrame`/`currentBufferMut`, `flush`, `backend.flush`, then `swapBuffers`. Manual `flush` only emits the cell diff; it does not flush output, move/show the requested frame cursor, count frames, or commit. These lower-level operations put presentation and error recovery under the caller's control. Prefer `draw` for the transactional path.
 
-`applyBuffer` or `applyBufferWithCursor` presents an already-rendered current buffer through the same transactional path as `draw`, without resetting it or automatically resizing. `CompletedFrame.area` describes the last known terminal area (the fixed area for fixed viewports); `CompletedFrame.buffer.area` is the rendered viewport, which can be smaller for inline output.
+`applyBuffer` or `applyBufferWithCursor` presents an already-rendered current buffer through the same transactional path as `draw`, without resetting it or automatically resizing. `beginFrame` is the start of `draw` on its own: it autoresizes, clears the current buffer, and returns a `Frame`, so a custom loop can render and then call `applyBufferWithCursor(frame.cursorPosition)`. `CompletedFrame.area` describes the last known terminal area (the fixed area for fixed viewports); `CompletedFrame.buffer.area` is the rendered viewport, which can be smaller for inline output.
+
+## Terminal features
+
+These are Canopy extensions; none of them runs unless the application asks.
+
+`canopy/runtime/terminal/capabilities` reports what the terminal supports. `fromEnvironment()` reads only environment variables, so it knows the color depth and leaves the rest unknown. `queryCapabilities(input, queries, timeoutMs = 100)` asks the terminal: call it once after `input.init()` and before the first frame. It writes the chosen `CapabilityQuery` values (synchronized output, Kitty keyboard flags, Kitty graphics, XTVERSION, the background color) followed by DA1, and returns when DA1's reply arrives or the timeout passes. `complete` is true when DA1 answered, so a missing reply then means a missing feature. Keys typed during the wait stay queued for `poll`.
+
+```nim
+var events = initInput(capabilities = defaultInputCapabilities())
+events.init()
+let caps = events.queryCapabilities()
+let backend = initAnsiBackend(colorDepth = caps.colorDepth,
+  synchronizedOutput = caps.synchronizedOutput or not caps.complete)
+```
+
+Two input options are off by default. `InputCapabilities.keyEvents` pushes Kitty keyboard flags 1 and 2 (`CSI > 3 u`), so keys arrive disambiguated with `KeyEventKind.Repeat` and `Release` events; check `isPress` before acting on a key, as the built-in controls do. It is separate from `enhancedKeyboard`, which asks only for disambiguation. On POSIX, `input.enableResizeSignal()` installs a SIGWINCH handler that writes one byte to a pipe `poll` watches, so a resize ends a wait at once and `poll(-1)` stops waking every 50 ms to check the size. The handler saves the previous SIGWINCH action and calls it, and `disableResizeSignal` or `restore` puts it back. It returns false on Windows, where resizes stay polled, and when another input already owns the signal.
+
+Styles carry two more attributes. `withUnderlineStyle(UnderlineStyle.Curly)` turns the underline on and sets its shape (Straight, Double, Curly, Dotted or Dashed); the ANSI backend writes shapes only when built with `underlineStyles = true`, because some terminals misread `4:3` as underline plus italics, and otherwise draws a straight underline. `withLink(url)` makes the styled cells a hyperlink: `link(url)` interns the URL in a thread-local table and returns a `LinkId`, which cells store and compare as a number. The backend writes links as OSC 8 unless built with `hyperlinks = false`, and closes any open link before each draw returns. `withLink(NoLink)` removes an inherited link, and `clearLinks()` empties the table when an application has shown many distinct URLs; clear the terminal afterwards, because ids are reused.
+
+```nim
+let docs = initStyle().withLink("https://nim-lang.org").withUnderlineStyle(UnderlineStyle.Dotted)
+frame.renderWidget(initParagraph(initLine([initSpan("Nim docs", docs)])), area)
+```
+
+`Terminal` forwards four more calls to backends that have them and ignores them otherwise, so a custom backend needs none of them. `setCursorStyle(CursorStyle.SteadyBar)` sets the cursor shape, `setTitle("Notes")` sets the window title, and `copyToClipboard(text)` sets the system clipboard through OSC 52, which the terminal may refuse or cap in size; nothing can read the clipboard back. `AnsiBackend.restore` returns the cursor to the user's shape and pops the title it saved before the first `setTitle`. `write(bytes)` sends raw output such as Kitty graphics; with synchronized output it opens the update that the next flush closes, so bytes written just before `draw` appear in the same paint as the frame. All of them reach the terminal with the next flush, which every draw ends with.
+
+`canopy/runtime/terminal/graphics` builds Kitty graphics commands for images that sit in cells, and does no I/O itself. `transmitImage(id, pixels, width, height)` uploads RGB, RGBA or PNG data in 4096-byte chunks and creates a virtual placement; cells holding `ImagePlaceholder` with `placeholderStyle(id)` then show it, so the image moves, clips and disappears with them. `deleteImage(id)` frees it. Every command sets `q=2`, so the terminal sends no reply. Send them with `terminal.write`, and check `queryCapabilities(...).kittyGraphics` first, because other terminals print the placeholders as unknown characters. `examples/shared/kitty_corners.nim` uses them for the rounded buttons in the showcase and the prompt panel in Canopy Agent.
+
+```nim
+import canopy/runtime/terminal/graphics
+
+terminal.write(transmitImage(1, rgbaPixels, 16, 32))
+discard frame.buffer[].setString(x, y, ImagePlaceholder, placeholderStyle(1))
+```
 
 ## JSON themes
 
@@ -61,21 +120,34 @@ Colors encode as named strings (`"Red"`, `"Reset"`), `{"indexed":240}`, or `{"rg
 
 A `Theme` is a string-to-Style table. `theme.toJson`, `themeFromJson`, `loadTheme` and `saveTheme` use this format. It is Canopy's documented JSON format, independent of Rust serde.
 
+`ThemeColors` (Canopy extension) names the colors an application is drawn with: `background`, `surface`, `raisedSurface`, `border`, `text`, `muted`, `faint`, `accent`, `success`, `warning`, `error` and `info`. Keep one value and derive styles from it, so a palette swap is one assignment. `defaultThemeColors()` uses named colors that follow the terminal's scheme. `colors.toJson`, `themeColorsFromJson(node, base)`, `loadThemeColors` and `saveThemeColors` store it as an object of colors; fields a document leaves out keep their value in `base`, and an unknown field raises `ValueError`. With the controls, `controlTheme(colors)` derives a `ControlTheme`: borders, focus, placeholders, highlights and errors take their colors from the palette and keep `defaultTheme`'s modifiers, so state never depends on color alone. Override single fields afterwards for a different look:
+
+```nim
+var colors = defaultThemeColors()
+colors.accent = rgbColor(154, 165, 177)
+var controls = controlTheme(colors)
+controls.marker = "› "
+```
+
+Both examples keep their palette in one `ThemeColors` value (`scheme`).
+
 ## Examples and documentation
 
-`nimble examples` compiles the examples. The showcase is one interactive app that covers every
-feature; run it from the repository root in a terminal of at least 80×24:
+`nimble examples` compiles the examples. `examples/hello.nim` is the README quick start: a
+greeting and a gauge in two rounded blocks, in about twenty lines. The showcase is one
+interactive app that covers every feature; run it from the repository root in a terminal of at least 80×24:
 
 ```sh
 nim r examples/showcase/showcase.nim
 nim r examples/showcase/showcase.nim --inline
+nim r examples/showcase/showcase.nim --key-events
 ```
 
-Switch pages with Tab, Shift-Tab, `1`-`6` or a click on a tab. `t` cycles the accent color
+Switch pages with Tab, Shift-Tab, `1`-`7` or a click on a tab. `t` cycles the accent color
 (blue, magenta, green, red), `m` toggles reduced motion and `q`, Escape or Ctrl-C exits. The bottom line lists each page's own
 keys. The selected tab, list and table selections, badges, key hints and one-row gauges have
 rounded ends in Ghostty, Kitty and WezTerm, which draw the Powerline glyphs themselves; pass
-`--round` when your font is a Nerd Font, or `--square` when the ends show as boxes. Each page is a module in `examples/showcase/` with `render`, `handle` and `update`
+`--round` when your font is a Nerd Font, or `--square` when the ends show as boxes. `--key-events` turns on `keyEvents`, so the Input page logs key repeats and releases. Each page is a module in `examples/showcase/` with `render`, `handle` and `update`
 procedures:
 
 - Widgets (`widgets_page.nim`): List, Table and Scrollbar with shared selection, Calendar,
@@ -83,19 +155,49 @@ procedures:
 - Charts (`charts_page.nim`): live Chart, Canvas with a map and layers, BarChart, Sparkline,
   Gauge and LineGauge.
 - Text & color (`text_page.nim`): modifiers, alignment, spans, named, indexed, HSL and HSLuv
-  colors, the detected color depth and Unicode display widths.
+  colors, the detected color depth, Unicode display widths, and word-wrapped notes in a
+  `ScrollState` view with a scrollbar.
 - Motion (`motion_page.nim`): transition effects and directions, timelines, easing and a spring.
 - Jobs (`jobs_page.nim`): simulated jobs with tweened progress and session settings.
-- Input (`input_page.nim`): a log of every key, mouse, paste, focus and resize event.
+- Input (`input_page.nim`): a log of every key, mouse, paste, focus and resize event, and a
+  Terminal panel with what `queryCapabilities` reported at startup. Answers it lacks get a curly
+  underline, unfinished ones a dotted one, and the panel ends with a hyperlink.
+- Controls (`controls_page.nim`): a validated form, a tree, a command palette and a dialog,
+  driven by the opt-in interaction layer.
 
 The header shows the cells sent for the last frame. They are counted by
 `recording.nim`, a custom backend that wraps the ANSI backend. `--inline` runs
 `inline_demo.nim`, which draws a progress viewport in normal scrollback and inserts log lines
 above it.
 
+`examples/agent/` is a second, standalone app: Canopy Agent, a scripted AI coding-agent
+harness with a streaming transcript, expandable tool calls with diffs, permission dialogs, a
+command palette (Ctrl-P) and a side panel for the plan, context use and touched files. It runs
+offline and never touches files. Start it with `scripts/agent.sh`; `--autoplay` starts the first
+scenario at once, and `--reduced-motion`, `--round` and `--square` work as in the showcase.
+
 `nimble docs` builds browsable API documentation under `build/docs`. [Migration](migration.md), [input](input.md), [parity](parity.md), and [reference regeneration](reference.md) provide additional details.
 ## Optional animation
 
 Import `canopy/ui/animation/index` explicitly for tweens, timelines, springs and buffer
 transitions. Applications supply monotonic timestamps and combine animation
-deadlines with input polling. See [animation contracts and examples](animation.md).
+deadlines with input polling. A loop that animates, keeps its own deadline and blocks otherwise:
+
+```nim
+let animator = initAnimator()
+withTerminal(terminal, initAnsiBackend()):
+  withInput(events, initInput(rawMode = false)):
+    while true:
+      let now = getMonoTime()
+      discard animator.advance(now)
+      let appDeadline = earliest(jobs.update(now), toast.msLeft(now)) # -1 when none
+      discard terminal.draw(proc(frame: var Frame) = render(frame))
+      let event = events.poll(animator.pollTimeout(getMonoTime(), appDeadline))
+      if events.eof: break
+      if event.isSome and not handle(event.get): break
+```
+
+`earliest` treats a negative timeout as "no deadline", and `pollTimeout` rounds the animator's
+next wake up to whole milliseconds. `BrailleSpinner.frame(elapsed, reducedMotion)` and
+`frameAt(frames, elapsed, interval)` pick a spinner glyph for a time you pass in, with a still
+glyph under reduced motion. See [animation contracts and examples](animation.md).

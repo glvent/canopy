@@ -23,13 +23,17 @@ type
     count*: uint64
     cursorPosition*: Option[Position]
   CompletedFrame* = object
-    buffer*: Buffer
+    ## The frame a draw committed. `buffer` reads the terminal's committed buffer in place, so it
+    ## shows the latest committed frame and is valid while the terminal lives at the same address;
+    ## copy it (`let kept = completed.buffer`) to keep a frame.
+    committed: ptr Buffer
     area*: Rect
     count*: uint64
   Terminal*[B] = object
     ## Double-buffered: widgets draw into `current`, and `previous` holds what the terminal is
     ## believed to show. `invalidated` forces a full repaint because that belief is no longer
-    ## trustworthy, after a failed draw or an explicit clear.
+    ## trustworthy, after a failed draw or an explicit clear. `dirty` records that `current` was
+    ## handed out since it was last cleared, so a frame clears it only when it may hold cells.
     ## `B` is duck-typed: any backend providing the mixin operations used below works.
     backend*: B
     viewport*: Viewport
@@ -41,7 +45,15 @@ type
     viewportArea*: Rect
     frameCount*: uint64
     invalidated: bool
+    dirty: bool
     initialized*: bool
+
+var noBuffer: Buffer
+
+proc buffer*(frame: CompletedFrame): lent Buffer =
+  ## The committed buffer, or an empty one for a default `CompletedFrame`.
+  if frame.committed.isNil: return noBuffer
+  frame.committed[]
 
 func fullscreenViewport*(): Viewport = Viewport(kind: ViewportKind.Fullscreen)
 func fixedViewport*(area: Rect): Viewport = Viewport(kind: ViewportKind.Fixed, area: area)
@@ -116,6 +128,30 @@ proc restore*[B](terminal: var Terminal[B]) =
   if terminal.initialized:
     restore(terminal.backend)
     terminal.initialized = false
+
+# Optional backend operations (Canopy extensions). A backend without one ignores the call, so
+# custom backends keep compiling. The bytes reach the terminal with the backend's next flush,
+# which every draw ends with.
+
+proc setCursorStyle*[B](terminal: var Terminal[B], style: CursorStyle) =
+  ## Sets the cursor shape when the backend can (DECSCUSR on `AnsiBackend`).
+  mixin setCursorStyle
+  when compiles(setCursorStyle(terminal.backend, style)): setCursorStyle(terminal.backend, style)
+
+proc setTitle*[B](terminal: var Terminal[B], title: string) =
+  ## Sets the window title when the backend can; `AnsiBackend.restore` puts the old one back.
+  mixin setTitle
+  when compiles(setTitle(terminal.backend, title)): setTitle(terminal.backend, title)
+
+proc copyToClipboard*[B](terminal: var Terminal[B], text: string) =
+  ## Puts `text` on the clipboard when the backend can (OSC 52 on `AnsiBackend`).
+  mixin copyToClipboard
+  when compiles(copyToClipboard(terminal.backend, text)): copyToClipboard(terminal.backend, text)
+
+proc write*[B](terminal: var Terminal[B], data: string) =
+  ## Writes raw bytes when the backend can. Write before `draw` to land in the frame's paint.
+  mixin write
+  when compiles(write(terminal.backend, data)): write(terminal.backend, data)
 
 proc invalidate*[B](terminal: var Terminal[B]) = terminal.invalidated = true
   ## Forces the next flush to repaint every cell instead of diffing.
@@ -231,11 +267,24 @@ proc showCursor*[B](terminal: var Terminal[B]) =
   showCursor(terminal.backend)
 
 proc getFrame*[B](terminal: var Terminal[B]): Frame =
+  terminal.dirty = true
   Frame(buffer: addr terminal.current, area: terminal.viewportArea,
       count: terminal.frameCount)
 
-proc currentBufferMut*[B](terminal: var Terminal[
-    B]): var Buffer = terminal.current
+proc currentBufferMut*[B](terminal: var Terminal[B]): var Buffer =
+  terminal.dirty = true
+  terminal.current
+
+proc beginFrame*[B](terminal: var Terminal[B]): Frame =
+  ## Starts a frame: follows the backend's size, clears the drawing buffer unless it is already
+  ## blank, and returns a `Frame` over it. `draw` and `drawInteractive` start this way; a custom
+  ## loop draws into the frame and commits with `applyBufferWithCursor`.
+  if not terminal.initialized: raise newException(IOError, "Terminal is not initialized")
+  terminal.autoresize()
+  if terminal.dirty:
+    terminal.current.reset()
+    terminal.dirty = false
+  terminal.getFrame()
 
 proc flush*[B](terminal: var Terminal[B]) =
   ## Applies cell differences only. Manual users must flush the backend before swapping.
@@ -257,9 +306,13 @@ proc flush*[B](terminal: var Terminal[B]) =
     raise
 
 proc swapBuffers*[B](terminal: var Terminal[B]) =
-  ## Promotes the drawn frame to the known terminal state and clears the drawing buffer.
-  terminal.previous = terminal.current
+  ## Promotes the drawn frame to the known terminal state and clears the drawing buffer. The
+  ## buffers trade places, so no cells are copied.
+  swap(terminal.previous, terminal.current)
+  if terminal.current.area != terminal.previous.area:
+    terminal.current.resize(terminal.previous.area)
   terminal.current.reset()
+  terminal.dirty = false
   terminal.invalidated = false
 
 proc applyBufferWithCursor*[B](terminal: var Terminal[B], cursor: Option[
@@ -275,9 +328,9 @@ proc applyBufferWithCursor*[B](terminal: var Terminal[B], cursor: Option[
       terminal.lastCursor = cursor.get
     else: hideCursor(terminal.backend)
     flush(terminal.backend)
-    result = CompletedFrame(buffer: terminal.current, area: terminal.lastArea,
-        count: terminal.frameCount)
     terminal.swapBuffers()
+    result = CompletedFrame(committed: addr terminal.previous, area: terminal.lastArea,
+        count: terminal.frameCount)
     inc terminal.frameCount
   except:
     terminal.invalidated = true
@@ -292,9 +345,7 @@ proc draw*[B](terminal: var Terminal[B], callback: proc(
   ## failure invalidates the terminal so the next frame repaints in full.
   if not terminal.initialized: raise newException(IOError, "Terminal is not initialized")
   try:
-    terminal.autoresize()
-    terminal.current.reset()
-    var frame = terminal.getFrame()
+    var frame = terminal.beginFrame()
     callback(frame)
     result = terminal.applyBufferWithCursor(frame.cursorPosition)
   except:

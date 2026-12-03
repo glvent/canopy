@@ -145,7 +145,7 @@ try:
     app.send(b"5")
     app.expect("Settings")
     app.send(b"\r")
-    app.expect("Status: Running")
+    app.expect("Status: ● Running")  # the still spinner glyph under reduced motion
     app.pump(0.5)
     app.send(b" ")
     app.expect("Status: Paused")

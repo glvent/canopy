@@ -30,6 +30,34 @@ suite "foundation":
     check styleFromJson(%*{}) == initStyle()
     expect ValueError: discard colorFromJson(%*{"rgb": [256, 0, 0]})
     expect ValueError: discard styleFromJson(%*{"addModifiers": ["Bold"], "subModifiers": ["Bold"]})
+  test "underline styles and links patch, intern and round trip":
+    let site = link("https://example.com")
+    check site != NoLink and link("https://example.com") == site and url(site) == "https://example.com"
+    check link("") == NoLink and link("https://x\e]8;;\e\\") == NoLink and link("a\x7fb") == NoLink
+    check url(NoLink) == "" and url(LinkId(60000)) == ""
+    let s = initStyle().withUnderlineStyle(UnderlineStyle.Curly).withLink(site)
+    check s.hasModifier(Modifier.Underlined) and s.underlineStyle == some(UnderlineStyle.Curly)
+    check initStyle().withLink("https://example.com").link == some(site)
+    var c = initCell("x")
+    c.setStyle(s)
+    check c.underlineStyle == UnderlineStyle.Curly and c.link == site and c != initCell("x")
+    check c.style.link == some(site)
+    c.setStyle(initStyle().withLink(NoLink))
+    check c.link == NoLink
+    check initStyle().withLink(site).patch(initStyle().withLink(NoLink)).link == some(NoLink)
+    check initStyle().withLink(site).patch(initStyle()).link == some(site)
+    # JSON keeps the underline shape but never the thread-local link id.
+    let node = s.toJson
+    check node["underlineStyle"].getStr == "Curly" and not node.hasKey("link")
+    check styleFromJson(node) == initStyle().withUnderlineStyle(UnderlineStyle.Curly)
+    check not initStyle().underlined().toJson.hasKey("underlineStyle")
+    expect ValueError: discard styleFromJson(%*{"underlineStyle": "Wavy"})
+    var reset = c
+    reset.reset()
+    check reset == initCell()
+    clearLinks()
+    check url(site) == "" and link("https://other.example") == site
+    clearLinks()
   test "styled text width and lines":
     let t = initText("hello\r\n世界\n")
     check t.height == 2
@@ -56,6 +84,36 @@ suite "foundation":
     check changes[1].x == 1
     check diff(next, next).len == 0
     check diff(next, old).len == 1
+  test "setStringn rewrites cells in place with exact symbols and widths":
+    var b = initBuffer(initRect(0, 0, 6, 1))
+    b.setString(0, 0, "世界ab")
+    b.setString(0, 0, "x\ty\r\nzé")
+    check b[0, 0].symbol == "x" and b[1, 0].symbol == "y" and b[2, 0].symbol == "z"
+    check b[3, 0].symbol == "é" and b[3, 0].cellWidth == 1
+    check b[4, 0].symbol == "a" and b[5, 0].symbol == "b"
+    check b[0, 0] == initCell("x")
+    check b.setStringn(0, 0, "a世", 2) == initPosition(1, 0)
+
+  test "cached cell width follows the symbol and equality ignores it":
+    var c = initCell("界")
+    check c.cellWidth == 2
+    c.symbol = "a"
+    check c.cellWidth == 1
+    c.setSymbol("")
+    check c.cellWidth == 0
+    c.setDiffOption(CellDiffKind.ForcedWidth, 3)
+    check c.cellWidth == 3
+    check initCell().cellWidth == 1
+    check initCell() == initCell(" ")
+    check initCell(" ") == initCell()
+    check initCell("a") != initCell()
+    var r = initCell("👩‍💻")
+    r.setFg(color(ColorKind.Red))
+    r.setSkip(true)
+    r.reset()
+    check r == initCell() and r.cellWidth == 1 and not r.symbolSet
+    r.symbol = "界"
+    check r.cellWidth == 2
   test "VS16 explicitly clears old trailing symbols":
     let old = initBuffer(["ab"])
     var next = initBuffer(old.area)

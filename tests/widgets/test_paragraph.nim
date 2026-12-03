@@ -5,7 +5,7 @@ import canopy/core/text/index as text
 import canopy/core/rendering/buffer
 import canopy/core/layout/geometry
 import canopy/ui/widgets/paragraph
-import canopy/internal/widgets/reflow
+import canopy/core/text/wrap
 
 proc wrapped(s: string, width: int, trim = true): seq[string] =
   for line in initText(s).lines:

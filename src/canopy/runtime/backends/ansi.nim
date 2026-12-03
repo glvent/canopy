@@ -1,5 +1,5 @@
 ## ANSI/VT backend with native terminal mode setup on POSIX and Windows.
-import std/[os, strutils]
+import std/[base64, os, strutils]
 
 import ../../core/layout/geometry
 import ../../core/styling/[style, colordepth]
@@ -16,10 +16,12 @@ type AnsiBackend* = object
   alternateScreen*, rawMode*: bool
   colorDepth*: ColorDepth
   synchronizedOutput*: bool
+  hyperlinks*, underlineStyles*: bool
   initialized*, cursorVisible*: bool
   cursor*: Position
   cursorKnown: bool
   synchronizedActive: bool
+  cursorStyleSet, titlePushed: bool
   platformState: PlatformTerminalState
 
 const
@@ -49,11 +51,16 @@ proc detectColorDepth*(lookup: proc(name: string): string): ColorDepth =
 proc detectColorDepth*(): ColorDepth = detectColorDepth(proc(name: string): string = getEnv(name))
 
 proc initAnsiBackend*(output: File = stdout, input: File = stdin, alternateScreen = true, rawMode = true,
-    colorDepth = detectColorDepth(), synchronizedOutput = true): AnsiBackend =
+    colorDepth = detectColorDepth(), synchronizedOutput = true, hyperlinks = true,
+    underlineStyles = false): AnsiBackend =
   ## `colorDepth` downsamples colors the terminal cannot show. `synchronizedOutput` brackets each
   ## frame in DEC mode 2026 so supporting terminals paint it at once; others ignore the mode.
+  ## `hyperlinks` writes cell links as OSC 8, which terminals without it ignore.
+  ## `underlineStyles` writes curly, dotted, dashed and double underlines as `4:n`; it is off by
+  ## default because some terminals read `4:3` as plain SGR 4 and 3 and show italics.
   AnsiBackend(output: output, input: input, alternateScreen: alternateScreen, rawMode: rawMode,
-    colorDepth: colorDepth, synchronizedOutput: synchronizedOutput, cursorVisible: true)
+    colorDepth: colorDepth, synchronizedOutput: synchronizedOutput, hyperlinks: hyperlinks,
+    underlineStyles: underlineStyles, cursorVisible: true)
 
 proc init*(backend: var AnsiBackend) =
   ## Idempotent. If entering the alternate screen fails, the terminal mode is restored before the
@@ -72,8 +79,9 @@ proc init*(backend: var AnsiBackend) =
     raise
 
 proc restore*(backend: var AnsiBackend) =
-  ## Ends any open synchronized update, then resets styling and cursor visibility before leaving
-  ## alternate screen and raw mode.
+  ## Ends any open synchronized update, then resets styling, cursor visibility, a cursor shape
+  ## set with `setCursorStyle` and a title set with `setTitle` before leaving alternate screen and
+  ## raw mode.
   if not backend.initialized and not backend.platformState.configured: return
   backend.initialized = false
   var failure: ref CatchableError
@@ -81,6 +89,8 @@ proc restore*(backend: var AnsiBackend) =
     if backend.synchronizedActive:
       writeAll(backend.output, EndSynchronizedUpdate); backend.synchronizedActive = false
     writeAll(backend.output, "\e[0m\e[?25h")
+    if backend.cursorStyleSet: writeAll(backend.output, "\e[0 q"); backend.cursorStyleSet = false
+    if backend.titlePushed: writeAll(backend.output, "\e[23;0t"); backend.titlePushed = false
     if backend.alternateScreen: writeAll(backend.output, "\e[?1049l")
     backend.output.flushFile()
   except CatchableError as e: failure = e
@@ -111,55 +121,87 @@ func namedIndex(c: ColorKind): int =
   of ColorKind.White: 15
   else: 0
 
-proc addColor(parts: var seq[string], c: Color, foreground: bool) =
+# SGR writers append parameters straight to the output. Each parameter after the first starts
+# with `;`; `fullStyle` opens with `0`, so every parameter it adds is a later one.
+
+proc addColor(output: var string, c: Color, foreground: bool) =
   case c.kind
-  of ColorKind.Reset: parts.add(if foreground: "39" else: "49")
-  of ColorKind.Indexed: parts.add((if foreground: "38;5;" else: "48;5;") & $c.index)
-  of ColorKind.Rgb: parts.add((if foreground: "38;2;" else: "48;2;") & $c.r & ";" & $c.g & ";" & $c.b)
+  of ColorKind.Reset: output.add(if foreground: "39" else: "49")
+  of ColorKind.Indexed:
+    output.add(if foreground: "38;5;" else: "48;5;"); output.addInt(int(c.index))
+  of ColorKind.Rgb:
+    output.add(if foreground: "38;2;" else: "48;2;")
+    output.addInt(int(c.r)); output.add(';'); output.addInt(int(c.g)); output.add(';'); output.addInt(int(c.b))
   else:
     # 30..37/40..47 hold the first eight colors, 90..97/100..107 the bright ones.
     let index = namedIndex(c.kind)
-    parts.add($(if index < 8: (if foreground: 30 else: 40)+index else: (if foreground: 90 else: 100)+index-8))
+    output.addInt(if index < 8: (if foreground: 30 else: 40)+index else: (if foreground: 90 else: 100)+index-8)
 
-proc addUnderlineColor(parts: var seq[string], c: Color) =
+proc addUnderlineColor(output: var string, c: Color) =
   case c.kind
-  of ColorKind.Reset: parts.add("59")
-  of ColorKind.Indexed: parts.add("58;5;" & $c.index)
-  of ColorKind.Rgb: parts.add("58;2;" & $c.r & ";" & $c.g & ";" & $c.b)
-  else: parts.add("58;5;" & $namedIndex(c.kind))
+  of ColorKind.Reset: output.add("59")
+  of ColorKind.Indexed: output.add("58;5;"); output.addInt(int(c.index))
+  of ColorKind.Rgb:
+    output.add("58;2;")
+    output.addInt(int(c.r)); output.add(';'); output.addInt(int(c.g)); output.add(';'); output.addInt(int(c.b))
+  else: output.add("58;5;"); output.addInt(namedIndex(c.kind))
 
-func downsampled(cell: Cell, depth: ColorDepth): Cell =
-  result = cell
-  result.fg = downsample(cell.fg, depth)
-  result.bg = downsample(cell.bg, depth)
-  result.underlineColor = downsample(cell.underlineColor, depth)
+type SgrState = object
+  ## What a cell's SGR sets, with colors already downsampled and the underline shape already
+  ## reduced to what the backend writes.
+  fg, bg, underlineColor: Color
+  modifiers: Modifiers
+  underlineStyle: UnderlineStyle
 
-func fullStyle(cell: Cell): string =
+func sgrState(cell: Cell, depth: ColorDepth, underlineStyles: bool): SgrState =
+  SgrState(fg: downsample(cell.fg, depth), bg: downsample(cell.bg, depth),
+    underlineColor: downsample(cell.underlineColor, depth), modifiers: cell.modifiers,
+    underlineStyle: if underlineStyles and Modifier.Underlined in cell.modifiers: cell.underlineStyle
+      else: UnderlineStyle.Straight)
+
+# `4:n` sets the underline's shape; plain `4` is a straight underline, as before the extension.
+proc addUnderline(output: var string, shape: UnderlineStyle) =
+  output.add(case shape
+    of UnderlineStyle.Straight: "4"
+    of UnderlineStyle.Double: "4:2"
+    of UnderlineStyle.Curly: "4:3"
+    of UnderlineStyle.Dotted: "4:4"
+    of UnderlineStyle.Dashed: "4:5")
+
+proc fullStyle(output: var string, state: SgrState) =
   # The leading reset already restores default colors, so Reset colors add no parameters.
-  var parts = @["0"]
-  if cell.fg.kind != ColorKind.Reset: parts.addColor(cell.fg, true)
-  if cell.bg.kind != ColorKind.Reset: parts.addColor(cell.bg, false)
-  if cell.underlineColor.kind != ColorKind.Reset: parts.addUnderlineColor(cell.underlineColor)
+  output.add("\e[0")
+  if state.fg.kind != ColorKind.Reset: output.add(';'); output.addColor(state.fg, true)
+  if state.bg.kind != ColorKind.Reset: output.add(';'); output.addColor(state.bg, false)
+  if state.underlineColor.kind != ColorKind.Reset:
+    output.add(';'); output.addUnderlineColor(state.underlineColor)
   for (modifier, code) in [(Modifier.Bold, "1"), (Modifier.Dim, "2"), (Modifier.Italic, "3"), (Modifier.Underlined, "4"),
       (Modifier.SlowBlink, "5"), (Modifier.RapidBlink, "6"), (Modifier.Reversed, "7"), (Modifier.Hidden, "8"), (Modifier.CrossedOut, "9")]:
-    if modifier in cell.modifiers: parts.add(code)
-  "\e[" & parts.join(";") & "m"
+    if modifier in state.modifiers:
+      output.add(';')
+      if modifier == Modifier.Underlined: output.addUnderline(state.underlineStyle) else: output.add(code)
+  output.add('m')
 
-func styleChange(previous, cell: Cell): string =
-  # Both cells are already downsampled. Equal styles need nothing; changed colors alone are set
-  # directly. Removing a modifier has no general single-attribute undo (22 clears both bold and
-  # dim), so modifier changes fall back to a complete reset sequence.
-  if previous.modifiers != cell.modifiers: return fullStyle(cell)
-  var parts: seq[string]
-  if previous.fg != cell.fg: parts.addColor(cell.fg, true)
-  if previous.bg != cell.bg: parts.addColor(cell.bg, false)
-  if previous.underlineColor != cell.underlineColor: parts.addUnderlineColor(cell.underlineColor)
-  if parts.len > 0: "\e[" & parts.join(";") & "m" else: ""
+proc styleChange(output: var string, previous, state: SgrState) =
+  # Equal styles need nothing; changed colors and underline shapes alone are set directly.
+  # Removing a modifier has no general single-attribute undo (22 clears both bold and dim), so
+  # modifier changes fall back to a complete reset sequence.
+  if previous.modifiers != state.modifiers: output.fullStyle(state); return
+  let start = output.len
+  template separate() =
+    output.add(if output.len == start: "\e[" else: ";")
+  if previous.fg != state.fg: separate(); output.addColor(state.fg, true)
+  if previous.bg != state.bg: separate(); output.addColor(state.bg, false)
+  if previous.underlineColor != state.underlineColor:
+    separate(); output.addUnderlineColor(state.underlineColor)
+  if previous.underlineStyle != state.underlineStyle: separate(); output.addUnderline(state.underlineStyle)
+  if output.len != start: output.add('m')
 
-func ansiStyle*(cell: Cell, depth: ColorDepth): string =
+func ansiStyle*(cell: Cell, depth: ColorDepth, underlineStyles = false): string =
   ## Complete SGR sequence for a cell at `depth`. It always starts with a reset, so the result
-  ## does not depend on earlier output.
-  fullStyle(cell.downsampled(depth))
+  ## does not depend on earlier output. With `underlineStyles`, an underline that is not
+  ## straight is written as `4:n`. Hyperlinks are not SGR and never appear here.
+  result.fullStyle(sgrState(cell, depth, underlineStyles))
 
 func ansiStyle*(cell: Cell): string = ansiStyle(cell, ColorDepth.TrueColor)
 
@@ -173,31 +215,46 @@ proc setCursorPosition*(backend: var AnsiBackend, position: Position) =
   backend.cursor = position
   backend.cursorKnown = true
 
+# OSC 8 opens a hyperlink for the cells written after it; an empty URI closes it.
+const LinkClose = "\e]8;;\e\\"
+
 proc draw*(backend: var AnsiBackend, updates: openArray[CellUpdate]) =
   ## Writes changed cells in one write. A cursor move is emitted only when a cell does not follow
   ## the previous single-width cell on the same row, and SGR only when the style changes. Both
   ## start unknown on every call, so output written between draws cannot desynchronize them.
   ## With `synchronizedOutput`, the first cell opens a synchronized update that `flush` closes.
+  ## With `hyperlinks`, OSC 8 opens and closes as the cells' links change, and an open link is
+  ## always closed before the write ends, so no later output inherits it.
   var output = ""
-  var previous: Cell
+  var previous: SgrState
   var written, opened, anchored = false
   var next, last: Position
+  var activeLink = NoLink
   for update in updates:
     if update.cell.diffKind == CellDiffKind.Skip or (update.cell.skip and update.cell.diffKind == CellDiffKind.Normal): continue
     if not written and backend.synchronizedOutput and not backend.synchronizedActive:
       output.add(BeginSynchronizedUpdate); opened = true
     let position = initPosition(max(0, update.x), max(0, update.y))
     if not anchored or position != next: output.add(cursorMove(position))
-    let cell = update.cell.downsampled(backend.colorDepth)
-    output.add(if written: styleChange(previous, cell) else: fullStyle(cell))
+    let target = if backend.hyperlinks: update.cell.link else: NoLink
+    if target != activeLink:
+      if activeLink != NoLink: output.add(LinkClose)
+      activeLink = NoLink
+      # An id `clearLinks` forgot has no URL and writes as no link.
+      let address = url(target)
+      if address.len > 0:
+        output.add("\e]8;;"); output.add(address); output.add("\e\\"); activeLink = target
+    let state = sgrState(update.cell, backend.colorDepth, backend.underlineStyles)
+    if written: output.styleChange(previous, state) else: output.fullStyle(state)
     output.add(update.cell.symbol)
     # Re-anchor after wide or width-forced cells: the terminal's idea of their width may differ.
     let width = update.cell.cellWidth
     anchored = width == 1 and update.cell.diffKind != CellDiffKind.ForcedWidth
     next = initPosition(position.x+1, position.y)
     last = initPosition(position.x+width, position.y)
-    previous = cell; written = true
+    previous = state; written = true
   if not written: return
+  if activeLink != NoLink: output.add(LinkClose)
   # Marked open before writing: if the write fails part way, `flush` or `restore` still closes
   # it, and closing an update that never opened is harmless.
   if opened: backend.synchronizedActive = true
@@ -265,3 +322,39 @@ proc appendLines*(backend: var AnsiBackend, lines: int) =
   backend.output.flushFile()
   let dimensions = backend.size
   backend.cursor = initPosition(min(max(0, dimensions.width-1), backend.cursor.x+1), min(max(0, dimensions.height-1), backend.cursor.y+lines))
+
+# Cursor shape, title, clipboard and raw output (Canopy extensions). Like the cursor calls above,
+# each writes to the output file; the bytes reach the terminal with the next `flush`.
+
+proc setCursorStyle*(backend: var AnsiBackend, style: CursorStyle) =
+  ## Sets the cursor shape with DECSCUSR; `restore` returns it to the user's default.
+  writeAll(backend.output, "\e[" & $ord(style) & " q")
+  backend.cursorStyleSet = style != CursorStyle.Default
+
+# Control bytes would end the OSC string early, so they are dropped from a title.
+func printable(text: string): string =
+  for c in text:
+    if c >= ' ' and c != '\x7f': result.add c
+
+proc setTitle*(backend: var AnsiBackend, title: string) =
+  ## Sets the window title with OSC 2, dropping control characters. The first call saves the
+  ## terminal's title on its title stack (XTWINOPS 22), and `restore` brings it back.
+  if not backend.titlePushed:
+    writeAll(backend.output, "\e[22;0t"); backend.titlePushed = true
+  writeAll(backend.output, "\e]2;" & printable(title) & "\e\\")
+
+proc copyToClipboard*(backend: var AnsiBackend, text: string) =
+  ## Puts `text` on the system clipboard with OSC 52. The terminal decides whether to allow it,
+  ## and many limit the size; nothing reports failure, and reading the clipboard is not offered.
+  writeAll(backend.output, "\e]52;c;" & encode(text) & "\e\\")
+
+proc write*(backend: var AnsiBackend, data: string) =
+  ## Writes raw bytes, such as Kitty graphics commands. With `synchronizedOutput` the bytes open
+  ## the synchronized update that the next `flush` closes, so writing before `Terminal.draw`
+  ## shows them in the same paint as the frame. The cursor position becomes unknown.
+  if data.len == 0: return
+  if backend.synchronizedOutput and not backend.synchronizedActive:
+    backend.synchronizedActive = true
+    writeAll(backend.output, BeginSynchronizedUpdate & data)
+  else: writeAll(backend.output, data)
+  backend.cursorKnown = false

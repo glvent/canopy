@@ -1,6 +1,8 @@
 ## Input parser and poll loop tests.
-import std/[options, os, unittest]
+import std/[monotimes, options, os, times, typedthreads, unittest]
+when not defined(windows): import std/posix
 
+import canopy/core/layout/geometry
 import canopy/runtime/terminal/input
 
 proc pop(parser: var InputParser): Event =
@@ -66,12 +68,69 @@ suite "incremental terminal input":
   test "resize injection and unsupported sequences remain distinguishable":
     var p = initInputParser(); p.pushResize(120, 40); let resize = p.pop
     check resize.kind == EventKind.Resize and resize.width == 120 and resize.height == 40
-    p.feed("\e[?9999h"); let unknown = p.pop; check unknown.kind == EventKind.Unsupported and unknown.raw == "\e[?9999h"
+    p.feed("\e[9999h"); let unknown = p.pop; check unknown.kind == EventKind.Unsupported and unknown.raw == "\e[9999h"
+
+  test "private CSI replies go to the reply queue, never to events":
+    var p = initInputParser(); p.feed("a\e[?62;22c\e[>1;10;0cb\e[?2026;2$y\e[?1u")
+    check p.pop.key.text == "a"; check p.pop.key.text == "b"; check p.nextEvent.isNone
+    check p.hasReplies
+    check p.nextReply == some("\e[?62;22c")
+    check p.takeReplies == @["\e[>1;10;0c", "\e[?2026;2$y", "\e[?1u"]
+    check not p.hasReplies and p.nextReply.isNone
+
+  test "DCS, APC and OSC strings are replies only while awaited":
+    var p = initInputParser(); p.feed("\eP")
+    let altP = p.pop; check altP.key.text == "P" and altP.key.modifiers == {KeyModifier.Alt}
+    p.feed("\e_\e]"); check p.pop.key.text == "_"; check p.pop.key.text == "]"; check not p.hasReplies
+    p.awaitReplies(true); check p.awaitingReplies
+    p.feed("\eP>|kitty(0.35)\e\\x\e_Gi=31;OK\e\\\e]11;rgb:1e1e/1e1e/2e2e\a\e]11;rgb:0/0/0\e[A")
+    check p.pop.key.text == "x"; check p.pop.key.code == KeyCode.Up
+    check p.takeReplies == @["\eP>|kitty(0.35)\e\\", "\e_Gi=31;OK\e\\",
+      "\e]11;rgb:1e1e/1e1e/2e2e\a", "\e]11;rgb:0/0/0"]
+    # A string cut by the end of the wait is decoded as the keys its bytes spell.
+    p.feed("\eP>|ab"); check p.nextEvent.isNone and not p.hasReplies
+    p.awaitReplies(false)
+    check p.pop.key.text == "P"; check p.pop.key.text == ">"; check p.pop.key.text == "|"
+    check p.pop.key.text == "a"; check p.pop.key.text == "b"; check p.nextEvent.isNone
+
+  test "the reply queue keeps only the newest replies":
+    var p = initInputParser()
+    for i in 0..<70: p.feed("\e[?" & $i & "u")
+    let replies = p.takeReplies
+    check replies.len == 64 and replies[0] == "\e[?6u" and replies[^1] == "\e[?69u"
+
+  test "legacy key sequences carry the event type as a sub-parameter":
+    var p = initInputParser(); p.feed("\e[1;1:3A\e[1;5:2C\e[3;1:3~\e[1;2:3P\e[27;5:3;97~\e[1;1:1B")
+    let up = p.pop; check up.key.code == KeyCode.Up and up.key.kind == KeyEventKind.Release and up.key.modifiers == {}
+    let right = p.pop; check right.key.code == KeyCode.Right and right.key.kind == KeyEventKind.Repeat and right.key.modifiers == {KeyModifier.Control}
+    let delete = p.pop; check delete.key.code == KeyCode.Delete and delete.key.kind == KeyEventKind.Release
+    let f1 = p.pop; check f1.key.functionKey == 1 and f1.key.kind == KeyEventKind.Release and f1.key.modifiers == {KeyModifier.Shift}
+    let ctrlA = p.pop; check ctrlA.key.text == "a" and ctrlA.key.kind == KeyEventKind.Release and ctrlA.key.modifiers == {KeyModifier.Control}
+    let down = p.pop; check down.key.code == KeyCode.Down and down.key.kind == KeyEventKind.Press
 
   test "EOF resolves incomplete sequences without losing their bytes":
     var p = initInputParser(); p.feed("\e[12"); p.finish()
     let sequence = p.pop; check sequence.kind == EventKind.Unsupported and sequence.raw == "\e[12"
     p.feed([0xF0'u8, 0x9F'u8]); p.finish(); check p.pop.key.text == "�"
+
+suite "event helpers":
+  test "presses, clicks and the wheel":
+    var p = initInputParser()
+    p.feed("a\e[97;1:3u\e[<0;5;3M\e[<2;5;3M\e[<0;5;3m\e[<64;2;2M\e[<65;2;2M\e[<65;30;2M")
+    check p.pop.isPress
+    let release = p.pop
+    check release.kind == EventKind.Key and not release.isPress
+    let left = p.pop
+    check left.clickPosition == some(initPosition(4, 2))
+    check left.mousePosition == initPosition(4, 2)
+    let right = p.pop
+    check right.clickPosition.isNone and right.clickPosition(MouseButton.Right) == some(initPosition(4, 2))
+    check p.pop.clickPosition.isNone
+    let area = initRect(0, 0, 10, 5)
+    check p.pop.wheel(area) == -1
+    check p.pop.wheel(area) == 1
+    check p.pop.wheel(area) == 0
+    check resizeEvent(3, 3).wheel(area) == 0 and not resizeEvent(3, 3).isPress
 
 suite "input lifecycle":
   test "capability setup and cleanup are paired and idempotent":
@@ -84,6 +143,16 @@ suite "input lifecycle":
     source.init(); source.init(); source.restore(); source.restore()
     file.setFilePos(0)
     check file.readAll() == "\e[?1004h\e[?2004h\e[?1003h\e[?1006h\e[>1u\e[<u\e[?1006l\e[?1003l\e[?2004l\e[?1004l"
+
+  test "key events push Kitty flags 1 and 2 and pop them on restore":
+    let path = getTempDir()/"canopy-input-key-events.tmp"; var file: File
+    check open(file, path, fmReadWrite)
+    defer: removeFile(path)
+    defer: close(file)
+    var source = initInput(file, file, InputCapabilities(keyEvents: true, enhancedKeyboard: true), false)
+    source.init(); source.restore()
+    file.setFilePos(0)
+    check file.readAll() == "\e[>3u\e[<u"
 
   test "failed initialization is safe to restore":
     let path = getTempDir()/"canopy-input-read-only.tmp"; var file: File
@@ -106,3 +175,61 @@ suite "input lifecycle":
         raise newException(ValueError, "test")
     file.setFilePos(0)
     check file.readAll() == "\e[?1004h\e[?2004h\e[?2004l\e[?1004l"
+
+when not defined(windows):
+  proc pipeInput(): (File, File) =
+    var fds: array[2, cint]
+    doAssert pipe(fds) == 0
+    var reader, writer: File
+    doAssert open(reader, FileHandle(fds[0]), fmRead)
+    doAssert open(writer, FileHandle(fds[1]), fmWrite)
+    (reader, writer)
+
+  proc wakeLater(waker: Waker) {.thread.} =
+    sleep(30); waker.wake()
+
+  suite "waker":
+    test "a wake ends a poll after decoded events and coalesces":
+      let (reader, writer) = pipeInput()
+      defer: close(reader); close(writer)
+      var waker = initWaker()
+      defer: waker.close()
+      var source = initInput(reader, writer, defaultInputCapabilities(), false)
+      check source.poll(0).get.kind == EventKind.Resize # the first size report
+      check source.poll(0).isNone
+      source.attach(waker)
+      source.feed("ab"); waker.wake(); waker.wake()
+      check source.poll(0).get.key.text == "a"
+      check source.poll(0).get.key.text == "b"
+      check source.poll(0).get.kind == EventKind.Wake
+      check source.poll(0).isNone
+
+    test "a wake from another thread interrupts a blocking poll":
+      let (reader, writer) = pipeInput()
+      defer: close(reader); close(writer)
+      var waker = initWaker()
+      defer: waker.close()
+      var source = initInput(reader, writer, defaultInputCapabilities(), false)
+      discard source.poll(0) # the first size report
+      source.attach(waker)
+      var thread: Thread[Waker]
+      createThread(thread, wakeLater, waker)
+      let started = getMonoTime()
+      let event = source.poll(-1)
+      joinThread(thread)
+      check event.isSome and event.get.kind == EventKind.Wake
+      check getMonoTime() - started < initDuration(seconds = 2)
+
+    test "a detached or closed waker never fires":
+      let (reader, writer) = pipeInput()
+      defer: close(reader); close(writer)
+      var waker = initWaker()
+      var source = initInput(reader, writer, defaultInputCapabilities(), false)
+      discard source.poll(0) # the first size report
+      source.attach(waker); source.detach()
+      waker.wake()
+      check source.poll(0).isNone
+      check waker.drain()
+      waker.close(); waker.wake()
+      check not waker.isOpen and not waker.drain() and waker.wakeFd == -1
+      check not Waker().isOpen

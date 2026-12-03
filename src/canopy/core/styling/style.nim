@@ -1,5 +1,5 @@
 ## Composable terminal styles. Missing colors inherit; Reset explicitly clears.
-import std/[options, json, strutils]
+import std/[options, json, strutils, tables]
 
 export options
 
@@ -15,11 +15,56 @@ type
   Modifier* {.pure.} = enum
     Bold, Dim, Italic, Underlined, SlowBlink, RapidBlink, Reversed, Hidden, CrossedOut
   Modifiers* = set[Modifier]
+  UnderlineStyle* {.pure.} = enum
+    ## The shape of an underline (Canopy extension). `Modifier.Underlined` still turns the
+    ## underline on; this only refines it, and the ANSI backend writes it only when its
+    ## `underlineStyles` option is on.
+    Straight, Double, Curly, Dotted, Dashed
+  LinkId* = distinct uint16
+    ## A hyperlink target interned with `link` (Canopy extension). An id names the same URL in
+    ## every buffer of the thread that made it, so cells compare links by value.
   Style* = object
     ## Patch, not a full state: `none` inherits, `some(Reset)` clears, and the two modifier
     ## sets stay disjoint so composition never both sets and unsets an attribute.
+    ## `some(NoLink)` clears an inherited link.
     fg*, bg*, underlineColor*: Option[Color]
     addModifiers*, subModifiers*: Modifiers
+    underlineStyle*: Option[UnderlineStyle]
+    link*: Option[LinkId]
+
+const NoLink* = LinkId(0) ## No hyperlink; the default for every cell.
+
+func `==`*(a, b: LinkId): bool {.borrow.}
+func `$`*(id: LinkId): string = "LinkId(" & $uint16(id) & ")"
+
+# Interned hyperlink targets, per thread like the layout cache: `linkUrls[i]` is the URL of
+# LinkId(i+1).
+var linkUrls {.threadvar.}: seq[string]
+var linkIds {.threadvar.}: Table[string, LinkId]
+
+proc link*(url: string): LinkId =
+  ## Interns `url` and returns its id; the same URL always gets the same id on this thread.
+  ## Returns `NoLink` for an empty URL, one holding a control byte (which could end the escape
+  ## sequence early), or once 65,535 URLs are held. The table lives until `clearLinks`.
+  if url.len == 0: return NoLink
+  for c in url:
+    if c < ' ' or c == '\x7f': return NoLink
+  result = linkIds.getOrDefault(url, NoLink)
+  if result == NoLink and linkUrls.len < int(high(uint16)):
+    linkUrls.add url
+    result = LinkId(uint16(linkUrls.len))
+    linkIds[url] = result
+
+proc url*(id: LinkId): string =
+  ## The URL `link` interned as `id` on this thread; empty for `NoLink` or an unknown id.
+  let index = int(uint16(id)) - 1
+  if index in 0..<linkUrls.len: linkUrls[index] else: ""
+
+proc clearLinks*() =
+  ## Forgets every interned URL on this thread, so ids are reused. Buffers still holding old ids
+  ## then point at the new URLs; clear the terminal (`Terminal.clear`) so the next frame redraws.
+  linkUrls.setLen(0)
+  linkIds.clear()
 
 func color*(kind: ColorKind): Color = Color(kind: kind)
 func indexedColor*(index: int): Color = Color(kind: ColorKind.Indexed, index: uint8(clamp(index, 0, 255)))
@@ -38,6 +83,8 @@ func patch*(base, overlay: Style): Style =
   if overlay.fg.isSome: result.fg = overlay.fg
   if overlay.bg.isSome: result.bg = overlay.bg
   if overlay.underlineColor.isSome: result.underlineColor = overlay.underlineColor
+  if overlay.underlineStyle.isSome: result.underlineStyle = overlay.underlineStyle
+  if overlay.link.isSome: result.link = overlay.link
   result.addModifiers = (base.addModifiers - overlay.subModifiers) + overlay.addModifiers
   result.subModifiers = (base.subModifiers - overlay.addModifiers) + overlay.subModifiers
 
@@ -67,6 +114,20 @@ func withRemoveModifier*(s: Style, m: Modifiers): Style =
   result.addModifiers = s.addModifiers - m
 
 func withRemoveModifier*(s: Style, m: Modifier): Style = s.withRemoveModifier({m})
+func withUnderlineStyle*(s: Style, u: UnderlineStyle): Style =
+  ## Sets the underline's shape and turns the underline on.
+  result = s.withAddModifier(Modifier.Underlined)
+  result.underlineStyle = some(u)
+
+func withLink*(s: Style, id: LinkId): Style =
+  ## Makes the styled cells a hyperlink; `NoLink` removes an inherited one.
+  result = s
+  result.link = some(id)
+
+proc withLink*(s: Style, url: string): Style =
+  ## Interns `url` with `link`; a rejected URL gives `NoLink`.
+  s.withLink(link(url))
+
 func bold*(s: Style): Style = s.withAddModifier(Modifier.Bold)
 func dim*(s: Style): Style = s.withAddModifier(Modifier.Dim)
 func italic*(s: Style): Style = s.withAddModifier(Modifier.Italic)
@@ -130,11 +191,13 @@ proc colorFromJson*(node: JsonNode): Color =
   raise newException(ValueError, "Invalid color JSON")
 
 proc toJson*(s: Style): JsonNode =
-  ## Omits inherited (`none`) colors; the modifier arrays are always present, possibly empty.
+  ## Omits inherited (`none`) colors and underline style; the modifier arrays are always present,
+  ## possibly empty. Links are left out: an id means nothing outside the thread that made it.
   result = newJObject()
   if s.fg.isSome: result["fg"] = s.fg.get.toJson
   if s.bg.isSome: result["bg"] = s.bg.get.toJson
   if s.underlineColor.isSome: result["underlineColor"] = s.underlineColor.get.toJson
+  if s.underlineStyle.isSome: result["underlineStyle"] = %($s.underlineStyle.get)
   result["addModifiers"] = newJArray()
   result["subModifiers"] = newJArray()
   for m in s.addModifiers: result["addModifiers"].add(%($m))
@@ -149,6 +212,9 @@ proc styleFromJson*(node: JsonNode): Style =
     of "fg": result.fg = some(colorFromJson(value))
     of "bg": result.bg = some(colorFromJson(value))
     of "underlineColor": result.underlineColor = some(colorFromJson(value))
+    of "underlineStyle":
+      if value.kind != JString: raise newException(ValueError, "Underline style must be a string")
+      result.underlineStyle = some(parseEnum[UnderlineStyle](value.getStr))
     of "addModifiers", "subModifiers":
       if value.kind != JArray: raise newException(ValueError, "Modifiers must be an array")
       var modifiers: Modifiers

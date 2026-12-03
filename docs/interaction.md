@@ -25,7 +25,7 @@ lifecycle. Nothing here reads input or draws on its own.
 | `ui/interaction/routing` | `Route`, `EventResult`, `route`, `handleTraversal` |
 | `ui/controls/editing` | Grapheme boundaries, word classes, input sanitizing, undo history |
 | `ui/controls/textinput`, `textarea` | Single-line and multiline editors |
-| `ui/controls/common` | `ControlTheme`, `drawInteractive`, `Button` |
+| `ui/controls/common` | `ControlTheme`, `defaultTheme`, `controlTheme(colors)`, `drawInteractive`, `Button` |
 | `ui/controls/form` | Labeled fields, validation, submit/reset |
 | `ui/controls/palette` | Command registry, fuzzy ranking, modal palette |
 | `ui/controls/tree` | Application-owned tree data, tree state and view |
@@ -173,6 +173,18 @@ Raw application handlers that read `Event` values directly must also check
   no target, while keys still follow focus. Focus and terminal-focus events have
   no target.
 
+### Hover
+
+`route` also records the pointer: a mouse event moves it, and a resize or
+`FocusLost` clears it. `fm.trackPointer(event)` does the same for events the
+application does not route. `fm.pointer` is the cell under the pointer,
+`fm.hovered(id)` is true when that control is the topmost hit in the last
+completed frame, and `fm.hovered(area)` is true when the pointer is over an
+area. While a modal is open, only areas inside the modal's scope can be hovered,
+so the layer beneath shows no hover. `Button` patches `ControlTheme.hovered`
+(underlined by default) over its style while enabled and hovered. Motion events
+arrive only with `mouseCapture`, which turns on any-motion tracking.
+
 `EventResult` has `consumed`, `redraw`, `changed`, `action: Option[ActionId]`
 and `subject` (the ID the action concerns: a command, tree node, button, form or
 dialog). `result.add(other)` merges results. Release key events are never
@@ -306,6 +318,15 @@ always byte offsets on grapheme boundaries.
   style. Invalid also adds a marker glyph so it never relies only on color.
 - `TextArea` keeps a preferred display column for vertical movement and
   scrolls vertically and horizontally.
+- Soft wrap: `initTextArea().withWrap()` word-wraps long lines with the same
+  wrapper as `Paragraph` (`canopy/core/text/wrap`), keeping whitespace so every
+  byte belongs to one row. `visualRows` gives each row as a byte range of its
+  line; a position at a row's end belongs to the next row of the same line.
+  Rows are one cell narrower than the text area so the cursor fits after a
+  full row. Up, Down, PageUp and PageDown move by row and keep the preferred
+  column, `top` and the wheel count rows, clicks map through rows, and the view
+  never scrolls sideways. `wrappedLineCount(width)` measures the rows for
+  sizing the control to its content.
 - No clipboard dependency: copy and cut store text in `state.clipboard` and
   raise the `text.copy`/`text.cut` action; paste comes from bracketed `Paste`
   events or `state.insertText`.

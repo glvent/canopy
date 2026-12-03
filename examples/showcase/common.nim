@@ -1,29 +1,42 @@
 ## State and helpers shared by every showcase page.
 import std/[os, strutils]
+import ../shared/kitty_corners
 
 import canopy
-import canopy/runtime/terminal/input
 import canopy/ui/animation/index as animation
+import canopy/ui/interaction/index as interaction
 
 const themeNames* = ["Blue", "Magenta", "Green", "Red"]
 
+let accentColors = [color(ColorKind.LightBlue), color(ColorKind.LightMagenta),
+  color(ColorKind.LightGreen), color(ColorKind.LightRed)]
+  ## Bright named colors follow the terminal's palette and keep black pill text readable.
+
 var
   themeIndex* = 0
+  scheme* = block:
+    # The showcase palette: named colors, so it follows the terminal's scheme. `t` swaps
+    # the accent.
+    var colors = defaultThemeColors()
+    colors.muted = color(ColorKind.DarkGray); colors.accent = accentColors[0]
+    colors
   animator* = initAnimator()
     ## One animator drives every page, so reduced motion applies everywhere at once.
-  roundPills* = getEnv("TERM_PROGRAM").toLowerAscii in ["ghostty", "wezterm"] or
-    getEnv("TERM").toLowerAscii.contains("kitty")
+  pillCaps* =
+    if getEnv("TERM_PROGRAM").toLowerAscii in ["ghostty", "wezterm"] or
+        getEnv("TERM").toLowerAscii.contains("kitty"): RoundCaps
+    else: SquareCaps
     ## Rounded pill ends use Powerline glyphs. These terminals draw them without a Nerd
     ## Font; `--round` and `--square` override the guess.
 
-proc accentColor*(): Color =
-  ## Bright named colors follow the terminal's palette and keep black pill text readable.
-  color([ColorKind.LightBlue, ColorKind.LightMagenta, ColorKind.LightGreen,
-    ColorKind.LightRed][themeIndex])
+proc cycleTheme*() =
+  themeIndex = (themeIndex + 1) mod themeNames.len
+  scheme.accent = accentColors[themeIndex]
 
-proc accent*(): Style = initStyle().withFg(accentColor())
-proc muted*(): Style = initStyle().withFg(ColorKind.DarkGray)
-proc highlight*(): Style = initStyle().withFg(ColorKind.Black).withBg(accentColor()).bold()
+proc accentColor*(): Color = scheme.accent
+proc accent*(): Style = initStyle().withFg(scheme.accent)
+proc muted*(): Style = initStyle().withFg(scheme.muted)
+proc highlight*(): Style = initStyle().withFg(scheme.surface).withBg(scheme.accent).bold()
 
 proc panel*(title: string): Block =
   ## Quiet rounded frame: gray lines, an accent title and one column of side padding.
@@ -35,29 +48,14 @@ proc panel*(title: string): Block =
 
 proc meter*(): Style =
   ## Gauge colors: accent fill on a black track, so the label inverts cleanly over both.
-  initStyle().withFg(accentColor()).withBg(ColorKind.Black)
-
-proc leftCap*(fill: Color): Span =
-  ## One cell that rounds the left end of a run filled with `fill`: a Powerline half circle on
-  ## the terminal background, or a filled space when round caps are off.
-  if roundPills: initSpan("\uE0B6", initStyle().withFg(fill).withBg(ColorKind.Reset))
-  else: initSpan(" ", initStyle().withBg(fill))
-
-proc rightCap*(fill: Color): Span =
-  if roundPills: initSpan("\uE0B4", initStyle().withFg(fill).withBg(ColorKind.Reset))
-  else: initSpan(" ", initStyle().withBg(fill))
-
-proc pill*(text: string, style = highlight()): seq[Span] =
-  ## Text on a filled run with a cap at each end; the fill is the style's background.
-  let fill = style.bg.get(accentColor())
-  @[leftCap(fill), initSpan(text, style), rightCap(fill)]
+  initStyle().withFg(scheme.accent).withBg(scheme.surface)
 
 proc pillTitles(names: openArray[string], selected: int, numbered: bool): seq[Line] =
   # Every pill keeps one cell on each side, filled by a cap when selected and by a plain
   # space otherwise, so widths never change with the selection.
   for i, name in names:
     let number = if numbered: $(i + 1) & " " else: ""
-    if i == selected: result.add(initLine(pill(number & name)))
+    if i == selected: result.add(initLine(pill(number & name, highlight(), pillCaps)))
     else: result.add(initLine([initSpan(" " & number, muted()), initSpan(name & " ")]))
 
 proc pillsWidth*(names: openArray[string], numbered = false): int =
@@ -69,15 +67,45 @@ proc renderMeter*(frame: var Frame, area: Rect, ratio: float64, label: string) =
   ## each cap takes the color of the bar part it closes.
   let ratio = clamp(ratio, 0.0, 1.0)
   var bar = area
-  if roundPills and area.height == 1 and area.width > 2:
-    let track = color(ColorKind.Black)
-    frame.renderWidget(initLine([leftCap(if ratio > 0: accentColor() else: track)]),
+  if pillCaps != SquareCaps and area.height == 1 and area.width > 2:
+    let track = scheme.surface
+    frame.renderWidget(initLine([pillCaps.leftCap(if ratio > 0: accentColor() else: track)]),
       initRect(area.x, area.y, 1, 1))
-    frame.renderWidget(initLine([rightCap(if ratio >= 1: accentColor() else: track)]),
+    frame.renderWidget(initLine([pillCaps.rightCap(if ratio >= 1: accentColor() else: track)]),
       initRect(area.x + area.width - 1, area.y, 1, 1))
     bar = initRect(area.x + 1, area.y, area.width - 2, 1)
   frame.renderWidget(initGauge().withRatio(ratio).withUseUnicode().withLabel(label)
     .withGaugeStyle(meter()), bar)
+
+var fm* = initFocusManager()
+  ## Focus for the controls page and the pointer for hover feedback on every page.
+
+proc hovered*(area: Rect): bool = fm.hovered(area)
+
+proc hoverPanel*(frame: var Frame, area: Rect) =
+  if not area.hovered: return
+  let bounds = area.intersection(frame.area)
+  for y in bounds.y..<bounds.bottom:
+    for x in bounds.x..<bounds.right:
+      if x == area.x or x == area.right - 1 or y == area.y or y == area.bottom - 1:
+        frame.buffer[][x, y].setStyle(accent().bold())
+
+proc hoverItem*(frame: var Frame, area: Rect) =
+  if not area.hovered: return
+  let bounds = area.intersection(frame.area)
+  for y in bounds.y..<bounds.bottom:
+    for x in bounds.x..<bounds.right:
+      let cell = addr frame.buffer[][x, y]
+      if cell.bg.kind == ColorKind.Reset:
+        cell.bg = scheme.raisedSurface
+        if cell.fg == cell.bg: cell.fg = color(ColorKind.White)
+      if cell[].symbol != " ":
+        cell[].setStyle(initStyle().underlined())
+
+proc hoverRow*(frame: var Frame, area: Rect, height = 1) =
+  if area.hovered:
+    let y = area.y + ((fm.pointer.get.y - area.y) div height) * height
+    frame.hoverItem(initRect(area.x, y, area.width, height).intersection(area))
 
 proc renderPills*(frame: var Frame, area: Rect, names: openArray[string], selected: int,
     hits: var openArray[Rect], numbered = false) =
@@ -89,48 +117,42 @@ proc renderPills*(frame: var Frame, area: Rect, names: openArray[string], select
   var x = area.x
   for i, title in titles:
     hits[i] = initRect(x, area.y, title.width, 1).intersection(area)
+    frame.hoverItem(hits[i])
     x += title.width + 1
 
-proc button*(primary: bool): Block =
-  ## Filled blocks make buttons read as solid controls rather than more panels.
-  filledBlock(if primary: accentColor() else: color(ColorKind.DarkGray))
+let roundButtons = "--square" notin commandLineParams()
 
-proc buttonLabel*(label: string, primary: bool): Line =
-  initLine(initSpan(label, initStyle().withFg(if primary: ColorKind.Black else: ColorKind.White)
-    .bold())).centered()
+# Image buttons use fixed truecolor fills: the theme accents, then the secondary gray.
+const buttonColors = [rgbColor(90, 212, 230), rgbColor(230, 145, 216),
+  rgbColor(132, 210, 149), rgbColor(238, 145, 138), rgbColor(66, 66, 66)]
+
+proc renderButton*(frame: var Frame, area: Rect, label: string, primary: bool) =
+  if area.width == 0 or area.height == 0: return
+  var fill = if primary: accentColor() else: scheme.raisedSurface
+  var middle = initRect(area.x, area.y + area.height div 2, area.width, 1)
+  if roundButtons and area.width >= 4 and area.height >= 3:
+    if kitty_corners.available():
+      fill = buttonColors[if primary: themeIndex else: themeNames.len]
+      frame.buffer[].setStyle(area, initStyle().withBg(fill))
+      frame.roundCorners(area, fill)
+    else:
+      let outline = borderedBlock().withBorderType(BorderType.Rounded).withFill(fill)
+      frame.renderWidget(outline, area)
+      middle = outline.inner(area)
+  else:
+    frame.buffer[].setStyle(area, initStyle().withBg(fill))
+  var labelStyle = initStyle().withBg(fill)
+    .withFg(if primary: ColorKind.Black else: ColorKind.White).bold()
+  if area.hovered: labelStyle = labelStyle.underlined()
+  frame.renderWidget(initLine(initSpan(label, labelStyle)).centered(), middle)
 
 proc keyHints*(text: string): seq[Span] =
   ## Styles "key: action · key: action" help text with keys as gray keycap pills.
-  let hints = text.split(" · ")
-  for i, hint in hints:
-    if i > 0: result.add(initSpan("  ", muted()))
+  var hints: seq[KeyHint]
+  for hint in text.split(" · "):
     let colon = hint.find(": ")
-    if colon < 0: result.add(initSpan(hint, muted()))
-    else:
-      result.add(pill(hint[0..<colon], accent().withBg(ColorKind.DarkGray).bold()))
-      result.add(initSpan(" " & hint[colon + 2..^1], muted()))
-
-func isPress*(event: input.Event): bool =
-  event.kind == input.EventKind.Key and event.key.kind != KeyEventKind.Release
-
-func leftClick*(event: input.Event): Option[Position] =
-  if event.kind == input.EventKind.Mouse and event.mouse.kind == MouseEventKind.Down and
-      event.mouse.button == some(MouseButton.Left):
-    result = some(initPosition(event.mouse.column, event.mouse.row))
-
-func wheel*(event: input.Event, area: Rect): int =
-  ## -1 or 1 when the mouse wheel turns over `area`, otherwise 0.
-  if event.kind != input.EventKind.Mouse or
-      not area.contains(initPosition(event.mouse.column, event.mouse.row)): return 0
-  case event.mouse.kind
-  of MouseEventKind.ScrollUp: -1
-  of MouseEventKind.ScrollDown: 1
-  else: 0
-
-proc wakeWithin*(timeout: var int, milliseconds: int) =
-  ## Shortens the event-poll timeout; a negative value means "no deadline".
-  if milliseconds >= 0:
-    timeout = if timeout < 0: milliseconds else: min(timeout, milliseconds)
+    hints.add(if colon < 0: ("", hint) else: (hint[0..<colon], hint[colon + 2..^1]))
+  keyHints(hints, accent().withBg(scheme.raisedSurface).bold(), muted(), pillCaps)
 
 func centeredRect*(area: Rect, width, height: int): Rect =
   let w = min(width, area.width)

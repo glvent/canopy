@@ -8,9 +8,11 @@ rendering and Ratatui compatibility contracts are unchanged.
 
 Advance once using a monotonic timestamp before handling controls or retargeting.
 Render sampled values, then combine `nextWake` with your application's next
-functional deadline. Round a duration **up** to input's integer milliseconds.
-`none(Duration)` means no animation timer is needed; input can block until an
-event. A draw failure does not change animation time: terminal recovery repaints
+functional deadline. `animator.pollTimeout(now, other)` does both: it rounds
+`nextWake` **up** to input's integer milliseconds and returns the sooner of that
+and `other`, your own deadline (-1 for none). `earliest(a, b)` or
+`earliest([a, b, c])` merges further deadlines the same way. A result of -1 means
+no timer is needed; input can block until an event. A draw failure does not change animation time: terminal recovery repaints
 the latest sample on the next draw.
 
 ```nim
@@ -31,11 +33,7 @@ withTerminal(terminal, initAnsiBackend()):
         discard event # application-owned completion/cancellation handling
       discard terminal.draw(proc(frame: var Frame) =
         frame.renderWidget(initGauge().withRatio(progress.value), frame.area))
-      let wake = animator.nextWake(getMonoTime())
-      let timeout = if wake.isSome:
-        int((wake.get.inNanoseconds + 999_999) div 1_000_000)
-        else: -1
-      let event = events.poll(timeout)
+      let event = events.poll(animator.pollTimeout(getMonoTime()))
       if events.eof or (event.isSome and event.get.kind == input.EventKind.Key and
           event.get.key.text == "q"): break
 ```
@@ -134,6 +132,24 @@ maximum duration. Its deterministic deadline does not depend on how often
 Retarget after `advance(now)`; paused springs remain paused. For a retired root,
 call `play` to schedule it again. Retarget a composed spring while its sequence
 is at that child; to replay a finished sequence, restart the group.
+
+## Spinners
+
+`frameAt(frames, elapsed, interval)` returns the frame showing `elapsed` after a
+spinner started; nothing reads a clock. A `Spinner` bundles frames, an interval and
+a `still` glyph for reduced motion: `BrailleSpinner` (80 ms, `●` when still) and
+`OrbitSpinner` (160 ms, `◐`). `spinner.frame(elapsed, animator.reducedMotion)`
+picks the glyph, and `spinner.wakeIn(elapsed, reducedMotion)` gives the
+milliseconds until it changes, or -1 when it never does, for the poll timeout.
+
+```nim
+let started = getMonoTime()
+# each frame, with `now` the time you advanced the animator to:
+let glyph = BrailleSpinner.frame(now - started, animator.reducedMotion)
+let spinWake = BrailleSpinner.wakeIn(now - started, animator.reducedMotion)
+```
+
+The showcase Jobs page and Canopy Agent's status pill use them.
 
 ## Buffer transitions and reduced motion
 

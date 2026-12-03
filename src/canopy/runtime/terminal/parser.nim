@@ -1,4 +1,9 @@
 ## Incremental VT input decoder. Incomplete UTF-8 and escape sequences stay buffered.
+##
+## Terminal replies are kept apart from events. CSI sequences with a private prefix (`?`, `>`,
+## `=`), such as a DA1 or mode report, always go to the reply queue. DCS (`ESC P`), APC (`ESC _`)
+## and OSC (`ESC ]`) strings are framed as replies only while `awaitReplies(true)` is in effect;
+## otherwise those bytes stay Alt+P, Alt+_ and Alt+], as typed keys produce them.
 import std/[options, parseutils, strutils]
 
 import ./events
@@ -10,7 +15,11 @@ type
     ## resolved on the next `feed`.
     pending*: string
     queued: seq[Event]
-    pasteMode: bool
+    replies: seq[string]
+    pasteMode, awaitingReplies: bool
+
+const maxReplies = 64
+  ## Older replies are dropped beyond this, so an application that never reads them stays bounded.
 
 func initInputParser*(): InputParser = InputParser()
 func pendingBytes*(parser: InputParser): int = parser.pending.len
@@ -27,6 +36,20 @@ proc nextEvent*(parser: var InputParser): Option[Event] =
 proc drain*(parser: var InputParser): seq[Event] =
   ## Takes every decoded event; bytes still awaiting more input stay buffered.
   result = parser.queued; parser.queued.setLen(0)
+
+func hasReplies*(parser: InputParser): bool = parser.replies.len > 0
+
+proc nextReply*(parser: var InputParser): Option[string] =
+  ## The oldest undelivered terminal reply, as its raw bytes.
+  if parser.replies.len == 0: return none(string)
+  result = some(parser.replies[0]); parser.replies.delete(0)
+
+proc takeReplies*(parser: var InputParser): seq[string] =
+  result = parser.replies; parser.replies.setLen(0)
+
+proc addReply(parser: var InputParser, raw: string) =
+  if parser.replies.len >= maxReplies: parser.replies.delete(0)
+  parser.replies.add raw
 
 proc pushResize*(parser: var InputParser, width, height: int) = parser.queued.add resizeEvent(width, height)
 
@@ -135,6 +158,22 @@ func enhancedKey(code: int, mods: KeyModifiers, kind: KeyEventKind): Event =
   of 57364..57387: keyEvent(KeyCode.Function, modifiers = mods, kind = kind, functionKey = code-57363)
   else: keyEvent(KeyCode.Character, codepointUtf8(code), mods, kind)
 
+# A modifier field may carry the event type as a sub-parameter, `mods:type`, when the Kitty
+# keyboard protocol reports event types; 2 is a repeat and 3 a release.
+
+func keyDetail(field: string): tuple[modifiers: KeyModifiers, kind: KeyEventKind] =
+  let detail = field.split(':')
+  result.modifiers = xtermModifiers(parseNumber(detail[0], 1))
+  if detail.len > 1:
+    case parseNumber(detail[1], 1)
+    of 2: result.kind = KeyEventKind.Repeat
+    of 3: result.kind = KeyEventKind.Release
+    else: result.kind = KeyEventKind.Press
+
+func withKind(event: Event, kind: KeyEventKind): Event =
+  result = event
+  if result.kind == EventKind.Key: result.key.kind = kind
+
 func parseMouse(body: string, release: bool): Event =
   let fields = body.split(';')
   if fields.len != 3: return unsupportedEvent("\e[<"&body&(if release: "m" else: "M"))
@@ -168,24 +207,32 @@ func parseCsi(raw: string): Event =
   if final == 'u':
     let code = parseNumber(fields[0].split(':')[0], -1)
     if code < 0: return unsupportedEvent(raw)
-    var mods: KeyModifiers; var kind = KeyEventKind.Press
-    if fields.len > 1:
-      let detail = fields[1].split(':'); mods = xtermModifiers(parseNumber(detail[0], 1))
-      if detail.len > 1:
-        case parseNumber(detail[1], 1)
-        of 2: kind = KeyEventKind.Repeat
-        of 3: kind = KeyEventKind.Release
-        else: kind = KeyEventKind.Press
-    return enhancedKey(code, mods, kind)
+    let detail = if fields.len > 1: keyDetail(fields[1]) else: ({}, KeyEventKind.Press)
+    return enhancedKey(code, detail.modifiers, detail.kind)
+  let detail = if fields.len > 1: keyDetail(fields[^1]) else: ({}, KeyEventKind.Press)
   if final == '~':
-    if fields.len >= 3 and fields[0] == "27": return enhancedKey(parseNumber(fields[2], -1), xtermModifiers(parseNumber(fields[1], 1)), KeyEventKind.Press)
-    result = tildeKey(parseNumber(fields[0], -1), if fields.len > 1: xtermModifiers(parseNumber(fields[^1], 1)) else: {})
+    if fields.len >= 3 and fields[0] == "27":
+      let detail = keyDetail(fields[1])
+      return enhancedKey(parseNumber(fields[2], -1), detail.modifiers, detail.kind)
+    result = tildeKey(parseNumber(fields[0].split(':')[0], -1), detail.modifiers).withKind(detail.kind)
   elif final in {'A', 'B', 'C', 'D', 'H', 'F', 'Z'}:
-    result = keyFromFinal(final, if fields.len > 1: xtermModifiers(parseNumber(fields[^1], 1)) else: {})
+    result = keyFromFinal(final, detail.modifiers).withKind(detail.kind)
   elif final in {'P', 'Q', 'R', 'S'} and fields.len > 1 and fields[0] == "1":
-    result = keyEvent(KeyCode.Function, modifiers = xtermModifiers(parseNumber(fields[^1], 1)), functionKey = ord(final)-ord('P')+1)
+    result = keyEvent(KeyCode.Function, modifiers = detail.modifiers, kind = detail.kind,
+      functionKey = ord(final)-ord('P')+1)
   else: result = unsupportedEvent(raw)
   if result.kind == EventKind.Unsupported: result.raw = raw
+
+# The end of a DCS, APC or OSC string that starts `pending`: just past its ST (`ESC \`) or BEL.
+# Any other escape ends a cut-off string before it. -1 while the end has not arrived.
+
+func stringEnd(s: string): int =
+  for i in 2..<s.len:
+    if s[i] == '\a': return i+1
+    if s[i] == '\e':
+      if i+1 >= s.len: return -1
+      return if s[i+1] == '\\': i+2 else: i
+  -1
 
 # Decodes as much of `pending` as is unambiguously complete. Every `return` leaves the bytes
 # buffered for the next feed; only `finish` may resolve them without more input.
@@ -218,6 +265,10 @@ proc parsePending(parser: var InputParser) =
     if parser.pending.len == 1: return
     if parser.pending.startsWith("\e[200~"):
       parser.pending.consume(6); parser.pasteMode = true; continue
+    if parser.awaitingReplies and parser.pending[1] in {'P', '_', ']'}:
+      let finish = stringEnd(parser.pending)
+      if finish < 0: return
+      parser.addReply(parser.pending[0..<finish]); parser.pending.consume(finish); continue
     if parser.pending.startsWith("\e[M"):
       if parser.pending.len < 6: return
       # X10 mouse encoding biases each byte by 32, and coordinates by a further 1.
@@ -237,7 +288,11 @@ proc parsePending(parser: var InputParser) =
       for i in 2..<parser.pending.len:
         if ord(parser.pending[i]) in 0x40..0x7E: finish = i; break
       if finish < 0: return
-      let raw = parser.pending[0..finish]; parser.pending.consume(finish+1); parser.queued.add parseCsi(raw); continue
+      let raw = parser.pending[0..finish]; parser.pending.consume(finish+1)
+      # Keys never carry a private prefix (mouse reports use `<`), so these are replies.
+      if raw.len > 3 and raw[2] in {'?', '>', '='}: parser.addReply(raw)
+      else: parser.queued.add parseCsi(raw)
+      continue
     if parser.pending[1] == 'O':
       if parser.pending.len < 3: return
       let final = parser.pending[2]
@@ -258,6 +313,14 @@ proc parsePending(parser: var InputParser) =
     else: parser.queued.add keyEvent(KeyCode.Escape); parser.pending.consume(1)
 
 proc feed*(parser: var InputParser, data: string) = parser.pending.add(data); parser.parsePending()
+
+func awaitingReplies*(parser: InputParser): bool = parser.awaitingReplies
+
+proc awaitReplies*(parser: var InputParser, waiting: bool) =
+  ## While waiting, DCS, APC and OSC strings are framed as replies. Turning it off decodes any
+  ## unfinished string as the keys its bytes spell.
+  parser.awaitingReplies = waiting
+  if not waiting: parser.parsePending()
 proc feed*(parser: var InputParser, data: openArray[byte]) =
   var text = newString(data.len); for i, b in data: text[i] = char(b)
   parser.feed(text)

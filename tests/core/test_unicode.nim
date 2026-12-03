@@ -42,6 +42,13 @@ suite "Unicode 17 pinned native compatibility":
       check displayWidth(s) == s.len
       check graphemes(s).len == s.len
     check displayWidth("\xF0\x9F\x92\xA9") == 2
+  test "grapheme bounds match the clusters, with CR LF joined in ASCII":
+    check graphemes("a\r\nb\r\r\n\n") == @["a", "\r\n", "b", "\r", "\r\n", "\n"]
+    check graphemes("").len == 0
+    for s in ["abc", "e\u0301x", "🇯🇵🇺", "👩‍💻a", "\xFFa"]:
+      var rebuilt: seq[string]
+      for bounds in graphemeBounds(s): rebuilt.add s[bounds]
+      check rebuilt == graphemes(s)
   test "clipping retains clusters and contextual width":
     check truncateWidth("a👩‍🔬中", 3) == "a👩‍🔬"
     check truncateWidth("éx", 1) == "é"

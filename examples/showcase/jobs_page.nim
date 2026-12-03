@@ -1,6 +1,8 @@
 ## A small application: simulated jobs with progress smoothed by tweens, settings, buttons
-## and mouse hit-testing. The jobs only simulate progress; they run no commands.
-import std/[monotimes, times]
+## and mouse hit-testing. The jobs only simulate progress; they run no commands. A worker
+## thread stands in for background work: it counts ticks and wakes the event loop with a
+## `Waker`, so the loop needs no timer for them.
+import std/[atomics, monotimes, os, times, typedthreads]
 
 import canopy
 import canopy/runtime/terminal/input
@@ -8,7 +10,7 @@ import canopy/ui/animation/index as animation
 import common
 
 const
-  help* = "↑/↓: job · Enter/Space: start/pause · x: reset · s: speed · a: auto-advance · click"
+  help* = "↑/↓: job · Enter/Space: start/pause · x: reset · s: speed · a: auto-advance"
   jobNames = ["Compile", "Compatibility tests", "Documentation"]
   jobDescriptions = ["Build the native library and examples.",
     "Compare rendering, layout and state with pinned fixtures.",
@@ -27,13 +29,33 @@ var
   autoAdvance = true
   progress: array[3, Tween[float]]
   listHit, startHit, resetHit: Rect
-  lastTick: MonoTime
+  seenTicks: int
+  worker: Thread[Waker]
+  workerTicks: Atomic[int]
+  jobsRunning, workerStopping: Atomic[bool]
+  clock, started = getMonoTime()
+    ## The latest update time and the page's start, for the running jobs' spinner.
 
 for i in 0..<progress.len: progress[i] = initTween(0.0, 0.0, DurationZero)
 
-func status(job: Job): string =
+proc tickWorker(waker: Waker) {.thread.} =
+  while not workerStopping.load:
+    sleep(tickMs)
+    if jobsRunning.load:
+      workerTicks.atomicInc
+      waker.wake()
+
+proc startWorker*(waker: Waker) =
+  ## Starts the thread that advances running jobs; `waker` must stay open until `stopWorker`.
+  createThread(worker, tickWorker, waker)
+
+proc stopWorker*() =
+  workerStopping.store(true)
+  joinThread(worker)
+
+proc status(job: Job): string =
   if job.progress == 100: "Done"
-  elif job.running: "Running"
+  elif job.running: BrailleSpinner.frame(clock - started, animator.reducedMotion) & " Running"
   elif job.progress > 0: "Paused"
   else: "Ready"
 
@@ -81,26 +103,27 @@ proc render*(frame: var Frame, area: Rect) =
       initRow(["Reduced motion (m)", if animator.reducedMotion: "On" else: "Off"])],
     [length(20), fill()]).withBlock(panel("Settings")), right[1])
 
-  let buttons = horizontal([fill(), fill()]).withSpacing(2).split(rows[1])
+  let buttons = horizontal([fill(), fill()]).withSpacing(2).split(rows[1].inner(initMargin(1, 0)))
   startHit = buttons[0]
   resetHit = buttons[1]
   let action = if jobs[i].running: "Pause"
                elif jobs[i].progress == 100: "Run again"
                else: "Start / resume"
-  frame.renderWidget(initParagraph(initText([buttonLabel(action, true)])).withBlock(button(true)),
-    startHit)
-  frame.renderWidget(initParagraph(initText([buttonLabel("Reset", false)]))
-    .withBlock(button(false)), resetHit)
+  frame.renderButton(startHit, action, true)
+  frame.renderButton(resetHit, "Reset", false)
   let meterPanel = panel("Progress")
   frame.renderWidget(meterPanel, rows[2])
   frame.renderMeter(meterPanel.inner(rows[2]), progress[i].value,
     jobNames[i] & " · " & $jobs[i].progress & "%")
 
+  for box in [columns[0], right[0], right[1], rows[2]]: frame.hoverPanel(box)
+  frame.hoverRow(listHit, 2)
+
 proc handle*(event: input.Event): bool =
   result = true
   let delta = event.wheel(listHit)
   if delta != 0: selection.select((selected() + delta + jobs.len) mod jobs.len); return
-  let click = event.leftClick
+  let click = event.clickPosition
   if click.isSome:
     let point = click.get
     if listHit.contains(point):
@@ -125,14 +148,15 @@ proc handle*(event: input.Event): bool =
 
 proc update*(now: MonoTime, active: bool): int =
   ## Jobs keep running while other pages are shown.
+  clock = now
   var running = false
   for job in jobs: running = running or job.running
-  if not running:
-    lastTick = now
-    return -1
-  let ticks = int((now - lastTick).inMilliseconds div tickMs)
+  jobsRunning.store(running)
+  let total = workerTicks.load
+  let ticks = total - seenTicks
+  seenTicks = total
+  if not running: return -1
   if ticks > 0:
-    lastTick = now
     for i, job in jobs.mpairs:
       if job.running:
         job.progress = min(100, job.progress + ticks * [1, 2, 5][speed])
@@ -140,4 +164,5 @@ proc update*(now: MonoTime, active: bool): int =
         if job.progress == 100:
           job.running = false
           if autoAdvance and selected() == i: selection.select((i + 1) mod jobs.len)
-  int(max(0'i64, tickMs - (now - lastTick).inMilliseconds))
+  # The worker's wake brings the next tick; only the spinner needs a timeout.
+  if active: BrailleSpinner.wakeIn(now - started, animator.reducedMotion) else: -1

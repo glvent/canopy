@@ -70,8 +70,9 @@ func isPrivateUse(text: string): bool =
   r in 0xE000..0xF8FF
 
 proc applyTextAction*(e: var Editor, action: ActionId, readOnly: bool, clipboard: var string,
-    id: ControlId, page: int, mask: string): EventResult =
-  ## Applies a standard text action. Used by `TextInput` and `TextArea`.
+    id: ControlId, page: int, mask: string, rows: seq[VisualRow] = @[]): EventResult =
+  ## Applies a standard text action. Used by `TextInput` and `TextArea`. With soft-wrapped
+  ## `rows`, vertical moves step by visual row.
   template moved(body: untyped) =
     let before = (e.cursor, e.anchor)
     body
@@ -86,10 +87,10 @@ proc applyTextAction*(e: var Editor, action: ActionId, readOnly: bool, clipboard
   elif action == TextWordRight: moved(e.moveWordRight())
   elif action == TextHome: moved(e.moveHome())
   elif action == TextEnd: moved(e.moveEnd())
-  elif action == TextUp: moved(e.moveLines(-1, mask = mask))
-  elif action == TextDown: moved(e.moveLines(1, mask = mask))
-  elif action == TextPageUp: moved(e.moveLines(-max(1, page-1), mask = mask))
-  elif action == TextPageDown: moved(e.moveLines(max(1, page-1), mask = mask))
+  elif action == TextUp: moved(e.moveRows(rows, -1, mask = mask))
+  elif action == TextDown: moved(e.moveRows(rows, 1, mask = mask))
+  elif action == TextPageUp: moved(e.moveRows(rows, -max(1, page-1), mask = mask))
+  elif action == TextPageDown: moved(e.moveRows(rows, max(1, page-1), mask = mask))
   elif action == TextDocumentStart: moved(e.moveDocumentStart())
   elif action == TextDocumentEnd: moved(e.moveDocumentEnd())
   elif action == TextSelectLeft: moved(e.moveLeft(true))
@@ -98,8 +99,8 @@ proc applyTextAction*(e: var Editor, action: ActionId, readOnly: bool, clipboard
   elif action == TextSelectWordRight: moved(e.moveWordRight(true))
   elif action == TextSelectHome: moved(e.moveHome(true))
   elif action == TextSelectEnd: moved(e.moveEnd(true))
-  elif action == TextSelectUp: moved(e.moveLines(-1, true, mask))
-  elif action == TextSelectDown: moved(e.moveLines(1, true, mask))
+  elif action == TextSelectUp: moved(e.moveRows(rows, -1, true, mask))
+  elif action == TextSelectDown: moved(e.moveRows(rows, 1, true, mask))
   elif action == TextSelectDocumentStart: moved(e.moveDocumentStart(true))
   elif action == TextSelectDocumentEnd: moved(e.moveDocumentEnd(true))
   elif action == TextSelectAll: moved(e.selectAll())
@@ -126,7 +127,7 @@ proc applyTextAction*(e: var Editor, action: ActionId, readOnly: bool, clipboard
 
 proc handleText*(e: var Editor, route: Route, contexts: openArray[string],
     layers: openArray[Keymap], readOnly: bool, clipboard: var string, id: ControlId,
-    page: int, mask: string): EventResult =
+    page: int, mask: string, rows: seq[VisualRow] = @[]): EventResult =
   ## Keyboard and paste handling shared by text controls; pointer events are handled by each.
   let event = route.event
   case event.kind
@@ -138,7 +139,7 @@ proc handleText*(e: var Editor, route: Route, contexts: openArray[string],
     if not event.isPress: return
     let action = resolve(layers, contexts, event, textEntry = not readOnly)
     if action.isSome:
-      return applyTextAction(e, action.get, readOnly, clipboard, id, page, mask)
+      return applyTextAction(e, action.get, readOnly, clipboard, id, page, mask, rows)
     let chord = chordOf(event.key)
     if chord.isPrintable and not readOnly and not event.key.text.isPrivateUse:
       let changed = e.typeText(event.key.text)

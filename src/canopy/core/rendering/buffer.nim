@@ -14,11 +14,15 @@ type
   CellDiffKind* {.pure.} = enum Normal, Skip, AlwaysUpdate, ForcedWidth
   Cell* = object
     ## `symbolSet` distinguishes a never-written cell from one holding a blank; `symbol` reports
-    ## `" "` for both, but border merging needs the difference.
+    ## `" "` for both, but border merging needs the difference. `measured` caches the symbol's
+    ## cell width, so diffing never measures a grapheme twice.
     symbolValue: string
+    measured: int16
     symbolSet*: bool
     fg*, bg*, underlineColor*: Color
     modifiers*: Modifiers
+    underlineStyle*: UnderlineStyle ## Shapes the underline when `Underlined` is set.
+    link*: LinkId                   ## A hyperlink from `link`, or `NoLink`.
     skip*: bool
     diffKind*: CellDiffKind
     forcedWidth*: int
@@ -28,21 +32,48 @@ type
     content*: seq[Cell]
   CellUpdate* = tuple[x, y: int, cell: Cell]
 
+func measure(width: int): int16 = int16(min(width, int(high(int16))))
+func measure(symbol: string): int16 = measure(unicode.cellWidth(symbol))
+
 func initCell*(): Cell = Cell()
-func initCell*(symbol: string): Cell = Cell(symbolValue: symbol, symbolSet: true)
+func initCell*(symbol: string): Cell =
+  Cell(symbolValue: symbol, measured: measure(symbol), symbolSet: true)
 func symbol*(cell: Cell): string =
   if cell.symbolSet: cell.symbolValue else: " "
 
 proc `symbol=`*(cell: var Cell, symbol: string) =
   cell.symbolValue = symbol
+  cell.measured = measure(symbol)
   cell.symbolSet = true
 
-func `==`*(a, b: Cell): bool =
-  a.symbol == b.symbol and a.fg == b.fg and a.bg == b.bg and a.underlineColor ==
-      b.underlineColor and a.modifiers == b.modifiers and a.skip == b.skip and a.diffKind ==
-      b.diffKind and a.forcedWidth == b.forcedWidth
+func sameSymbol(a, b: Cell): bool {.inline.} =
+  ## `a.symbol == b.symbol` without building either string.
+  if a.symbolSet and b.symbolSet: a.symbolValue == b.symbolValue
+  elif a.symbolSet: a.symbolValue == " "
+  elif b.symbolSet: b.symbolValue == " "
+  else: true
 
-proc reset*(cell: var Cell) = cell = initCell()
+func `==`*(a, b: Cell): bool =
+  ## Compares what a cell shows; the cached width follows from the symbol.
+  a.fg == b.fg and a.bg == b.bg and a.underlineColor == b.underlineColor and
+    a.modifiers == b.modifiers and a.underlineStyle == b.underlineStyle and a.link == b.link and
+    a.skip == b.skip and a.diffKind == b.diffKind and
+    a.forcedWidth == b.forcedWidth and sameSymbol(a, b)
+
+proc reset*(cell: var Cell) =
+  ## Same as `cell = initCell()`, but keeps the symbol's allocation for the next write.
+  cell.symbolValue.setLen(0)
+  cell.measured = 0
+  cell.symbolSet = false
+  cell.fg = default(Color)
+  cell.bg = default(Color)
+  cell.underlineColor = default(Color)
+  cell.modifiers = {}
+  cell.underlineStyle = UnderlineStyle.Straight
+  cell.link = NoLink
+  cell.skip = false
+  cell.diffKind = CellDiffKind.Normal
+  cell.forcedWidth = 0
 proc setSymbol*(cell: var Cell, symbol: string) = cell.symbol = symbol
 proc setChar*(cell: var Cell, symbol: char) = cell.symbol = $symbol
 proc setFg*(cell: var Cell, color: Color) = cell.fg = color
@@ -68,13 +99,19 @@ proc setStyle*(cell: var Cell, style: Style) =
   if style.fg.isSome: cell.fg = style.fg.get
   if style.bg.isSome: cell.bg = style.bg.get
   if style.underlineColor.isSome: cell.underlineColor = style.underlineColor.get
+  if style.underlineStyle.isSome: cell.underlineStyle = style.underlineStyle.get
+  if style.link.isSome: cell.link = style.link.get
   cell.modifiers = (cell.modifiers + style.addModifiers) - style.subModifiers
 
 func style*(cell: Cell): Style = Style(fg: some(cell.fg), bg: some(cell.bg), underlineColor: some(
-    cell.underlineColor), addModifiers: cell.modifiers)
-proc cellWidth*(cell: Cell): int =
+    cell.underlineColor), addModifiers: cell.modifiers, underlineStyle: some(cell.underlineStyle),
+    link: some(cell.link))
+func cellWidth*(cell: Cell): int {.inline.} =
+  ## `forcedWidth` overrides the measured width of a ForcedWidth cell; an unset cell is one
+  ## blank cell wide.
   if cell.diffKind == CellDiffKind.ForcedWidth: max(1, cell.forcedWidth)
-  else: unicode.cellWidth(cell.symbol)
+  elif cell.symbolSet: int(cell.measured)
+  else: 1
 
 proc initBuffer*(area: Rect, cell: Cell = initCell()): Buffer =
   result.area = area
@@ -109,16 +146,38 @@ proc setStringn*(buffer: var Buffer, x, y: int, content: string, maxWidth: int,
   result = Position(x: x, y: y)
   if y < buffer.area.y or y >= buffer.area.bottom: return
   let limit = min(buffer.area.right, x+max(0, maxWidth))
-  for symbol in graphemes(content):
-    if hasControl(symbol): continue
-    let width = unicode.cellWidth(symbol)
-    if width == 0: continue
+  # Index of the cell at column `x` is `row + x`; every written column lies inside the area.
+  let row = (y-buffer.area.y)*buffer.area.width - buffer.area.x
+  # Other clusters are measured from `symbol`, a scratch string reused for every cluster, and
+  # copied into the cell's own string, so a write allocates nothing once the cells hold symbols.
+  var symbol = ""
+  for bounds in graphemeBounds(content):
+    let size = bounds.b-bounds.a+1
+    let ascii = size == 1 and content[bounds.a] in ' '..'~'
+    var width = 1
+    if not ascii:
+      symbol.setLen(size)
+      copyMem(addr symbol[0], unsafeAddr content[bounds.a], size)
+      if hasControl(symbol): continue
+      width = unicode.cellWidth(symbol)
+      if width == 0: continue
     if width > limit-result.x: break
     if result.x >= buffer.area.x:
-      buffer[result.x, y].setSymbol(symbol)
-      buffer[result.x, y].setStyle(style)
+      template cell: untyped = buffer.content[row+result.x]
+      if ascii:
+        # `add` is inlined; a reset cell is empty, so this is the usual path.
+        if cell.symbolValue.len == 0: cell.symbolValue.add content[bounds.a]
+        else:
+          cell.symbolValue.setLen(1)
+          cell.symbolValue[0] = content[bounds.a]
+      else:
+        cell.symbolValue.setLen(size)
+        copyMem(addr cell.symbolValue[0], addr symbol[0], size)
+      cell.measured = measure(width)
+      cell.symbolSet = true
+      cell.setStyle(style)
       # Wide graphemes occupy trailing cells that must stay blank for terminal width math.
-      for trailing in 1..<width: buffer[result.x+trailing, y].reset()
+      for trailing in 1..<width: buffer.content[row+result.x+trailing].reset()
     result.x += width
 
 proc setString*(buffer: var Buffer, x, y: int, content: string, style: Style = initStyle()): Position {.discardable.} =
@@ -173,8 +232,10 @@ iterator diffIter*(previous, next: Buffer): CellUpdate =
   let length = min(previous.content.len, next.content.len)
   var i = 0
   while i < length:
-    let current = next.content[i]
-    let old = previous.content[i]
+    # Read both cells in place; only emitted updates copy a cell.
+    let at = i
+    template current: untyped = next.content[at]
+    template old: untyped = previous.content[at]
     if current.isSkipped:
       inc i
       continue
@@ -193,7 +254,7 @@ iterator diffIter*(previous, next: Buffer): CellUpdate =
     let oldWidth = old.cellWidth
     # A wide grapheme's trailing cells were never emitted, so a shrink or a VS16 sequence can
     # leave the terminal showing stale glyphs; re-emit the covered cells in those two cases.
-    let vs16 = width > 1 and current.symbol.contains("\xEF\xB8\x8F")
+    let vs16 = width > 1 and current.symbolValue.contains("\xEF\xB8\x8F")
     const visibleOnBlank = {Modifier.Reversed, Modifier.Underlined, Modifier.SlowBlink,
         Modifier.RapidBlink, Modifier.CrossedOut}
     let force = width <= 1 and oldWidth > width and (old.bg.kind != ColorKind.Reset or (
@@ -202,12 +263,13 @@ iterator diffIter*(previous, next: Buffer): CellUpdate =
       var j = i+1
       var finish = min(length, i+(if force: oldWidth else: width))
       while j < finish:
-        let at = j
-        j += max(1, next.content[at].cellWidth)
+        let covered = j
+        j += max(1, next.content[covered].cellWidth)
         finish = min(length, max(finish, j))
-        if not next.content[at].isSkipped and (force or previous.content[at].symbol != next.content[at].symbol):
-          let pos = next.posOf(at)
-          yield (pos.x, pos.y, next.content[at])
+        if not next.content[covered].isSkipped and (force or
+            not sameSymbol(previous.content[covered], next.content[covered])):
+          let pos = next.posOf(covered)
+          yield (pos.x, pos.y, next.content[covered])
       i = finish
     else: i += max(1, width)
 

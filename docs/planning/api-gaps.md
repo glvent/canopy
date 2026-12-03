@@ -70,8 +70,11 @@ finding remains open. Native Windows results are recorded in [Windows validation
 
 `Paragraph.line_count` and `line_width` are marked
 `instability::unstable(feature = "rendered-line-info")` upstream, despite
-having public Rust signatures. `WidgetRef` and `StatefulWidgetRef` are likewise
-unstable. They are not missing stable APIs. Deprecated aliases, Rust ABI/trait
+having public Rust signatures. Canopy provides them as a Canopy extension:
+`lineCount(p, width)` and `lineWidth(p)` on `Paragraph`, with
+`horizontalSpace` and `verticalSpace` on `Block`, all measured with the same
+word wrapper `render` uses (`canopy/core/text/wrap`). `WidgetRef` and
+`StatefulWidgetRef` are unstable upstream and are not missing stable APIs. Deprecated aliases, Rust ABI/trait
 formatting conventions, `no_std`, alternate backend crates and third-party
 widgets remain outside the agreed target. Optional stable palette conversion
 is included, as is the optional stable calendar widget.
@@ -95,9 +98,108 @@ and non-finite JSON limitations are in `tools/chart/README.md`.
 half-block borders form a solid panel with soft corners. They are not Ratatui compatibility
 claims; blocks without a fill render exactly as upstream, which the block matrix covers.
 
+## Canopy scroll extension
+
+`canopy/ui/widgets/scroll` adds `ScrollState` (offset, content and viewport length, and
+`follow` for logs that stick to their end) with `reveal`, `toScrollbarState`, and the
+`visibleSlices` and `itemAt` helpers for items of varying height. It is state, not a widget:
+callers draw their own rows. Ratatui has no equivalent, and its `List` and `Table` offsets are
+unchanged. `toScrollbarState` sets the scrollbar's content length to the number of offsets,
+because a Ratatui scrollbar's position runs to `content_length - 1`.
+
+## Canopy event helpers
+
+`canopy/runtime/terminal/events` adds `isPress`, `mousePosition`, `clickPosition` and `wheel`,
+which read presses, clicks and wheel turns over an area from an `Event`. Crossterm leaves these
+checks to each application; they are conveniences, not compatibility claims.
+
+## Canopy waker
+
+`canopy/runtime/terminal/waker` adds `Waker` (`initWaker`, `wake`, `drain`, `close`, and
+`wakeFd` on POSIX) and `Input.attach`/`detach`, which make `poll` return the new
+`EventKind.Wake`. Crossterm offers no way to interrupt its `poll` from another thread; this is
+an extension, and on Windows the wake is checked every 50 ms rather than waited on.
+
+## Canopy key events and resize signal
+
+`InputCapabilities.keyEvents` pushes Kitty keyboard flags 1 and 2, which crossterm exposes as
+`REPORT_EVENT_TYPES` in `PushKeyboardEnhancementFlags`; Canopy keeps it a separate switch from
+`enhancedKeyboard` so existing applications see no releases. `enableResizeSignal` and
+`disableResizeSignal` install and remove a SIGWINCH handler on POSIX. Crossterm installs one
+whenever its event reader runs; Canopy makes it opt-in, saves and chains the previous action,
+and lets one input own it at a time.
+
+## Canopy terminal replies
+
+The input parser keeps terminal replies apart from events: private-prefix CSI replies always,
+and DCS, APC and OSC strings while `awaitReplies(true)` is in effect (`nextReply`,
+`takeReplies`, `hasReplies`, `Input.receive`). Crossterm reports only the few replies it asks
+for itself; this queue is an extension. Legacy key sequences with an event-type
+sub-parameter now report repeats and releases, as crossterm does.
+
+## Canopy capabilities
+
+`canopy/runtime/terminal/capabilities` adds `TerminalCapabilities`, `fromEnvironment` and
+`queryCapabilities`, which asks for DECRQM 2026, Kitty keyboard flags, Kitty graphics,
+XTVERSION and OSC 11 and ends on DA1. Crossterm has separate one-off queries
+(`supports_keyboard_enhancement`, `window_size`); this combined query is an extension.
+
+## Canopy underline styles and hyperlinks
+
+`Style` and `Cell` gain `underlineStyle` (`UnderlineStyle`) and `link` (`LinkId`), set with
+`withUnderlineStyle` and `withLink`; `link`, `url` and `clearLinks` manage a thread-local URL
+table. `Modifier.Underlined` stays the switch, so an upstream-equivalent cell writes the same
+bytes. Ratatui has no underline shapes or hyperlinks (crossterm has the shapes as attributes),
+so both are extensions. `Style.toJson` writes `underlineStyle` only when set and never writes a
+link, because an id is meaningful only on the thread that made it.
+
+## Canopy terminal operations
+
+`AnsiBackend` adds `setCursorStyle` (`CursorStyle`), `setTitle`, `copyToClipboard` and `write`,
+and `Terminal` forwards each when the backend has it (`TestBackend` records them). Crossterm
+has `SetCursorStyle` and `SetTitle` commands that Ratatui leaves to applications; OSC 52 and the
+raw write that joins the synchronized update are extensions. `restore` undoes the cursor shape
+and title, which crossterm leaves to the caller.
+
+## Canopy Kitty graphics
+
+`canopy/runtime/terminal/graphics` adds `transmitImage`, `deleteImage`, `placeholderStyle`,
+`ImagePlaceholder` and `ImageFormat`: string builders for Kitty Unicode-placeholder images,
+sent with `write`. Ratatui and crossterm have no image support (ratatui-image is a third-party
+crate), so this is an extension. The builders cover only virtual placements in cells, which
+move with the buffer; direct placements by pixel position are left out.
+
+## Canopy pills
+
+`canopy/ui/widgets/pill` builds spans, not a widget: `pill`, `keyHints`, `leftCap` and
+`rightCap` with caller-chosen `PillCaps`. Ratatui has no equivalent; the cap glyph choice is
+left to the application because no terminal query reports font coverage.
+
+## Canopy hover
+
+`FocusManager` records the pointer from routed mouse events and answers `hovered(fm, id)`
+and `hovered(fm, area)`, honoring occlusion and the active modal. `ControlTheme.hovered` styles
+a hovered `Button`. Ratatui has no pointer state; this belongs to the interaction extension.
+
+## Canopy theme colors
+
+`ThemeColors` in `canopy/core/styling/theme` gives the color roles an application uses as typed
+fields, with JSON load and save beside the string-keyed `Theme`; `controlTheme(colors)` derives
+control styles from it. Ratatui leaves palettes to applications, so this is an extension, not a
+compatibility claim.
+
+## Canopy TextArea soft wrap
+
+`TextArea.withWrap` wraps with the same word wrapper as `Paragraph`, untrimmed, so each visual
+row is a byte range of its line (`VisualRow`, from `visualRows`). The editor moves by row with
+`moveRows`, and `columnOf` and `colAtColumn` measure from a row's start. Ratatui has no text
+area; this is not a compatibility claim.
+
 ## Canopy animation extension
 
 `canopy/ui/animation/index` adds native tweens, easing, timelines, analytical springs,
-scheduling, buffer transitions and reduced motion. These are Canopy extensions,
+scheduling, buffer transitions, spinner frames (`frameAt`, `Spinner`, `wakeIn`), poll-timeout helpers (`earliest`,
+`pollTimeout`) and reduced
+motion. These are Canopy extensions,
 not Ratatui compatibility claims. See [animation contracts](../animation.md) and
 [validation](../validation/animation.md).

@@ -17,7 +17,7 @@ proc render(badge: Badge, area: Rect, buffer: var Buffer) =
   # A one-row pill on the middle row, rounded at both ends like the selected tab.
   let fill = badge.style.fg.get(color(ColorKind.White))
   let row = initRect(area.x, area.y + area.height div 2, area.width, min(1, area.height))
-  initLine(pill(" " & badge.text & " ", initStyle().withFg(ColorKind.Black).withBg(fill).bold()))
+  initLine(pill(" " & badge.text & " ", initStyle().withFg(ColorKind.Black).withBg(fill).bold(), pillCaps))
     .centered().render(row, buffer)
 
 const catalog = [
@@ -76,10 +76,10 @@ proc render*(frame: var Frame, area: Rect) =
   for i, entry in catalog:
     if i == selected:
       items.add(initListItem(initLine([initSpan(entry[0].alignLeft(max(0, listHit.width - 4))),
-        rightCap(accentFill)])).withStyle(highlight()))
+        pillCaps.rightCap(accentFill)])).withStyle(highlight()))
     else: items.add(initListItem(entry[0]))
   frame.renderStatefulWidget(initList(items).withBlock(listBlock)
-    .withHighlightSymbol(initLine([leftCap(accentFill), initSpan("› ")])), top[0], listState)
+    .withHighlightSymbol(initLine([pillCaps.leftCap(accentFill), initSpan("› ")])), top[0], listState)
   scroll = scroll.withViewportContentLength(listHit.height)
   # The scrollbar replaces the panel's right border: a gray track with an accent thumb.
   let rail = initRect(top[0].x, top[0].y + 1, top[0].width, max(0, top[0].height - 2))
@@ -91,12 +91,12 @@ proc render*(frame: var Frame, area: Rect) =
   for i, entry in catalog:
     if i == selected:
       tableRows.add(initRow([initTableCell($(i + 1)), initTableCell(entry[0]),
-        initTableCell(initLine([initSpan(entry[2].alignLeft(7)), rightCap(accentFill)]))])
+        initTableCell(initLine([initSpan(entry[2].alignLeft(7)), pillCaps.rightCap(accentFill)]))])
         .withStyle(highlight()))
     else: tableRows.add(initRow([$(i + 1), entry[0], entry[2]]))
   frame.renderStatefulWidget(initTable(tableRows, [length(3), fill(), length(8)])
     .withHeader(initRow(["#", "Widget", "Stateful"]).withStyle(accent().bold()))
-    .withHighlightSymbol(initText([initLine([leftCap(accentFill), initSpan("› ")])]))
+    .withHighlightSymbol(initText([initLine([pillCaps.leftCap(accentFill), initSpan("› ")])]))
     .withBlock(panel("Table")), top[1], tableState)
 
   var dates = todayEvents(highlight())
@@ -129,6 +129,12 @@ proc render*(frame: var Frame, area: Rect) =
   frame.renderWidget(initClear(), inset)
   frame.renderWidget(initParagraph("Fill + Clear").centered(), inset)
 
+  if not popup:
+    for box in top: frame.hoverPanel(box)
+    for box in bottom: frame.hoverPanel(box)
+    frame.hoverRow(listHit)
+    frame.hoverRow(panel("").inner(top[1]))
+    for box in badges: frame.hoverItem(box)
   if popup:
     let box = centeredRect(area, 44, 7)
     frame.renderWidget(initShadow(dimmed()), box)
@@ -138,11 +144,13 @@ proc render*(frame: var Frame, area: Rect) =
       .withBlock(filledBlock(color(ColorKind.DarkGray)).withTitle(" Popup · Clear + Shadow ")
         .withTitleStyle(accent().bold())), box)
 
+    frame.hoverPanel(box)
+
 proc handle*(event: input.Event): bool =
   result = true
   let delta = event.wheel(listHit)
   if delta != 0: select(listState.selected.get(0) + delta); return
-  let click = event.leftClick
+  let click = event.clickPosition
   if click.isSome and listHit.contains(click.get):
     let index = listState.offset + click.get.y - listHit.y
     if index < catalog.len: select(index)

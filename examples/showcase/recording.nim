@@ -18,6 +18,7 @@ proc draw*[B](b: var RecordingBackend[B], updates: openArray[CellUpdate]) =
   draw(b.inner, updates)
 
 proc flush*[B](b: var RecordingBackend[B]) = (mixin flush; flush(b.inner))
+proc write*[B](b: var RecordingBackend[B], data: string) = (mixin write; write(b.inner, data))
 proc clear*[B](b: var RecordingBackend[B]) = (mixin clear; clear(b.inner))
 proc clearRegion*[B](b: var RecordingBackend[B], area: Rect) = (mixin clearRegion; clearRegion(b.inner, area))
 proc clearRegion*[B](b: var RecordingBackend[B], kind: ClearType) = (mixin clearRegion; clearRegion(b.inner, kind))

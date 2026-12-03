@@ -6,7 +6,7 @@ import ../../core/styling/style
 import ../../core/text/index as text
 import ../../core/rendering/buffer
 import ../../core/text/unicode
-import ../../internal/widgets/reflow
+import ../../core/text/wrap
 import "./block"
 export text, geometry.Alignment
 
@@ -52,7 +52,7 @@ func leftAligned*(p: Paragraph): Paragraph = p.withAlignment(Alignment.Left)
 func centered*(p: Paragraph): Paragraph = p.withAlignment(Alignment.Center)
 func rightAligned*(p: Paragraph): Paragraph = p.withAlignment(Alignment.Right)
 
-proc renderLine(line: ReflowLine, area: Rect, y: int, buf: var Buffer) =
+proc renderLine(line: WrappedLine, area: Rect, y: int, buf: var Buffer) =
   var x = area.x + (case line.alignment
     of Alignment.Left: 0
     of Alignment.Center: max(0, area.width div 2-line.width div 2)
@@ -78,7 +78,7 @@ proc render*(p: Paragraph, area: Rect, buf: var Buffer) =
   var y = inner.y
   for i, line in p.text.lines:
     if p.wrap.isSome:
-      for wrapped in wrapLine(line, p.text.style, line.alignment.get(p.alignment), inner.width,
+      for wrapped in wrappedRows(line, p.text.style, line.alignment.get(p.alignment), inner.width,
           p.wrap.get.trim):
         if skipped < p.scroll.y: inc skipped; continue
         renderLine(wrapped, inner, y, buf)
@@ -90,3 +90,24 @@ proc render*(p: Paragraph, area: Rect, buf: var Buffer) =
           p.scroll.x), inner, y, buf)
       inc y
       if y >= inner.bottom: return
+
+func blockSpace(p: Paragraph): tuple[horizontal, vertical: int] =
+  if p.blockWidget.isSome: (p.blockWidget.get.horizontalSpace, p.blockWidget.get.verticalSpace)
+  else: (0, 0)
+
+func lineCount*(p: Paragraph, width: int): int =
+  ## Rows the paragraph needs at outer `width`, block included. Wrapping uses the width left
+  ## inside the block with the same style and trim as `render`; without wrap this is the number
+  ## of logical lines. Scroll is ignored. Canopy extension (upstream marks it unstable).
+  let space = p.blockSpace
+  let inner = max(0, width - space.horizontal)
+  if p.wrap.isSome:
+    if inner > 0:
+      for line in p.text.lines: result += wrappedHeight(line, inner, p.wrap.get.trim)
+  else: result = p.text.lines.len
+  result += space.vertical
+
+func lineWidth*(p: Paragraph): int =
+  ## Columns the widest line needs unwrapped, block included. Canopy extension.
+  for line in p.text.lines: result = max(result, line.width)
+  result += p.blockSpace.horizontal

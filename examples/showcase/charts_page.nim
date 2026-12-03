@@ -81,6 +81,8 @@ proc render*(frame: var Frame, area: Rect) =
     .withLabel("LineGauge " & $int((1 - ratio) * 100) & "%").withFilledStyle(accent())
     .withBlock(panel("LineGauge")), gauges[1])
 
+  for box in [top[0], top[1], bottom[0], bottom[1], gauges[0], gauges[1]]: frame.hoverPanel(box)
+
 proc handle*(event: input.Event): bool =
   if not event.isPress: return false
   result = true

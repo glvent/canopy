@@ -2,6 +2,10 @@
 import ../../core/layout/geometry
 import ../../runtime/backends/types
 
+type WaitResult* {.pure.} = enum
+  ## Why a wait ended: the timeout, readable input, a waker, or the resize signal's pipe.
+  Timeout, Ready, Woken, Resized
+
 when defined(windows):
   import std/winlean
 
@@ -219,6 +223,29 @@ else:
         if (descriptor.revents and POLLNVAL) != 0: raise newException(IOError, "poll reported an invalid terminal descriptor")
         return (descriptor.revents and (POLLIN or POLLHUP or POLLERR)) != 0
       if rc == 0: return false
+      if errno != EINTR: raiseOSError(osLastError())
+
+  proc waitReadable*(input: File, timeoutMs: int, wakeFd: cint, resizeFd: cint = -1): WaitResult =
+    ## Like `waitReadable`, also ending when `wakeFd` or `resizeFd` (each ignored when negative)
+    ## becomes readable. A ready wake takes precedence over a resize, and both over ready input,
+    ## so a stream of input cannot starve them.
+    let fd = cint(input.getFileHandle)
+    var descriptors = [TPollfd(fd: wakeFd, events: POLLIN), TPollfd(fd: resizeFd, events: POLLIN),
+      TPollfd(fd: fd, events: POLLIN)]
+    let pending = pendingInput.hasKey(fd) and pendingInput[fd].len > 0
+    while true:
+      # With input already buffered, only look at the other descriptors without waiting.
+      let rc = if pending: poll(addr descriptors[0], Tnfds(2), 0)
+        else: poll(addr descriptors[0], Tnfds(3), cint(timeoutMs))
+      if rc > 0:
+        for descriptor in descriptors:
+          if (descriptor.revents and POLLNVAL) != 0 and descriptor.fd >= 0:
+            raise newException(IOError, "poll reported an invalid descriptor")
+        if (descriptors[0].revents and POLLIN) != 0: return WaitResult.Woken
+        if (descriptors[1].revents and POLLIN) != 0: return WaitResult.Resized
+        if (descriptors[2].revents and (POLLIN or POLLHUP or POLLERR)) != 0: return WaitResult.Ready
+        return (if pending: WaitResult.Ready else: WaitResult.Timeout)
+      if rc == 0: return (if pending: WaitResult.Ready else: WaitResult.Timeout)
       if errno != EINTR: raiseOSError(osLastError())
 
   proc readAvailable*(input: File, maxBytes: int): string =

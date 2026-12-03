@@ -19,6 +19,17 @@ suite "transactional terminal":
       discard terminal.draw(proc(frame: var Frame) =
         frame.renderWidget(initLine("x"), frame.area))
       check terminal.backend.updates.len == 0
+  test "optional backend operations forward and are ignored without support":
+    var term = initTerminal(initTestBackend(4, 1))
+    term.setCursorStyle(CursorStyle.SteadyBar); term.setTitle("Canopy")
+    term.copyToClipboard("copied"); term.write("raw")
+    check term.backend.cursorStyle == CursorStyle.SteadyBar and term.backend.title == "Canopy"
+    check term.backend.clipboard == "copied" and term.backend.written == "raw"
+    check term.backend.operations == @["cursorStyle", "title", "clipboard", "write"]
+    type Bare = object
+    proc size(b: var Bare): Size = initSize(1, 1)
+    var bare = Terminal[Bare](backend: Bare())
+    bare.setCursorStyle(CursorStyle.SteadyBar); bare.setTitle("x"); bare.copyToClipboard("x"); bare.write("x")
   test "unchanged frame emits no updates; cursor and frame counters":
     var term = initTerminal(initTestBackend(8, 2))
     let first = term.draw(hello)
@@ -125,6 +136,34 @@ suite "transactional terminal":
     term.clear()
     check term.getCursorPosition() == initPosition(2, 1)
     check term.windowSize().columnsRows == initSize(4, 2)
+  test "a completed frame reads the committed buffer in place":
+    var term = initTerminal(initTestBackend(4, 1))
+    let first = term.draw(hello)
+    let kept = first.buffer
+    discard term.draw(proc(frame: var Frame) = frame.renderWidget(initLine("next"), frame.area))
+    check first.buffer[0, 0].symbol == "n"
+    check kept[0, 0].symbol == "h"
+    check CompletedFrame().buffer.area.isEmpty
+  test "frames start blank after a swap, a manual write or a failed draw":
+    var term = initTerminal(initTestBackend(4, 1))
+    var seen: seq[string]
+    let peek = proc(frame: var Frame) =
+      seen.add frame.buffer[][0, 0].symbol
+      frame.buffer[][0, 0].symbol = "x"
+    discard term.draw(peek)
+    discard term.draw(peek)
+    term.currentBufferMut().setString(0, 0, "m")
+    discard term.draw(peek)
+    term.backend.failFlush = true
+    expect IOError: discard term.draw(peek)
+    term.backend.failFlush = false
+    discard term.draw(peek)
+    check seen == @[" ", " ", " ", " ", " "]
+    check term.backend.buffer[0, 0].symbol == "x"
+    var frame = term.beginFrame()
+    frame.bufferMut().setString(0, 0, "ab")
+    discard term.applyBuffer()
+    check term.backend.buffer[1, 0].symbol == "b"
   test "applyBuffer presents an externally rendered buffer transactionally":
     var term = initTerminal(initTestBackend(6, 4), inlineViewport(2))
     term.currentBufferMut().setString(0, 0, "manual")

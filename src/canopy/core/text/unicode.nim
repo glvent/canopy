@@ -42,22 +42,47 @@ proc hasBoundary(runes: seq[DecodedRune], i, regionalCount: int): bool =
     return regionalCount mod 2 == 0
   true
 
+iterator graphemeBounds*(s: string): Slice[int] =
+  ## The byte range of each extended grapheme cluster, in order: `graphemes` without building
+  ## a string per cluster. ASCII-only input takes a fast path, since only CR LF joins there.
+  var ascii = true
+  for c in s:
+    if ord(c) >= 0x80:
+      ascii = false
+      break
+  if ascii:
+    var i = 0
+    while i < s.len:
+      if s[i] == '\r' and i+1 < s.len and s[i+1] == '\n':
+        yield i..i+1
+        i += 2
+      else:
+        yield i..i
+        inc i
+  else:
+    let runes = decode(s)
+    var first = 0
+    var regionalCount = ord(GraphemeCategory(runes[0].property.category) == gcRegionalIndicator)
+    for i in 1..<runes.len:
+      if hasBoundary(runes, i, regionalCount):
+        yield first..<runes[i].first
+        first = runes[i].first
+      if GraphemeCategory(runes[i].property.category) == gcRegionalIndicator: inc regionalCount
+      else: regionalCount = 0
+    yield first..<s.len
+
 proc graphemes*(s: string): seq[string] =
   ## Split into extended grapheme clusters, preserving every input byte.
-  let runes = decode(s)
-  if runes.len == 0: return
-  var first = 0
-  var regionalCount = ord(GraphemeCategory(runes[0].property.category) == gcRegionalIndicator)
-  for i in 1..<runes.len:
-    if hasBoundary(runes, i, regionalCount):
-      result.add s[first..<runes[i].first]
-      first = runes[i].first
-    if GraphemeCategory(runes[i].property.category) == gcRegionalIndicator: inc regionalCount
-    else: regionalCount = 0
-  result.add s[first..<s.len]
+  for bounds in graphemeBounds(s): result.add s[bounds]
 
-proc displayWidth*(s: string): int = stringWidth(s)
+func printableAscii(s: string): bool {.inline.} =
+  for c in s:
+    if c notin ' '..'~': return false
+  true
+
+proc displayWidth*(s: string): int =
   ## Columns the string occupies, following unicode-width's string API.
+  if printableAscii(s): s.len else: stringWidth(s)
 
 proc graphemeWidth*(s: string): int =
   ## Width of a cluster; accepting arbitrary strings follows displayWidth.
@@ -66,6 +91,7 @@ proc graphemeWidth*(s: string): int =
 proc cellWidth*(s: string): int =
   ## Ratatui's terminal-cell adjustment for halfwidth voiced sound marks.
   result = displayWidth(s)
+  if printableAscii(s): return
   for r in decode(s):
     if r.code in [0xFF9E, 0xFF9F]: inc result
 
