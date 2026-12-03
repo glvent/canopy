@@ -34,6 +34,10 @@ All notable changes to Canopy are recorded here. The format follows
   `pointer`, `hovered(fm, id)` and `hovered(fm, area)`; while a modal is open only its own
   areas count. `Button` takes the new `ControlTheme.hovered` style when hovered. The showcase
   and Canopy Agent drop their global `hoverPoint`.
+- `canopy/ui/widgets/pill`, exported by `canopy`: `pill(text, style, caps)` and
+  `keyHints(hints, keyStyle, textStyle, caps)` build pill spans, with `SquareCaps`, `RoundCaps`
+  and `leftCap`/`rightCap` for other runs. The showcase and Canopy Agent use them in place of
+  their own copies.
 
 ### Fixed
 

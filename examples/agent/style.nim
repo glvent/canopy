@@ -16,8 +16,10 @@ var
     ## One animator for the whole app, so reduced motion applies everywhere at once.
   clock* = getMonoTime()
     ## The time of the frame being drawn; spinners and shimmer read it.
-  roundCaps* = getEnv("TERM_PROGRAM").toLowerAscii in ["ghostty", "wezterm", "rex"] or
-    getEnv("TERM").toLowerAscii.contains("kitty")
+  pillCaps* =
+    if getEnv("TERM_PROGRAM").toLowerAscii in ["ghostty", "wezterm", "rex"] or
+        getEnv("TERM").toLowerAscii.contains("kitty"): RoundCaps
+    else: SquareCaps
     ## Rounded pill ends use Powerline glyphs, which these terminals draw without a Nerd Font.
     ## `--round` and `--square` override the guess.
   fm* = initFocusManager()
@@ -52,30 +54,19 @@ proc muted*(): Style = fg(subtle)
 proc faintStyle*(): Style = fg(faint)
 proc motion*(): bool = not animator.reducedMotion
 
-proc leftCap*(fill: Color): Span =
-  ## Rounds the left end of a run filled with `fill`, or pads it with a filled space.
-  if roundCaps: initSpan("", initStyle().withFg(fill).withBg(ColorKind.Reset))
-  else: initSpan(" ", initStyle().withBg(fill))
-
-proc rightCap*(fill: Color): Span =
-  if roundCaps: initSpan("", initStyle().withFg(fill).withBg(ColorKind.Reset))
-  else: initSpan(" ", initStyle().withBg(fill))
-
 proc pill*(text: string, foreground, fill: Color, bold = true): seq[Span] =
   ## Text on a filled run with a cap at each end.
   var style = initStyle().withFg(foreground).withBg(fill)
   if bold: style = style.bold()
-  @[leftCap(fill), initSpan(text, style), rightCap(fill)]
+  pill(text, style, pillCaps)
 
 proc keyHints*(text: string): seq[Span] =
   ## Styles "key: action · key: action" help text with keys as keycap pills.
-  for i, hint in pairs(text.split(" · ")):
-    if i > 0: result.add(initSpan("  "))
+  var hints: seq[KeyHint]
+  for hint in text.split(" · "):
     let colon = hint.find(": ")
-    if colon < 0: result.add(initSpan(hint, faintStyle()))
-    else:
-      result.add(pill(hint[0..<colon], subtle, surfaceHigh, bold = false))
-      result.add(initSpan(" " & hint[colon + 2..^1], faintStyle()))
+    hints.add(if colon < 0: ("", hint) else: (hint[0..<colon], hint[colon + 2..^1]))
+  keyHints(hints, fg(subtle).withBg(surfaceHigh), faintStyle(), pillCaps)
 
 func spansWidth*(spans: openArray[Span]): int =
   for span in spans: result += span.width

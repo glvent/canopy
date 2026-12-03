@@ -113,6 +113,12 @@ because a Ratatui scrollbar's position runs to `content_length - 1`.
 which read presses, clicks and wheel turns over an area from an `Event`. Crossterm leaves these
 checks to each application; they are conveniences, not compatibility claims.
 
+## Canopy pills
+
+`canopy/ui/widgets/pill` builds spans, not a widget: `pill`, `keyHints`, `leftCap` and
+`rightCap` with caller-chosen `PillCaps`. Ratatui has no equivalent; the cap glyph choice is
+left to the application because no terminal query reports font coverage.
+
 ## Canopy hover
 
 `FocusManager` records the pointer from routed mouse events and answers `hovered(fm, id)`

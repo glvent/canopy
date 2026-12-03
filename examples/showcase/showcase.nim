@@ -190,7 +190,7 @@ proc run() =
           discard animator.advance(getMonoTime())
           if not handle(event.get): break
 
-if "--round" in commandLineParams(): roundPills = true
-if "--square" in commandLineParams(): roundPills = false
+if "--round" in commandLineParams(): pillCaps = RoundCaps
+if "--square" in commandLineParams(): pillCaps = SquareCaps
 if "--inline" in commandLineParams(): runInlineDemo()
 else: run()

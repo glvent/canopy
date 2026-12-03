@@ -12,8 +12,10 @@ var
   themeIndex* = 0
   animator* = initAnimator()
     ## One animator drives every page, so reduced motion applies everywhere at once.
-  roundPills* = getEnv("TERM_PROGRAM").toLowerAscii in ["ghostty", "wezterm"] or
-    getEnv("TERM").toLowerAscii.contains("kitty")
+  pillCaps* =
+    if getEnv("TERM_PROGRAM").toLowerAscii in ["ghostty", "wezterm"] or
+        getEnv("TERM").toLowerAscii.contains("kitty"): RoundCaps
+    else: SquareCaps
     ## Rounded pill ends use Powerline glyphs. These terminals draw them without a Nerd
     ## Font; `--round` and `--square` override the guess.
 
@@ -38,27 +40,12 @@ proc meter*(): Style =
   ## Gauge colors: accent fill on a black track, so the label inverts cleanly over both.
   initStyle().withFg(accentColor()).withBg(ColorKind.Black)
 
-proc leftCap*(fill: Color): Span =
-  ## One cell that rounds the left end of a run filled with `fill`: a Powerline half circle on
-  ## the terminal background, or a filled space when round caps are off.
-  if roundPills: initSpan("\uE0B6", initStyle().withFg(fill).withBg(ColorKind.Reset))
-  else: initSpan(" ", initStyle().withBg(fill))
-
-proc rightCap*(fill: Color): Span =
-  if roundPills: initSpan("\uE0B4", initStyle().withFg(fill).withBg(ColorKind.Reset))
-  else: initSpan(" ", initStyle().withBg(fill))
-
-proc pill*(text: string, style = highlight()): seq[Span] =
-  ## Text on a filled run with a cap at each end; the fill is the style's background.
-  let fill = style.bg.get(accentColor())
-  @[leftCap(fill), initSpan(text, style), rightCap(fill)]
-
 proc pillTitles(names: openArray[string], selected: int, numbered: bool): seq[Line] =
   # Every pill keeps one cell on each side, filled by a cap when selected and by a plain
   # space otherwise, so widths never change with the selection.
   for i, name in names:
     let number = if numbered: $(i + 1) & " " else: ""
-    if i == selected: result.add(initLine(pill(number & name)))
+    if i == selected: result.add(initLine(pill(number & name, highlight(), pillCaps)))
     else: result.add(initLine([initSpan(" " & number, muted()), initSpan(name & " ")]))
 
 proc pillsWidth*(names: openArray[string], numbered = false): int =
@@ -70,11 +57,11 @@ proc renderMeter*(frame: var Frame, area: Rect, ratio: float64, label: string) =
   ## each cap takes the color of the bar part it closes.
   let ratio = clamp(ratio, 0.0, 1.0)
   var bar = area
-  if roundPills and area.height == 1 and area.width > 2:
+  if pillCaps != SquareCaps and area.height == 1 and area.width > 2:
     let track = color(ColorKind.Black)
-    frame.renderWidget(initLine([leftCap(if ratio > 0: accentColor() else: track)]),
+    frame.renderWidget(initLine([pillCaps.leftCap(if ratio > 0: accentColor() else: track)]),
       initRect(area.x, area.y, 1, 1))
-    frame.renderWidget(initLine([rightCap(if ratio >= 1: accentColor() else: track)]),
+    frame.renderWidget(initLine([pillCaps.rightCap(if ratio >= 1: accentColor() else: track)]),
       initRect(area.x + area.width - 1, area.y, 1, 1))
     bar = initRect(area.x + 1, area.y, area.width - 2, 1)
   frame.renderWidget(initGauge().withRatio(ratio).withUseUnicode().withLabel(label)
@@ -147,14 +134,11 @@ proc renderButton*(frame: var Frame, area: Rect, label: string, primary: bool) =
 
 proc keyHints*(text: string): seq[Span] =
   ## Styles "key: action · key: action" help text with keys as gray keycap pills.
-  let hints = text.split(" · ")
-  for i, hint in hints:
-    if i > 0: result.add(initSpan("  ", muted()))
+  var hints: seq[KeyHint]
+  for hint in text.split(" · "):
     let colon = hint.find(": ")
-    if colon < 0: result.add(initSpan(hint, muted()))
-    else:
-      result.add(pill(hint[0..<colon], accent().withBg(ColorKind.DarkGray).bold()))
-      result.add(initSpan(" " & hint[colon + 2..^1], muted()))
+    hints.add(if colon < 0: ("", hint) else: (hint[0..<colon], hint[colon + 2..^1]))
+  keyHints(hints, accent().withBg(ColorKind.DarkGray).bold(), muted(), pillCaps)
 
 proc wakeWithin*(timeout: var int, milliseconds: int) =
   ## Shortens the event-poll timeout; a negative value means "no deadline".

@@ -447,7 +447,7 @@ proc run() =
           if not handle(event.get): break
 
 let params = commandLineParams()
-if "--round" in params: roundCaps = true
-if "--square" in params: roundCaps = false
+if "--round" in params: pillCaps = RoundCaps
+if "--square" in params: pillCaps = SquareCaps
 if "--reduced-motion" in params: animator.reducedMotion = true
 run()
