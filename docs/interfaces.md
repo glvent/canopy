@@ -57,7 +57,7 @@ Backend generic contract: `draw(var B, openArray[CellUpdate])`, `flush(var B)`, 
 
 `canopy/runtime/backends/types` exports `ClearType.All/AfterCursor/BeforeCursor/CurrentLine/UntilNewLine` and `WindowSize(columnsRows:Size,pixels:Size)`. Built-in backends additionally implement `clearRegion(var B,ClearType)`, `clearRegion(var B,Rect)`, and `windowSize(var B): WindowSize`. Terminal uses those capabilities when available, with drawing/cell-size fallbacks for custom backends. The custom-backend example demonstrates the required contract.
 
-`initTerminal(backend,options=TerminalOptions())` initializes the backend. `TerminalOptions.viewport` uses `fullscreenViewport()`, `fixedViewport(Rect)`, or `inlineViewport(height)`. `withTerminal(name,backend[,options])` scopes restoration in `finally`. `Terminal[B]` exposes `backend`, `viewportArea` and `frameCount`; `draw` takes `proc(frame:var Frame)` and returns an owning `CompletedFrame`.
+`initTerminal(backend,options=TerminalOptions())` initializes the backend. `TerminalOptions.viewport` uses `fullscreenViewport()`, `fixedViewport(Rect)`, or `inlineViewport(height)`. `withTerminal(name,backend[,options])` scopes restoration in `finally`. `Terminal[B]` exposes `backend`, `viewportArea` and `frameCount`; `draw` takes `proc(frame:var Frame)` and returns a `CompletedFrame` whose `buffer` accessor reads the committed buffer in place (copy it to keep a frame).
 
 `Frame` exposes `area`, `count`, and `buffer:ptr Buffer`, plus generic widget renderers and `setCursorPosition`. Keep a frame within its borrow scope. `CompletedFrame.buffer` is the rendered viewport; `CompletedFrame.area` is the last terminal area (the fixed area for a fixed viewport). Count starts at zero and wraps as uint64.
 

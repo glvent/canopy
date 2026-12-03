@@ -23,7 +23,10 @@ type
     count*: uint64
     cursorPosition*: Option[Position]
   CompletedFrame* = object
-    buffer*: Buffer
+    ## The frame a draw committed. `buffer` reads the terminal's committed buffer in place, so it
+    ## shows the latest committed frame and is valid while the terminal lives at the same address;
+    ## copy it (`let kept = completed.buffer`) to keep a frame.
+    committed: ptr Buffer
     area*: Rect
     count*: uint64
   Terminal*[B] = object
@@ -44,6 +47,13 @@ type
     invalidated: bool
     dirty: bool
     initialized*: bool
+
+var noBuffer: Buffer
+
+proc buffer*(frame: CompletedFrame): lent Buffer =
+  ## The committed buffer, or an empty one for a default `CompletedFrame`.
+  if frame.committed.isNil: return noBuffer
+  frame.committed[]
 
 func fullscreenViewport*(): Viewport = Viewport(kind: ViewportKind.Fullscreen)
 func fixedViewport*(area: Rect): Viewport = Viewport(kind: ViewportKind.Fixed, area: area)
@@ -294,9 +304,9 @@ proc applyBufferWithCursor*[B](terminal: var Terminal[B], cursor: Option[
       terminal.lastCursor = cursor.get
     else: hideCursor(terminal.backend)
     flush(terminal.backend)
-    result = CompletedFrame(buffer: terminal.current, area: terminal.lastArea,
-        count: terminal.frameCount)
     terminal.swapBuffers()
+    result = CompletedFrame(committed: addr terminal.previous, area: terminal.lastArea,
+        count: terminal.frameCount)
     inc terminal.frameCount
   except:
     terminal.invalidated = true

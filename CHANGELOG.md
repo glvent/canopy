@@ -33,6 +33,14 @@ All notable changes to Canopy are recorded here. The format follows
 
 ### Changed
 
+- **Breaking:** `CompletedFrame.buffer` is an accessor over the terminal's committed buffer
+  instead of a copy, so a `CompletedFrame` kept across draws shows the latest committed frame,
+  as upstream's borrowed buffer does. Reading it right after `draw` is unchanged.
+  Migration: copy the buffer to keep a frame (`let kept = terminal.draw(f).buffer`), and drop
+  `buffer:` from any `CompletedFrame(...)` construction.
+- Frames cost less: cells cache their width, diffing reads cells in place, and the terminal
+  swaps its buffers instead of copying them. A 240×80 buffer diff with 5% of cells changed
+  takes about 180 µs instead of 1,470 µs (ORC, release).
 - **Breaking:** `canopy/internal/widgets/reflow` moved to
   `canopy/core/text/wrap`, and `ReflowLine` is now `WrappedLine`.
   Migration: import `canopy` or `canopy/core/text/wrap` and rename the type.

@@ -125,6 +125,14 @@ suite "transactional terminal":
     term.clear()
     check term.getCursorPosition() == initPosition(2, 1)
     check term.windowSize().columnsRows == initSize(4, 2)
+  test "a completed frame reads the committed buffer in place":
+    var term = initTerminal(initTestBackend(4, 1))
+    let first = term.draw(hello)
+    let kept = first.buffer
+    discard term.draw(proc(frame: var Frame) = frame.renderWidget(initLine("next"), frame.area))
+    check first.buffer[0, 0].symbol == "n"
+    check kept[0, 0].symbol == "h"
+    check CompletedFrame().buffer.area.isEmpty
   test "frames start blank after a swap, a manual write or a failed draw":
     var term = initTerminal(initTestBackend(4, 1))
     var seen: seq[string]
