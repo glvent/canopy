@@ -1,5 +1,10 @@
 name: Nim
-on: [push, pull_request]
+on:
+  push:
+    # Tags run this matrix through release.yml instead.
+    branches: ['**']
+  pull_request:
+  workflow_call:
 jobs:
   test:
     strategy:
@@ -14,5 +19,37 @@ jobs:
       - uses: jiro4989/setup-nim-action@v2
         with:
           nim-version: ${{ matrix.nim }}
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+      # tools/tester.nim keeps each version and manager's C files under build/<nim>-<mm>/nimcache,
+      # and Nim recompiles only the C files whose contents changed.
+      - uses: actions/cache@v4
+        with:
+          path: build/${{ matrix.nim }}-${{ matrix.mm }}/nimcache
+          key: nimcache-${{ runner.os }}-${{ matrix.nim }}-${{ matrix.mm }}-${{ hashFiles('src/**', 'tests/**/*.nim', 'examples/**/*.nim', 'tools/tester.nim', 'config.nims') }}
+          restore-keys: nimcache-${{ runner.os }}-${{ matrix.nim }}-${{ matrix.mm }}-
       - run: nim r --mm:${{ matrix.mm }} tools/tester.nim
       - run: nim r --mm:${{ matrix.mm }} tools/tester.nim examples
+
+  benchmarks:
+    # Shared runners are too noisy to gate on; the numbers are kept for comparison by hand.
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jiro4989/setup-nim-action@v2
+        with:
+          nim-version: '2.2.10'
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Run the benchmark workloads
+        shell: bash
+        run: |
+          mkdir -p build/bench-results
+          for name in benchmarks animation_benchmarks interaction_benchmarks layout_benchmark; do
+            nim c -d:release --mm:orc --hints:off --path:src --nimcache:build/nimcache/$name \
+              --out:build/$name benchmarks/$name.nim
+            build/$name | tee build/bench-results/$name.txt
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: benchmarks-${{ github.sha }}
+          path: build/bench-results/

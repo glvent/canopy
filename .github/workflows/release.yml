@@ -1,0 +1,44 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  draft:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the tag against canopy.nimble
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          declared=$(sed -n 's/^version = "\(.*\)"$/\1/p' canopy.nimble)
+          if [ "$version" != "$declared" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match canopy.nimble version $declared"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Take the release notes from CHANGELOG.md
+        shell: bash
+        run: |
+          # Everything under "## [VERSION]" up to the next "## [" heading or link reference.
+          awk -v heading="## [$VERSION]" '
+            index($0, heading) == 1 { found = 1; next }
+            found && (/^## \[/ || /^\[[^]]*\]: /) { exit }
+            found { print }
+          ' CHANGELOG.md > build-notes.md
+          if ! grep -q '[^[:space:]]' build-notes.md; then
+            echo "::error::CHANGELOG.md has no section for $VERSION"
+            exit 1
+          fi
+      - name: Draft the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag
+          --title "Canopy $VERSION" --notes-file build-notes.md

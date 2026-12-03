@@ -103,6 +103,10 @@ Project:
 
 - `examples/hello.nim` is the README quick start, and `tests/docs/test_readme.nim` keeps the
   README's copy of it in step. The README gains a screenshot and a feature list.
+- CI caches each job's Nim build cache by OS, Nim version and memory manager, and a
+  non-gating job uploads the benchmark numbers as an artifact. `release.yml` runs the full
+  matrix on a `v*` tag, checks the tag against `canopy.nimble`, and drafts a GitHub release
+  from that version's section of this file.
 
 ### Changed
 
