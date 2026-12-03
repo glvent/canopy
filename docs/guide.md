@@ -133,8 +133,9 @@ Both examples keep their palette in one `ThemeColors` value (`scheme`).
 
 ## Examples and documentation
 
-`nimble examples` compiles the examples. The showcase is one interactive app that covers every
-feature; run it from the repository root in a terminal of at least 80×24:
+`nimble examples` compiles the examples. `examples/hello.nim` is the README quick start: a
+greeting and a gauge in two rounded blocks, in about twenty lines. The showcase is one
+interactive app that covers every feature; run it from the repository root in a terminal of at least 80×24:
 
 ```sh
 nim r examples/showcase/showcase.nim

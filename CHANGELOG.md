@@ -99,6 +99,11 @@ Terminal:
 - The showcase queries the terminal at startup and shows the answers in a Terminal panel on its
   Input page, with curly and dotted underlines and a hyperlink.
 
+Project:
+
+- `examples/hello.nim` is the README quick start, and `tests/docs/test_readme.nim` keeps the
+  README's copy of it in step. The README gains a screenshot and a feature list.
+
 ### Changed
 
 - **Breaking:** `CompletedFrame.buffer` is an accessor over the terminal's committed buffer
