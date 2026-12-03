@@ -1,6 +1,7 @@
 ## The transcript: turns session entries into styled rows, wraps them to the panel width and
 ## draws the visible slice with a scrollbar. Rows are rebuilt every frame from the entries, so
-## streaming text, spinners and expand/collapse need no bookkeeping beyond the scroll position.
+## streaming text, spinners and expand/collapse need no bookkeeping beyond the scroll state. Each
+## entry is one scroll item whose height is its row count.
 import std/[monotimes, options, strutils, times]
 
 import canopy
@@ -10,23 +11,22 @@ import style, session
 type
   Row = object
     spans: seq[Span]
-    entry: int ## Owning entry, or -1.
     header: bool ## Clicking the row toggles the entry.
     fill: Option[Color]
     fillFrom: int ## First column the fill covers.
   Chip* = tuple[area: Rect, prompt: string]
   Transcript* = object
-    top*: int ## First visible row.
-    follow*: bool ## Stick to the bottom while new rows arrive.
+    scroll*: ScrollState ## Follows the tail while new rows arrive.
     selected*: int ## Selected entry while the transcript has focus, or -1.
     area*: Rect ## Rows area of the last render.
     chips*: seq[Chip] ## Suggestion chips on the welcome screen.
-    rows: seq[Row]
-    firstRow: seq[int] ## Row index of each entry's first row.
+    entries: seq[seq[Row]] ## Each entry's rows, after the blank row that separates it.
+    heights: seq[int] ## Row count of each entry.
 
 const outputLimit = 12 ## Output lines shown before "… N more lines".
 
-func initTranscript*(): Transcript = Transcript(follow: true, selected: -1)
+func initTranscript*(): Transcript = Transcript(scroll: initScrollState(follow = true),
+  selected: -1)
 
 proc codeStyle(): Style = fg(info)
 
@@ -57,42 +57,9 @@ proc inline(text: string, base: Style): seq[Span] =
     inc i
   flush()
 
-proc wrap(spans: openArray[Span], width: int): seq[seq[Span]] =
-  ## Greedy word wrap over grapheme cells; a word longer than the width is split.
-  type Cell = tuple[text: string, style: Style, width: int]
-  var cells: seq[Cell]
-  for span in spans:
-    for g in graphemes(span.content): cells.add((g, span.style, graphemeWidth(g)))
-  let width = max(1, width)
-  var lines: seq[seq[Cell]] = @[@[]]
-  var used = 0
-  var lastSpace = -1
-  for cell in cells:
-    if used + cell.width > width and lines[^1].len > 0:
-      if cell.text == " ":
-        lines.add(@[])
-        used = 0
-        lastSpace = -1
-        continue
-      if lastSpace >= 0:
-        let carry = lines[^1][lastSpace + 1..^1]
-        lines[^1].setLen(lastSpace)
-        lines.add(carry)
-        used = 0
-        for c in carry: used += c.width
-      else:
-        lines.add(@[])
-        used = 0
-      lastSpace = -1
-    if cell.text == " ": lastSpace = lines[^1].len
-    lines[^1].add(cell)
-    used += cell.width
-  for line in lines:
-    var spansOut: seq[Span]
-    for cell in line:
-      if spansOut.len > 0 and spansOut[^1].style == cell.style: spansOut[^1].content.add(cell.text)
-      else: spansOut.add(initSpan(cell.text, cell.style))
-    result.add(spansOut)
+proc wrap(spans: seq[Span], width: int): seq[seq[Span]] =
+  for row in wrappedRows(initLine(spans), initStyle(), Alignment.Left, max(1, width), trim = true):
+    result.add(row.toLine.spans)
 
 proc clip(text: string, width: int): string =
   if displayWidth(text) <= width: text
@@ -101,11 +68,11 @@ proc clip(text: string, width: int): string =
 
 # Row builders.
 
-proc add(rows: var seq[Row], entry: int, spans: seq[Span], header = false,
+proc add(rows: var seq[Row], spans: seq[Span], header = false,
     fill = none(Color), fillFrom = 0) =
-  rows.add(Row(spans: spans, entry: entry, header: header, fill: fill, fillFrom: fillFrom))
+  rows.add(Row(spans: spans, header: header, fill: fill, fillFrom: fillFrom))
 
-proc paragraph(rows: var seq[Row], entry: int, text: string, width: int, base: Style,
+proc paragraph(rows: var seq[Row], text: string, width: int, base: Style,
     first, rest: seq[Span], fill = none(Color)) =
   ## Wraps markup `text` with `first` before the first row and `rest` before the others.
   ## Lines starting with "- " become bullets with a hanging indent.
@@ -119,7 +86,7 @@ proc paragraph(rows: var seq[Row], entry: int, text: string, width: int, base: S
       var spans = if firstRow: first else: rest
       if bullet: spans.add(initSpan(if i == 0: "• " else: "  ", accent()))
       spans.add(wrapped)
-      rows.add(entry, spans, fill = fill)
+      rows.add(spans, fill = fill)
       firstRow = false
 
 func toolName(kind: ToolKind): string =
@@ -152,7 +119,7 @@ proc outputStyle(line: string): Style =
   elif "[OK]" in line or " passed" in line: fg(success)
   else: muted()
 
-proc toolRows(rows: var seq[Row], index: int, entry: Entry, width: int, selected: bool) =
+proc toolRows(rows: var seq[Row], entry: Entry, width: int, selected: bool) =
   let step = entry.step
   let (glyph, glyphColor) = case entry.status
     of ToolStatus.Pending, ToolStatus.Running: (spinner(), accentColor())
@@ -181,23 +148,23 @@ proc toolRows(rows: var seq[Row], index: int, entry: Entry, width: int, selected
   left.add(initSpan(repeat(' ', gap)))
   left.add(right)
   let fill = if selected: some(surfaceHigh) else: none(Color)
-  rows.add(index, left, header = true, fill = fill)
+  rows.add(left, header = true, fill = fill)
 
   let rule = initSpan("  │ ", faintStyle())
   case entry.status
   of ToolStatus.Awaiting:
-    rows.add(index, @[initSpan("  ╰ ", faintStyle()), initSpan("Waiting for your approval",
+    rows.add(@[initSpan("  ╰ ", faintStyle()), initSpan("Waiting for your approval",
       fg(warning))])
     return
   of ToolStatus.Running, ToolStatus.Pending:
-    rows.add(index, @[initSpan("  ╰ ", faintStyle())] &
+    rows.add(@[initSpan("  ╰ ", faintStyle())] &
       shimmer(if step.tool == ToolKind.Shell: "Running…" else: "Working…", subtle))
     return
   of ToolStatus.Denied:
-    rows.add(index, @[initSpan("  ╰ ", faintStyle()), initSpan("Denied", faintStyle())])
+    rows.add(@[initSpan("  ╰ ", faintStyle()), initSpan("Denied", faintStyle())])
     return
   of ToolStatus.Interrupted:
-    rows.add(index, @[initSpan("  ╰ ", faintStyle()), initSpan("Interrupted", fg(warning))])
+    rows.add(@[initSpan("  ╰ ", faintStyle()), initSpan("Interrupted", fg(warning))])
     return
   else: discard
   if not entry.expanded: return
@@ -205,7 +172,7 @@ proc toolRows(rows: var seq[Row], index: int, entry: Entry, width: int, selected
     let numberWidth = 4
     for line in step.diff:
       if line.sign == '@':
-        rows.add(index, @[initSpan("  ", faintStyle()), initSpan(clip(line.text, width - 2),
+        rows.add(@[initSpan("  ", faintStyle()), initSpan(clip(line.text, width - 2),
           fg(info).dim())])
         continue
       let number = if line.number > 0: align($line.number, numberWidth) else: repeat(' ', numberWidth)
@@ -214,79 +181,70 @@ proc toolRows(rows: var seq[Row], index: int, entry: Entry, width: int, selected
         of '-': (some(delBg), fg(delFg))
         else: (none(Color), muted())
       let text = clip(line.text, max(1, width - numberWidth - 6))
-      rows.add(index, @[initSpan("  "), initSpan(number, faintStyle()),
+      rows.add(@[initSpan("  "), initSpan(number, faintStyle()),
         initSpan(" " & $line.sign & " ", style.bold()), initSpan(text, style)],
         fill = fill, fillFrom = 2)
   else:
     for i, line in step.output:
       if i == outputLimit:
-        rows.add(index, @[rule, initSpan("… " & $(step.output.len - outputLimit) & " more lines",
+        rows.add(@[rule, initSpan("… " & $(step.output.len - outputLimit) & " more lines",
           faintStyle().italic())])
         break
-      rows.add(index, @[rule, initSpan(clip(line, max(1, width - 4)), outputStyle(line))])
+      rows.add(@[rule, initSpan(clip(line, max(1, width - 4)), outputStyle(line))])
 
-proc entryRows(rows: var seq[Row], index: int, entry: Entry, width: int, selected: bool) =
+proc entryRows(rows: var seq[Row], entry: Entry, width: int, selected: bool) =
   case entry.kind
   of EntryKind.User:
     let bar = initSpan("▌ ", accent().withBg(surface))
-    rows.paragraph(index, entry.text, width - 3, fg(textColor).withBg(surface).bold(),
+    rows.paragraph(entry.text, width - 3, fg(textColor).withBg(surface).bold(),
       @[bar], @[bar], fill = some(surface))
   of EntryKind.Thinking:
     let fill = if selected: some(surfaceHigh) else: none(Color)
     if not entry.done:
-      rows.add(index, @[initSpan(orbit() & " ", accent())] & shimmer("Thinking", subtle, bold = true) &
+      rows.add(@[initSpan(orbit() & " ", accent())] & shimmer("Thinking", subtle, bold = true) &
         @[initSpan("  " & formatDuration(entry.elapsed), faintStyle())], header = true)
     else:
-      rows.add(index, @[initSpan("◇ ", faintStyle()), initSpan("Thought for " &
+      rows.add(@[initSpan("◇ ", faintStyle()), initSpan("Thought for " &
         formatDuration(entry.elapsed), muted().italic()),
         initSpan(if entry.expanded: "  ▾" else: "  ▸", faintStyle())], header = true, fill = fill)
     if not entry.done or entry.expanded:
       let rule = initSpan("  │ ", faintStyle())
-      rows.paragraph(index, entry.text[0..<entry.shown], width, muted().italic(), @[rule], @[rule])
+      rows.paragraph(entry.text[0..<entry.shown], width, muted().italic(), @[rule], @[rule])
   of EntryKind.Assistant:
     var text = entry.text[0..<entry.shown]
-    rows.paragraph(index, text, width, fg(textColor), @[initSpan("◆ ", accent().bold())],
+    rows.paragraph(text, width, fg(textColor), @[initSpan("◆ ", accent().bold())],
       @[initSpan("  ")])
     if not entry.done and rows.len > 0:
       rows[^1].spans.add(initSpan("▍", accent()))
   of EntryKind.Tool:
-    rows.toolRows(index, entry, width, selected)
+    rows.toolRows(entry, width, selected)
   of EntryKind.Notice:
-    rows.add(index, @[initSpan("■ ", fg(warning)), initSpan(entry.text, fg(warning))])
+    rows.add(@[initSpan("■ ", fg(warning)), initSpan(entry.text, fg(warning))])
   of EntryKind.Summary:
     let label = " " & entry.text & " "
     let side = max(2, (width - displayWidth(label)) div 2)
-    rows.add(index, @[initSpan(repeat("─", side), fg(line)), initSpan(label, faintStyle()),
+    rows.add(@[initSpan(repeat("─", side), fg(line)), initSpan(label, faintStyle()),
       initSpan(repeat("─", max(0, width - side - displayWidth(label))), fg(line))])
 
-proc build(t: var Transcript, s: Session, width: int, focused: bool) =
-  t.rows.setLen(0)
-  t.firstRow.setLen(0)
+proc build(t: var Transcript, s: Session, width: int, focused: bool): int =
+  ## Rebuilds every entry's rows and returns the total row count.
+  t.entries.setLen(s.entries.len)
+  t.heights.setLen(s.entries.len)
   for i, entry in s.entries:
-    if i > 0: t.rows.add(-1, @[])
-    t.firstRow.add(t.rows.len)
-    t.rows.entryRows(i, entry, width, focused and i == t.selected)
+    t.entries[i].setLen(0)
+    if i > 0: t.entries[i].add(newSeq[Span]()) # Blank separator row.
+    t.entries[i].entryRows(entry, width, focused and i == t.selected)
+    t.heights[i] = t.entries[i].len
+    result += t.heights[i]
 
-# Scrolling and selection.
-
-func maxTop(t: Transcript): int = max(0, t.rows.len - t.area.height)
-
-proc scrollBy*(t: var Transcript, delta: int) =
-  t.top = clamp(t.top + delta, 0, t.maxTop)
-  t.follow = t.top >= t.maxTop
-
-proc scrollToEnd*(t: var Transcript) =
-  t.follow = true
-  t.top = t.maxTop
+# Selection.
 
 proc reveal(t: var Transcript, entry: int) =
   ## Scrolls just enough to show the entry's first row.
-  if entry < 0 or entry >= t.firstRow.len: return
-  let row = t.firstRow[entry]
-  if row < t.top: t.top = row
-  elif row >= t.top + t.area.height: t.top = row - t.area.height + 1
-  t.top = clamp(t.top, 0, t.maxTop)
-  t.follow = t.top >= t.maxTop
+  if entry < 0 or entry >= t.heights.len: return
+  var row = if entry > 0: 1 else: 0
+  for h in t.heights[0..<entry]: row += h
+  t.scroll.reveal(row, 1)
 
 func selectable(entry: Entry): bool = entry.kind in {EntryKind.Tool, EntryKind.Thinking}
 
@@ -315,8 +273,9 @@ proc toggle*(s: var Session, entry: int): bool =
 proc entryAt*(t: Transcript, position: Position): Option[int] =
   ## The entry whose header row is under `position`.
   if not t.area.contains(position): return
-  let row = t.top + position.y - t.area.y
-  if row < t.rows.len and t.rows[row].header: some(t.rows[row].entry) else: none(int)
+  let hit = itemAt(t.heights, t.scroll.offset, position.y - t.area.y)
+  if hit.isSome and t.entries[hit.get.item][hit.get.row].header: some(hit.get.item)
+  else: none(int)
 
 proc chipAt*(t: Transcript, position: Position): Option[string] =
   for chip in t.chips:
@@ -364,28 +323,25 @@ proc render*(t: var Transcript, frame: var Frame, area: Rect, s: Session, focuse
   let content = initRect(area.x + 1, area.y, max(1, area.width - 3), area.height)
   t.area = content
   if s.entries.len == 0:
-    t.rows.setLen(0)
-    t.top = 0
+    t.entries.setLen(0)
+    t.heights.setLen(0)
+    t.scroll.setExtent(0, content.height)
     t.renderWelcome(frame, area)
     return
-  t.build(s, content.width, focused)
-  if t.follow: t.top = t.maxTop
-  t.top = clamp(t.top, 0, t.maxTop)
-  for i in 0..<content.height:
-    let index = t.top + i
-    if index >= t.rows.len: break
-    let row = t.rows[index]
-    let y = content.y + i
-    if row.fill.isSome:
-      frame.buffer[].setStyle(initRect(content.x + row.fillFrom, y,
-        max(0, content.width - row.fillFrom), 1), initStyle().withBg(row.fill.get))
-    frame.buffer[].setLine(content.x, y, initLine(row.spans), content.width)
-    if row.header and s.entries[row.entry].expandable and
-        initRect(content.x, y, content.width, 1).hovered:
-      frame.tint(initRect(content.x, y, content.width, 1), surface)
-  if t.rows.len > content.height:
-    var state = initScrollbarState(t.rows.len).withPosition(t.top)
-      .withViewportContentLength(content.height)
+  t.scroll.setExtent(t.build(s, content.width, focused), content.height)
+  for slice in visibleSlices(t.heights, t.scroll.offset, content.height):
+    for i in 0..<slice.rows:
+      let row = t.entries[slice.item][slice.skip + i]
+      let y = content.y + slice.y + i
+      if row.fill.isSome:
+        frame.buffer[].setStyle(initRect(content.x + row.fillFrom, y,
+          max(0, content.width - row.fillFrom), 1), initStyle().withBg(row.fill.get))
+      frame.buffer[].setLine(content.x, y, initLine(row.spans), content.width)
+      if row.header and s.entries[slice.item].expandable and
+          initRect(content.x, y, content.width, 1).hovered:
+        frame.tint(initRect(content.x, y, content.width, 1), surface)
+  if t.scroll.contentLength > content.height:
+    var state = t.scroll.toScrollbarState
     frame.renderStatefulWidget(initScrollbar(ScrollbarOrientation.VerticalRight)
       .withThumbSymbol("┃").withTrackSymbol("│").withBeginSymbol(none(string))
       .withEndSymbol(none(string)).withThumbStyle(accent()).withTrackStyle(fg(line)),
