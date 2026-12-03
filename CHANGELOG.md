@@ -60,6 +60,10 @@ All notable changes to Canopy are recorded here. The format follows
 - Terminal replies have their own queue on `InputParser` (`nextReply`, `takeReplies`,
   `hasReplies`); `awaitReplies(true)` frames DCS, APC and OSC strings as replies while a query
   waits. `Input.receive(timeoutMs)` decodes input without returning events.
+- `canopy/runtime/terminal/capabilities`: `TerminalCapabilities`, `fromEnvironment` and
+  `queryCapabilities(input, queries, timeoutMs = 100)`, which asks for synchronized output,
+  Kitty keyboard flags, Kitty graphics, XTVERSION and the background color, with DA1 last so its
+  reply ends the wait. Nothing is queried by default.
 
 ### Fixed
 

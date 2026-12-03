@@ -128,6 +128,13 @@ and DCS, APC and OSC strings while `awaitReplies(true)` is in effect (`nextReply
 for itself; this queue is an extension. Legacy key sequences with an event-type
 sub-parameter now report repeats and releases, as crossterm does.
 
+## Canopy capabilities
+
+`canopy/runtime/terminal/capabilities` adds `TerminalCapabilities`, `fromEnvironment` and
+`queryCapabilities`, which asks for DECRQM 2026, Kitty keyboard flags, Kitty graphics,
+XTVERSION and OSC 11 and ends on DA1. Crossterm has separate one-off queries
+(`supports_keyboard_enhancement`, `window_size`); this combined query is an extension.
+
 ## Canopy pills
 
 `canopy/ui/widgets/pill` builds spans, not a widget: `pill`, `keyHints`, `leftCap` and

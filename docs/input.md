@@ -60,7 +60,18 @@ strings are replies only while `parser.awaitReplies(true)` is in effect,
 because the same bytes are also what Alt+P, Alt+_ and Alt+] type; turning it off
 decodes an unfinished string as those keys. `Input.receive(timeoutMs)` waits for
 bytes and decodes them without returning events, which stay queued for `poll`
-in order. `queryCapabilities` (below) is built on these.
+in order.
+
+### Querying capabilities
+
+`canopy/runtime/terminal/capabilities` is built on the reply queue.
+`queryCapabilities(input, queries = AllCapabilityQueries, timeoutMs = 100)`
+writes the chosen queries with DA1 last, then reads replies with
+`awaitReplies(true)` until DA1's reply or the timeout. Replies after DA1 stay
+queued. `applyReply` decodes one reply and `querySequence` returns the bytes
+written, for loops that send their own queries. Call it after `init`, since a
+cooked terminal echoes replies instead of sending them. Nothing is queried by
+default.
 
 ### Waking a poll
 

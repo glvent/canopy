@@ -78,6 +78,20 @@ Advanced integrations can use `getFrame`/`currentBufferMut`, `flush`, `backend.f
 
 `applyBuffer` or `applyBufferWithCursor` presents an already-rendered current buffer through the same transactional path as `draw`, without resetting it or automatically resizing. `beginFrame` is the start of `draw` on its own: it autoresizes, clears the current buffer, and returns a `Frame`, so a custom loop can render and then call `applyBufferWithCursor(frame.cursorPosition)`. `CompletedFrame.area` describes the last known terminal area (the fixed area for fixed viewports); `CompletedFrame.buffer.area` is the rendered viewport, which can be smaller for inline output.
 
+## Terminal features
+
+These are Canopy extensions; none of them runs unless the application asks.
+
+`canopy/runtime/terminal/capabilities` reports what the terminal supports. `fromEnvironment()` reads only environment variables, so it knows the color depth and leaves the rest unknown. `queryCapabilities(input, queries, timeoutMs = 100)` asks the terminal: call it once after `input.init()` and before the first frame. It writes the chosen `CapabilityQuery` values (synchronized output, Kitty keyboard flags, Kitty graphics, XTVERSION, the background color) followed by DA1, and returns when DA1's reply arrives or the timeout passes. `complete` is true when DA1 answered, so a missing reply then means a missing feature. Keys typed during the wait stay queued for `poll`.
+
+```nim
+var events = initInput(capabilities = defaultInputCapabilities())
+events.init()
+let caps = events.queryCapabilities()
+let backend = initAnsiBackend(colorDepth = caps.colorDepth,
+  synchronizedOutput = caps.synchronizedOutput or not caps.complete)
+```
+
 ## JSON themes
 
 Colors encode as named strings (`"Red"`, `"Reset"`), `{"indexed":240}`, or `{"rgb":[12,34,56]}`. Styles are objects with optional `fg`, `bg`, `underlineColor`, `addModifiers` and `subModifiers`. Modifier arrays contain exact names such as `"Bold"` and `"Underlined"`. Omitted colors inherit; a reset color is explicit. Unknown keys, names and out-of-range components raise `ValueError`.
