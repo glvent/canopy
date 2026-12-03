@@ -101,7 +101,7 @@ proc handle*(event: input.Event): bool =
   result = true
   let delta = event.wheel(listHit)
   if delta != 0: selection.select((selected() + delta + jobs.len) mod jobs.len); return
-  let click = event.leftClick
+  let click = event.clickPosition
   if click.isSome:
     let point = click.get
     if listHit.contains(point):

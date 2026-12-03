@@ -58,13 +58,6 @@ func allowsApplication*(route: Route): bool =
   ## False while a modal is open: raw application handlers for the base layer must not act.
   route.modal.isNone
 
-func isPress*(event: Event): bool =
-  ## Key press or repeat; release events are ignored by built-in controls.
-  event.kind == EventKind.Key and event.key.kind != KeyEventKind.Release
-
-func mousePosition*(event: Event): Position =
-  initPosition(event.mouse.column, event.mouse.row)
-
 proc route*(fm: var FocusManager, event: Event): Route =
   ## Resolves the target for one event using the last completed frame. Updates pointer capture,
   ## click-to-focus, geometry staleness after resize, and terminal focus.

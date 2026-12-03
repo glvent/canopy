@@ -146,7 +146,7 @@ proc handle*(event: input.Event): bool =
       return true
   perform(r)
   if r.consumed: return true
-  if not routing.isPress(event) or route.modal.isSome: return route.modal.isSome
+  if not event.isPress or route.modal.isSome: return route.modal.isSome
   # Keyboard entry and exit: Enter starts at the first field, Escape leaves the controls so
   # Tab and the number keys switch pages again.
   if event.key.code == KeyCode.Enter and fm.focused.isNone:

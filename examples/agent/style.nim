@@ -5,7 +5,6 @@
 import std/[os, strutils, monotimes, times]
 
 import canopy
-import canopy/runtime/terminal/input
 import canopy/ui/animation/index as animation
 
 const accentNames* = ["Slate", "Sage", "Sand", "Clay"]
@@ -129,11 +128,6 @@ proc tint*(frame: var Frame, area: Rect, color: Color) =
     for x in bounds.x..<bounds.right:
       let cell = addr frame.buffer[][x, y]
       if cell.bg.kind == ColorKind.Reset: cell.bg = color
-
-func leftClick*(event: input.Event): Option[Position] =
-  if event.kind == input.EventKind.Mouse and event.mouse.kind == MouseEventKind.Down and
-      event.mouse.button == some(MouseButton.Left):
-    result = some(initPosition(event.mouse.column, event.mouse.row))
 
 proc wakeWithin*(timeout: var int, milliseconds: int) =
   ## Shortens the event-poll timeout; a negative value means "no deadline".

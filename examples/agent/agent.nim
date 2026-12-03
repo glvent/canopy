@@ -353,7 +353,7 @@ proc handleTranscript(route: Route, now: MonoTime): EventResult =
     of MouseEventKind.ScrollUp: view.scroll.scrollBy(-3); return consumed()
     of MouseEventKind.ScrollDown: view.scroll.scrollBy(3); return consumed()
     else: discard
-    let click = event.leftClick
+    let click = event.clickPosition
     if click.isNone: return consumed(false)
     let chip = view.chipAt(click.get)
     if chip.isSome:

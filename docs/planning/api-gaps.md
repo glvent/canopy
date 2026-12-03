@@ -107,6 +107,12 @@ callers draw their own rows. Ratatui has no equivalent, and its `List` and `Tabl
 unchanged. `toScrollbarState` sets the scrollbar's content length to the number of offsets,
 because a Ratatui scrollbar's position runs to `content_length - 1`.
 
+## Canopy event helpers
+
+`canopy/runtime/terminal/events` adds `isPress`, `mousePosition`, `clickPosition` and `wheel`,
+which read presses, clicks and wheel turns over an area from an `Event`. Crossterm leaves these
+checks to each application; they are conveniences, not compatibility claims.
+
 ## Canopy TextArea soft wrap
 
 `TextArea.withWrap` wraps with the same word wrapper as `Paragraph`, untrimmed, so each visual

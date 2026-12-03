@@ -149,7 +149,7 @@ proc handle(event: input.Event): bool =
   if event.isPress and (event.key.text == "q" or event.key.code == KeyCode.Escape or
       (event.key.text == "c" and KeyModifier.Control in event.key.modifiers)):
     return false
-  let click = event.leftClick
+  let click = event.clickPosition
   if click.isSome:
     for i, hit in tabHits:
       if hit.contains(click.get): showPage(i); return

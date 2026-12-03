@@ -3,7 +3,6 @@ import std/[os, strutils]
 import button_corners
 
 import canopy
-import canopy/runtime/terminal/input
 import canopy/ui/animation/index as animation
 
 const themeNames* = ["Blue", "Magenta", "Green", "Red"]
@@ -155,23 +154,6 @@ proc keyHints*(text: string): seq[Span] =
     else:
       result.add(pill(hint[0..<colon], accent().withBg(ColorKind.DarkGray).bold()))
       result.add(initSpan(" " & hint[colon + 2..^1], muted()))
-
-func isPress*(event: input.Event): bool =
-  event.kind == input.EventKind.Key and event.key.kind != KeyEventKind.Release
-
-func leftClick*(event: input.Event): Option[Position] =
-  if event.kind == input.EventKind.Mouse and event.mouse.kind == MouseEventKind.Down and
-      event.mouse.button == some(MouseButton.Left):
-    result = some(initPosition(event.mouse.column, event.mouse.row))
-
-func wheel*(event: input.Event, area: Rect): int =
-  ## -1 or 1 when the mouse wheel turns over `area`, otherwise 0.
-  if event.kind != input.EventKind.Mouse or
-      not area.contains(initPosition(event.mouse.column, event.mouse.row)): return 0
-  case event.mouse.kind
-  of MouseEventKind.ScrollUp: -1
-  of MouseEventKind.ScrollDown: 1
-  else: 0
 
 proc wakeWithin*(timeout: var int, milliseconds: int) =
   ## Shortens the event-poll timeout; a negative value means "no deadline".

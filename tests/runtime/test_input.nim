@@ -1,6 +1,7 @@
 ## Input parser and poll loop tests.
 import std/[options, os, unittest]
 
+import canopy/core/layout/geometry
 import canopy/runtime/terminal/input
 
 proc pop(parser: var InputParser): Event =
@@ -72,6 +73,25 @@ suite "incremental terminal input":
     var p = initInputParser(); p.feed("\e[12"); p.finish()
     let sequence = p.pop; check sequence.kind == EventKind.Unsupported and sequence.raw == "\e[12"
     p.feed([0xF0'u8, 0x9F'u8]); p.finish(); check p.pop.key.text == "�"
+
+suite "event helpers":
+  test "presses, clicks and the wheel":
+    var p = initInputParser()
+    p.feed("a\e[97;1:3u\e[<0;5;3M\e[<2;5;3M\e[<0;5;3m\e[<64;2;2M\e[<65;2;2M\e[<65;30;2M")
+    check p.pop.isPress
+    let release = p.pop
+    check release.kind == EventKind.Key and not release.isPress
+    let left = p.pop
+    check left.clickPosition == some(initPosition(4, 2))
+    check left.mousePosition == initPosition(4, 2)
+    let right = p.pop
+    check right.clickPosition.isNone and right.clickPosition(MouseButton.Right) == some(initPosition(4, 2))
+    check p.pop.clickPosition.isNone
+    let area = initRect(0, 0, 10, 5)
+    check p.pop.wheel(area) == -1
+    check p.pop.wheel(area) == 1
+    check p.pop.wheel(area) == 0
+    check resizeEvent(3, 3).wheel(area) == 0 and not resizeEvent(3, 3).isPress
 
 suite "input lifecycle":
   test "capability setup and cleanup are paired and idempotent":

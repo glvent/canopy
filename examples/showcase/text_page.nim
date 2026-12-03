@@ -141,7 +141,7 @@ proc handle*(event: input.Event): bool =
   if notesDelta != 0:
     notesScroll.scrollBy(notesDelta * 2)
     return true
-  let click = event.leftClick
+  let click = event.clickPosition
   if click.isSome and notesHit.contains(click.get):
     let hit = itemAt(noteHeights, notesScroll.offset, click.get.y - notesHit.y)
     if hit.isSome: selectNote(hit.get.item)

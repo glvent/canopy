@@ -27,6 +27,9 @@ All notable changes to Canopy are recorded here. The format follows
   `drawInteractive` starts its passes with it.
 - `graphemeBounds` in `canopy/core/text/unicode` yields each grapheme cluster's byte range
   without building a string per cluster, and `wrapLine` takes `maxRows` to stop early.
+- Event helpers in `canopy/runtime/terminal/events`: `clickPosition(event, button)` and
+  `wheel(event, area)`, with `isPress` and `mousePosition` moved there from the interaction
+  layer, which still exports them. The showcase and Canopy Agent drop their own copies.
 
 ### Fixed
 

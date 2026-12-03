@@ -109,7 +109,7 @@ proc selectEffect(index: int) =
 
 proc handle*(event: input.Event): bool =
   result = true
-  let click = event.leftClick
+  let click = event.clickPosition
   if click.isSome:
     for i, hit in tabHits:
       if hit.contains(click.get): selectEffect(i); return

@@ -150,7 +150,7 @@ proc handle*(event: input.Event): bool =
   result = true
   let delta = event.wheel(listHit)
   if delta != 0: select(listState.selected.get(0) + delta); return
-  let click = event.leftClick
+  let click = event.clickPosition
   if click.isSome and listHit.contains(click.get):
     let index = listState.offset + click.get.y - listHit.y
     if index < catalog.len: select(index)

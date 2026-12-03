@@ -46,6 +46,12 @@ The decoder produces:
 - `Unsupported` with the original `raw` bytes for complete terminal sequences
   that Canopy does not recognize.
 
+Small helpers read the common cases from an `Event`: `isPress` is true for a key
+press or repeat and false for a release, `mousePosition` is the cell under the
+pointer, `clickPosition(button = MouseButton.Left)` returns that cell for a press
+of the button, and `wheel(area)` is -1 or 1 when the vertical wheel turns over
+`area` and 0 otherwise.
+
 `InputParser` is also public for deterministic sources and tests. Call `feed`
 with a string or bytes, then use `nextEvent` or `drain`. It retains incomplete
 UTF-8, escape, mouse, and paste sequences between calls. Invalid UTF-8 yields a
