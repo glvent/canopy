@@ -57,7 +57,15 @@ All notable changes to Canopy are recorded here. The format follows
   `defaultTheme()` is unchanged. The showcase and Canopy Agent each keep their palette in one
   `ThemeColors` value.
 
+- Terminal replies have their own queue on `InputParser` (`nextReply`, `takeReplies`,
+  `hasReplies`); `awaitReplies(true)` frames DCS, APC and OSC strings as replies while a query
+  waits. `Input.receive(timeoutMs)` decodes input without returning events.
+
 ### Fixed
+
+- Legacy key sequences with an event-type sub-parameter, such as `CSI 1;1:3A`, report repeats
+  and releases instead of a press without modifiers.
+- XTVERSION, Kitty and OSC replies read while a query waits no longer arrive as phantom keys.
 
 - `Dialog` sizes its body with the word wrapper it renders with, so a body
   whose words wrap onto more rows than a cell-count estimate is no longer cut.
@@ -78,6 +86,9 @@ All notable changes to Canopy are recorded here. The format follows
 - **Breaking:** `EventKind` gains `Wake`, so a `case` over every event kind no longer compiles.
   Migration: add `of EventKind.Wake: discard` (or handle it) to exhaustive `case` statements;
   inputs without an attached `Waker` never produce it.
+- **Breaking:** CSI sequences with a private prefix (`?`, `>`, `=`) are terminal replies and go
+  to the reply queue instead of arriving as `Unsupported` events. Migration: read them with
+  `parser.nextReply()` if an application parsed them from `Unsupported.raw`.
 - `ControlTheme` gains `hovered`, underlined in `defaultTheme`. Migration: none unless a theme
   is built field by field and should style hover; such a theme leaves hovered buttons unchanged.
 - **Breaking:** `canopy/internal/widgets/reflow` moved to

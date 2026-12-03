@@ -120,6 +120,14 @@ checks to each application; they are conveniences, not compatibility claims.
 `EventKind.Wake`. Crossterm offers no way to interrupt its `poll` from another thread; this is
 an extension, and on Windows the wake is checked every 50 ms rather than waited on.
 
+## Canopy terminal replies
+
+The input parser keeps terminal replies apart from events: private-prefix CSI replies always,
+and DCS, APC and OSC strings while `awaitReplies(true)` is in effect (`nextReply`,
+`takeReplies`, `hasReplies`, `Input.receive`). Crossterm reports only the few replies it asks
+for itself; this queue is an extension. Legacy key sequences with an event-type
+sub-parameter now report repeats and releases, as crossterm does.
+
 ## Canopy pills
 
 `canopy/ui/widgets/pill` builds spans, not a widget: `pill`, `keyHints`, `leftCap` and

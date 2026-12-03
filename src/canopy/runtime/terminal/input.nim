@@ -143,6 +143,18 @@ proc poll*(source: var Input, timeoutMs: int): Option[Event] =
       return source.parser.nextEvent()
     source.parser.feed(data)
 
+proc receive*(source: var Input, timeoutMs: int): bool =
+  ## Waits up to `timeoutMs` for input bytes and decodes them, without returning events: they
+  ## stay queued for `poll`, and replies go to `parser`'s reply queue. Returns whether bytes
+  ## arrived. For loops that wait on replies, such as `queryCapabilities`.
+  if not waitReadable(source.inputFile, max(0, timeoutMs)): return false
+  let data = readAvailable(source.inputFile)
+  if data.len == 0:
+    source.eof = true; source.parser.finish()
+    return false
+  source.parser.feed(data)
+  true
+
 proc read*(source: var Input): Event =
   ## Blocks until an event arrives; raises EOFError once input is closed and drained.
   while true:

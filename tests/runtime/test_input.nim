@@ -68,7 +68,45 @@ suite "incremental terminal input":
   test "resize injection and unsupported sequences remain distinguishable":
     var p = initInputParser(); p.pushResize(120, 40); let resize = p.pop
     check resize.kind == EventKind.Resize and resize.width == 120 and resize.height == 40
-    p.feed("\e[?9999h"); let unknown = p.pop; check unknown.kind == EventKind.Unsupported and unknown.raw == "\e[?9999h"
+    p.feed("\e[9999h"); let unknown = p.pop; check unknown.kind == EventKind.Unsupported and unknown.raw == "\e[9999h"
+
+  test "private CSI replies go to the reply queue, never to events":
+    var p = initInputParser(); p.feed("a\e[?62;22c\e[>1;10;0cb\e[?2026;2$y\e[?1u")
+    check p.pop.key.text == "a"; check p.pop.key.text == "b"; check p.nextEvent.isNone
+    check p.hasReplies
+    check p.nextReply == some("\e[?62;22c")
+    check p.takeReplies == @["\e[>1;10;0c", "\e[?2026;2$y", "\e[?1u"]
+    check not p.hasReplies and p.nextReply.isNone
+
+  test "DCS, APC and OSC strings are replies only while awaited":
+    var p = initInputParser(); p.feed("\eP")
+    let altP = p.pop; check altP.key.text == "P" and altP.key.modifiers == {KeyModifier.Alt}
+    p.feed("\e_\e]"); check p.pop.key.text == "_"; check p.pop.key.text == "]"; check not p.hasReplies
+    p.awaitReplies(true); check p.awaitingReplies
+    p.feed("\eP>|kitty(0.35)\e\\x\e_Gi=31;OK\e\\\e]11;rgb:1e1e/1e1e/2e2e\a\e]11;rgb:0/0/0\e[A")
+    check p.pop.key.text == "x"; check p.pop.key.code == KeyCode.Up
+    check p.takeReplies == @["\eP>|kitty(0.35)\e\\", "\e_Gi=31;OK\e\\",
+      "\e]11;rgb:1e1e/1e1e/2e2e\a", "\e]11;rgb:0/0/0"]
+    # A string cut by the end of the wait is decoded as the keys its bytes spell.
+    p.feed("\eP>|ab"); check p.nextEvent.isNone and not p.hasReplies
+    p.awaitReplies(false)
+    check p.pop.key.text == "P"; check p.pop.key.text == ">"; check p.pop.key.text == "|"
+    check p.pop.key.text == "a"; check p.pop.key.text == "b"; check p.nextEvent.isNone
+
+  test "the reply queue keeps only the newest replies":
+    var p = initInputParser()
+    for i in 0..<70: p.feed("\e[?" & $i & "u")
+    let replies = p.takeReplies
+    check replies.len == 64 and replies[0] == "\e[?6u" and replies[^1] == "\e[?69u"
+
+  test "legacy key sequences carry the event type as a sub-parameter":
+    var p = initInputParser(); p.feed("\e[1;1:3A\e[1;5:2C\e[3;1:3~\e[1;2:3P\e[27;5:3;97~\e[1;1:1B")
+    let up = p.pop; check up.key.code == KeyCode.Up and up.key.kind == KeyEventKind.Release and up.key.modifiers == {}
+    let right = p.pop; check right.key.code == KeyCode.Right and right.key.kind == KeyEventKind.Repeat and right.key.modifiers == {KeyModifier.Control}
+    let delete = p.pop; check delete.key.code == KeyCode.Delete and delete.key.kind == KeyEventKind.Release
+    let f1 = p.pop; check f1.key.functionKey == 1 and f1.key.kind == KeyEventKind.Release and f1.key.modifiers == {KeyModifier.Shift}
+    let ctrlA = p.pop; check ctrlA.key.text == "a" and ctrlA.key.kind == KeyEventKind.Release and ctrlA.key.modifiers == {KeyModifier.Control}
+    let down = p.pop; check down.key.code == KeyCode.Down and down.key.kind == KeyEventKind.Press
 
   test "EOF resolves incomplete sequences without losing their bytes":
     var p = initInputParser(); p.feed("\e[12"); p.finish()

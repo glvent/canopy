@@ -47,6 +47,21 @@ The decoder produces:
   that Canopy does not recognize.
 - `Wake` from an attached `Waker` (below); it never comes from the terminal.
 
+Legacy key sequences honor an event-type sub-parameter (`CSI 1;1:3A` is an Up
+release), as Kitty-protocol terminals send them when they report event types.
+
+### Terminal replies
+
+Replies to queries never become events. CSI sequences with a private prefix
+(`?`, `>` or `=`), such as a DA1 or mode report, always go to the parser's reply
+queue: read them with `parser.nextReply()`, `takeReplies()` or `hasReplies`. The
+queue keeps the 64 newest. DCS (`ESC P`), APC (`ESC _`) and OSC (`ESC ]`)
+strings are replies only while `parser.awaitReplies(true)` is in effect,
+because the same bytes are also what Alt+P, Alt+_ and Alt+] type; turning it off
+decodes an unfinished string as those keys. `Input.receive(timeoutMs)` waits for
+bytes and decodes them without returning events, which stay queued for `poll`
+in order. `queryCapabilities` (below) is built on these.
+
 ### Waking a poll
 
 A `Waker` (Canopy extension) lets another thread, or a POSIX signal handler, end a
