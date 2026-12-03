@@ -72,7 +72,7 @@ Use `clear` after external output changes, or `invalidate` when the next draw sh
 
 Advanced integrations can use `getFrame`/`currentBufferMut`, `flush`, `backend.flush`, then `swapBuffers`. Manual `flush` only emits the cell diff; it does not flush output, move/show the requested frame cursor, count frames, or commit. These lower-level operations put presentation and error recovery under the caller's control. Prefer `draw` for the transactional path.
 
-`applyBuffer` or `applyBufferWithCursor` presents an already-rendered current buffer through the same transactional path as `draw`, without resetting it or automatically resizing. `CompletedFrame.area` describes the last known terminal area (the fixed area for fixed viewports); `CompletedFrame.buffer.area` is the rendered viewport, which can be smaller for inline output.
+`applyBuffer` or `applyBufferWithCursor` presents an already-rendered current buffer through the same transactional path as `draw`, without resetting it or automatically resizing. `beginFrame` is the start of `draw` on its own: it autoresizes, clears the current buffer, and returns a `Frame`, so a custom loop can render and then call `applyBufferWithCursor(frame.cursorPosition)`. `CompletedFrame.area` describes the last known terminal area (the fixed area for fixed viewports); `CompletedFrame.buffer.area` is the rendered viewport, which can be smaller for inline output.
 
 ## JSON themes
 

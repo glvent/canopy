@@ -125,6 +125,26 @@ suite "transactional terminal":
     term.clear()
     check term.getCursorPosition() == initPosition(2, 1)
     check term.windowSize().columnsRows == initSize(4, 2)
+  test "frames start blank after a swap, a manual write or a failed draw":
+    var term = initTerminal(initTestBackend(4, 1))
+    var seen: seq[string]
+    let peek = proc(frame: var Frame) =
+      seen.add frame.buffer[][0, 0].symbol
+      frame.buffer[][0, 0].symbol = "x"
+    discard term.draw(peek)
+    discard term.draw(peek)
+    term.currentBufferMut().setString(0, 0, "m")
+    discard term.draw(peek)
+    term.backend.failFlush = true
+    expect IOError: discard term.draw(peek)
+    term.backend.failFlush = false
+    discard term.draw(peek)
+    check seen == @[" ", " ", " ", " ", " "]
+    check term.backend.buffer[0, 0].symbol == "x"
+    var frame = term.beginFrame()
+    frame.bufferMut().setString(0, 0, "ab")
+    discard term.applyBuffer()
+    check term.backend.buffer[1, 0].symbol == "b"
   test "applyBuffer presents an externally rendered buffer transactionally":
     var term = initTerminal(initTestBackend(6, 4), inlineViewport(2))
     term.currentBufferMut().setString(0, 0, "manual")

@@ -49,9 +49,7 @@ template drawInteractive*[B](terminal: var Terminal[B], fm: var FocusManager,
     if not terminal.initialized: raise newException(IOError, "Terminal is not initialized")
     try:
       for pass in 0..1:
-        terminal.autoresize()
-        terminal.currentBufferMut.reset()
-        var frame = terminal.getFrame()
+        var frame = terminal.beginFrame()
         fm.beginFrame()
         body
         if not fm.endFrame() or pass == 1:

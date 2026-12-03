@@ -22,6 +22,9 @@ All notable changes to Canopy are recorded here. The format follows
   clicks and the wheel follow rows, and `TextAreaState.wrappedLineCount(width)` measures the
   rows. The editor gains `visualRows`, `rowOf`, `moveRows` and `posAtRow`, and `columnOf` and
   `colAtColumn` take an optional row start. Canopy Agent's prompt box wraps.
+- `Terminal.beginFrame` autoresizes, clears the current buffer and returns a `Frame`: the start
+  of `draw`, for loops that render and then commit with `applyBufferWithCursor`.
+  `drawInteractive` starts its passes with it.
 
 ### Fixed
 
