@@ -11,7 +11,7 @@ import std/[os, monotimes, times]
 import canopy
 import canopy/runtime/terminal/input
 import canopy/ui/animation/index as animation
-import common, recording, inline_demo
+import common, recording, inline_demo, button_corners
 import widgets_page, charts_page, text_page, motion_page, jobs_page, input_page, controls_page
 
 const pageNames = ["Widgets", "Charts", "Text & color", "Motion", "Jobs", "Input", "Controls"]
@@ -66,13 +66,21 @@ proc updatePages(now: MonoTime): int =
   result.wakeWithin(controls_page.update(now, page == 6))
 
 proc showcase(frame: var Frame) =
-  # Header, a breathing row, the page, then one row of key hints.
-  let areas = vertical([length(1), length(1), fill(), length(1)]).split(frame.area)
+  let global = initLine(keyHints("Tab/1-7: page · t: theme · m: motion · q: quit") &
+    @[initSpan(" ", muted())]).rightAligned()
+  var local = initLine(@[initSpan(" ")] & keyHints(pageHelp()))
+  if local.width > frame.area.width: local = initLine(pageHelp())
+  let stackHints = local.width + global.width > frame.area.width
+  let breathing = if stackHints: 0 else: 1
+  let areas = vertical([length(1), length(breathing), fill(), length(1 - breathing),
+    length(1)]).split(frame.area)
   var brand = initLine([initSpan(" ◆ ", accent().bold()), initSpan("Canopy", initStyle().bold()),
     initSpan(" showcase  ", muted())])
   let dim = muted()
 
-  let tabsWidth = pillsWidth(pageNames, numbered = true)
+  let compactBrand = initLine([initSpan(" ◆ ", accent().bold()), initSpan("Canopy ", initStyle().bold())])
+  let numbered = compactBrand.width + pillsWidth(pageNames, numbered = true) <= frame.area.width
+  let tabsWidth = pillsWidth(pageNames, numbered)
 
   # Live stats sit on the right. When the row gets narrow, the least useful ones go first;
   # the theme and motion state stay longest because they answer the t and m keys.
@@ -91,7 +99,7 @@ proc showcase(frame: var Frame) =
     initLine(spans).rightAligned()
   if statsFor(1).width > room:
     # Keep the theme and motion state visible before the brand's subtitle.
-    brand = initLine([initSpan(" ◆ ", accent().bold()), initSpan("Canopy ", initStyle().bold())])
+    brand = compactBrand
     room = areas[0].width - brand.width - tabsWidth - 2
   var statsLine = initLine("")
   for dropRank in countdown(candidates.len, 1):
@@ -102,18 +110,21 @@ proc showcase(frame: var Frame) =
   let header = horizontal([length(brand.width), fill(), length(statsLine.width)]).split(areas[0])
   frame.renderWidget(brand, header[0])
   frame.renderWidget(statsLine, header[2])
+  frame.hoverItem(header[0])
+  frame.hoverItem(header[2])
 
-  frame.renderPills(header[1], pageNames, page, tabHits, numbered = true)
+  frame.renderPills(header[1], pageNames, page, tabHits, numbered)
 
   contentArea = areas[2]
   renderPage(frame, contentArea)
   if pageTransition != nil: pageTransition.apply(frame.buffer[], contentArea)
 
-  let global = initLine(keyHints("Tab/1-7: page · t: theme · m: motion · q: quit") &
-    @[initSpan(" ", dim)]).rightAligned()
-  let footer = horizontal([fill(), length(global.width)]).split(areas[3])
-  frame.renderWidget(initLine(@[initSpan(" ")] & keyHints(pageHelp())), footer[0])
+  let footer = horizontal([fill(), length(global.width)]).split(areas[4])
+  frame.renderWidget(local, if stackHints: areas[3] else: footer[0])
   frame.renderWidget(global, footer[1])
+  let localArea = if stackHints: areas[3] else: footer[0]
+  frame.hoverItem(initRect(localArea.x, localArea.y, min(local.width, localArea.width), 1))
+  frame.hoverItem(footer[1])
 
 proc showPage(index: int) =
   let next = (index + pageNames.len) mod pageNames.len
@@ -128,6 +139,10 @@ proc showPage(index: int) =
 proc handle(event: input.Event): bool =
   ## Returns false when the app should exit.
   result = true
+  case event.kind
+  of input.EventKind.Mouse: hoverPoint = some(initPosition(event.mouse.column, event.mouse.row))
+  of input.EventKind.FocusLost, input.EventKind.Resize: hoverPoint = none(Position)
+  else: discard
   input_page.record(event)
   # The controls page sees events first: its fields and dialogs own q, Escape and digits.
   if page == 6 and handlePage(event): return
@@ -155,12 +170,15 @@ proc run() =
   capabilities.mouseCapture = true
   # RecordingBackend is the custom-backend demo: it wraps the ANSI backend and counts cells.
   withTerminal(terminal, initRecordingBackend(initAnsiBackend())):
+    defer: button_corners.release()
     withInput(events, initInput(capabilities = capabilities, rawMode = false)):
       discard animator.advance(getMonoTime())
       while true:
         var timeout = updatePages(getMonoTime())
         discard animator.advance(getMonoTime())
-        screen = terminal.size()
+        let window = terminal.windowSize()
+        screen = window.columnsRows
+        button_corners.updateSize(window)
         terminal.backend.cellUpdates = 0
         lastFrame = terminal.draw(showcase).buffer
         cellUpdates = terminal.backend.cellUpdates

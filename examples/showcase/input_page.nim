@@ -67,6 +67,9 @@ proc render*(frame: var Frame, area: Rect) =
       frame.buffer[][p.x, p.y].setSymbol("◆")
       frame.buffer[][p.x, p.y].setStyle(accent().bold())
 
+  for box in [columns[0], side[0], side[1]]: frame.hoverPanel(box)
+  frame.hoverRow(logBlock.inner(columns[0]))
+
 proc handle*(event: input.Event): bool =
   if event.isPress and event.key.text == "c":
     log.setLen(0)

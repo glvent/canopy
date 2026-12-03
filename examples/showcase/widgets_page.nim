@@ -129,6 +129,12 @@ proc render*(frame: var Frame, area: Rect) =
   frame.renderWidget(initClear(), inset)
   frame.renderWidget(initParagraph("Fill + Clear").centered(), inset)
 
+  if not popup:
+    for box in top: frame.hoverPanel(box)
+    for box in bottom: frame.hoverPanel(box)
+    frame.hoverRow(listHit)
+    frame.hoverRow(panel("").inner(top[1]))
+    for box in badges: frame.hoverItem(box)
   if popup:
     let box = centeredRect(area, 44, 7)
     frame.renderWidget(initShadow(dimmed()), box)
@@ -137,6 +143,8 @@ proc render*(frame: var Frame, area: Rect) =
       "The shadow dims the cells it exposes.\n\nPress p again to close.").centered()
       .withBlock(filledBlock(color(ColorKind.DarkGray)).withTitle(" Popup · Clear + Shadow ")
         .withTitleStyle(accent().bold())), box)
+
+    frame.hoverPanel(box)
 
 proc handle*(event: input.Event): bool =
   result = true

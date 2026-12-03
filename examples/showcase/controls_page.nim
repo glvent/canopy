@@ -99,6 +99,12 @@ proc render*(frame: var Frame, area: Rect) =
   frame.renderControl(fm, initPalette(theme = t), area, palette, registry)
   frame.renderControl(fm, initDialog(dialogTitle, dialogBody, t), area, dialog)
   if fm.endFrame(): redraw = true
+  if not palette.isOpen and not dialog.isOpen:
+    for box in [columns[0], side[0], side[1]]: frame.hoverPanel(box)
+  if hoverPoint.isSome:
+    let hit = fm.hitTest(hoverPoint.get)
+    if hit.isSome and hit.get.enabled:
+      frame.hoverRow(hit.get.hitArea)
 
 proc perform(r: EventResult) =
   if r.action.isNone: return

@@ -1,5 +1,6 @@
 ## State and helpers shared by every showcase page.
 import std/[os, strutils]
+import button_corners
 
 import canopy
 import canopy/runtime/terminal/input
@@ -79,6 +80,36 @@ proc renderMeter*(frame: var Frame, area: Rect, ratio: float64, label: string) =
   frame.renderWidget(initGauge().withRatio(ratio).withUseUnicode().withLabel(label)
     .withGaugeStyle(meter()), bar)
 
+var hoverPoint*: Option[Position]
+
+proc hovered*(area: Rect): bool =
+  hoverPoint.isSome and area.contains(hoverPoint.get)
+
+proc hoverPanel*(frame: var Frame, area: Rect) =
+  if not area.hovered: return
+  let bounds = area.intersection(frame.area)
+  for y in bounds.y..<bounds.bottom:
+    for x in bounds.x..<bounds.right:
+      if x == area.x or x == area.right - 1 or y == area.y or y == area.bottom - 1:
+        frame.buffer[][x, y].setStyle(accent().bold())
+
+proc hoverItem*(frame: var Frame, area: Rect) =
+  if not area.hovered: return
+  let bounds = area.intersection(frame.area)
+  for y in bounds.y..<bounds.bottom:
+    for x in bounds.x..<bounds.right:
+      let cell = addr frame.buffer[][x, y]
+      if cell.bg.kind == ColorKind.Reset:
+        cell.bg = color(ColorKind.DarkGray)
+        if cell.fg == cell.bg: cell.fg = color(ColorKind.White)
+      if cell[].symbol != " ":
+        cell[].setStyle(initStyle().underlined())
+
+proc hoverRow*(frame: var Frame, area: Rect, height = 1) =
+  if area.hovered:
+    let y = area.y + ((hoverPoint.get.y - area.y) div height) * height
+    frame.hoverItem(initRect(area.x, y, area.width, height).intersection(area))
+
 proc renderPills*(frame: var Frame, area: Rect, names: openArray[string], selected: int,
     hits: var openArray[Rect], numbered = false) =
   ## Tabs drawn as pills: the selected one filled with the accent, one space between them.
@@ -89,15 +120,30 @@ proc renderPills*(frame: var Frame, area: Rect, names: openArray[string], select
   var x = area.x
   for i, title in titles:
     hits[i] = initRect(x, area.y, title.width, 1).intersection(area)
+    frame.hoverItem(hits[i])
     x += title.width + 1
 
-proc button*(primary: bool): Block =
-  ## Filled blocks make buttons read as solid controls rather than more panels.
-  filledBlock(if primary: accentColor() else: color(ColorKind.DarkGray))
+let roundButtons = "--square" notin commandLineParams()
 
-proc buttonLabel*(label: string, primary: bool): Line =
-  initLine(initSpan(label, initStyle().withFg(if primary: ColorKind.Black else: ColorKind.White)
-    .bold())).centered()
+let imageButtons = roundButtons and button_corners.supported and detectColorDepth() == ColorDepth.TrueColor
+
+proc renderButton*(frame: var Frame, area: Rect, label: string, primary: bool) =
+  if area.width == 0 or area.height == 0: return
+  var fill = if primary: accentColor() else: color(ColorKind.DarkGray)
+  var middle = initRect(area.x, area.y + area.height div 2, area.width, 1)
+  if roundButtons and area.width >= 4 and area.height >= 3:
+    if imageButtons and button_corners.available():
+      fill = button_corners.paint(frame, area, if primary: themeIndex else: themeNames.len)
+    else:
+      let outline = borderedBlock().withBorderType(BorderType.Rounded).withFill(fill)
+      frame.renderWidget(outline, area)
+      middle = outline.inner(area)
+  else:
+    frame.buffer[].setStyle(area, initStyle().withBg(fill))
+  var labelStyle = initStyle().withBg(fill)
+    .withFg(if primary: ColorKind.Black else: ColorKind.White).bold()
+  if area.hovered: labelStyle = labelStyle.underlined()
+  frame.renderWidget(initLine(initSpan(label, labelStyle)).centered(), middle)
 
 proc keyHints*(text: string): seq[Span] =
   ## Styles "key: action · key: action" help text with keys as gray keycap pills.

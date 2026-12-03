@@ -8,7 +8,7 @@ import canopy/ui/animation/index as animation
 import common
 
 const
-  help* = "←/→: effect · Space: pause · r: restart · d: direction · s: spring · click buttons"
+  help* = "←/→: effect · Space: pause · r: restart · d: direction · s: spring"
   effectNames = ["Fade", "Slide", "Wipe", "Dissolve"]
 
 var
@@ -84,14 +84,16 @@ proc render*(frame: var Frame, area: Rect) =
   for i in 0..2:
     frame.renderMeter(meters[i * 2], values[i], names[i])
 
-  let buttons = horizontal([fill(), fill(), fill()]).withSpacing(2).split(areas[4])
+  frame.hoverPanel(areas[2])
+  frame.hoverPanel(areas[3])
+  for i in 0..2: frame.hoverItem(meters[i * 2])
+
+  let buttons = horizontal([fill(), fill(), fill()]).withSpacing(2).split(areas[4].inner(initMargin(1, 0)))
   let paused = pulse.state == PlaybackState.Paused
   let labels = [if paused: "Resume" else: "Pause", "Restart", "Direction: " & $direction]
   for i, area in buttons:
     buttonHits[i] = area
-    let primary = i == 1
-    frame.renderWidget(initParagraph(initText([buttonLabel(labels[i], primary)]))
-      .withBlock(button(primary)), area)
+    frame.renderButton(area, labels[i], i == 1)
 
 proc action(index: int) =
   case index

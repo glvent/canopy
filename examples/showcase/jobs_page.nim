@@ -8,7 +8,7 @@ import canopy/ui/animation/index as animation
 import common
 
 const
-  help* = "↑/↓: job · Enter/Space: start/pause · x: reset · s: speed · a: auto-advance · click"
+  help* = "↑/↓: job · Enter/Space: start/pause · x: reset · s: speed · a: auto-advance"
   jobNames = ["Compile", "Compatibility tests", "Documentation"]
   jobDescriptions = ["Build the native library and examples.",
     "Compare rendering, layout and state with pinned fixtures.",
@@ -81,20 +81,21 @@ proc render*(frame: var Frame, area: Rect) =
       initRow(["Reduced motion (m)", if animator.reducedMotion: "On" else: "Off"])],
     [length(20), fill()]).withBlock(panel("Settings")), right[1])
 
-  let buttons = horizontal([fill(), fill()]).withSpacing(2).split(rows[1])
+  let buttons = horizontal([fill(), fill()]).withSpacing(2).split(rows[1].inner(initMargin(1, 0)))
   startHit = buttons[0]
   resetHit = buttons[1]
   let action = if jobs[i].running: "Pause"
                elif jobs[i].progress == 100: "Run again"
                else: "Start / resume"
-  frame.renderWidget(initParagraph(initText([buttonLabel(action, true)])).withBlock(button(true)),
-    startHit)
-  frame.renderWidget(initParagraph(initText([buttonLabel("Reset", false)]))
-    .withBlock(button(false)), resetHit)
+  frame.renderButton(startHit, action, true)
+  frame.renderButton(resetHit, "Reset", false)
   let meterPanel = panel("Progress")
   frame.renderWidget(meterPanel, rows[2])
   frame.renderMeter(meterPanel.inner(rows[2]), progress[i].value,
     jobNames[i] & " · " & $jobs[i].progress & "%")
+
+  for box in [columns[0], right[0], right[1], rows[2]]: frame.hoverPanel(box)
+  frame.hoverRow(listHit, 2)
 
 proc handle*(event: input.Event): bool =
   result = true

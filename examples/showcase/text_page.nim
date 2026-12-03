@@ -77,6 +77,9 @@ proc render*(frame: var Frame, area: Rect) =
     .withHeader(initRow(["Kind", "Text", "Cols"]).withStyle(accent().bold()))
     .withBlock(panel("Unicode widths")), columns[2])
 
+  for box in columns: frame.hoverPanel(box)
+  frame.hoverRow(panel("").inner(columns[2]))
+
 proc handle*(event: input.Event): bool =
   let delta = event.wheel(colorHit)
   if delta != 0:
