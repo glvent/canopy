@@ -18,7 +18,7 @@ withTerminal(terminal, initAnsiBackend()):
 
 `event.isPress`, `event.clickPosition` and `event.wheel(area)` answer the usual questions about an event: a key press that is not a release, where the left button went down, and which way the wheel turned over an area. See [input](input.md). With the interaction layer, `fm.route(event)` also records the pointer, so `fm.hovered(id)` and `fm.hovered(area)` drive hover feedback without a global of your own; see [interaction](interaction.md). For background work, attach a `Waker` to the input: `wake(waker)` from any thread makes the loop's `poll` return a `Wake` event so it can redraw; see [waking a poll](input.md#waking-a-poll).
 
-`withTerminal` initializes the backend and restores its modes in `finally`. `withInput` does the same for event capabilities. Here the terminal owns raw mode, so input uses `rawMode=false`. Ctrl-C is a key event in raw mode; applications decide how to handle it. Examples explicitly handle exit keys. No library-owned event loop or process-global signal handler is installed. Interrupt handlers that unwind through the scoped helpers get the same cleanup as exceptions.
+`withTerminal` initializes the backend and restores its modes in `finally`. `withInput` does the same for event capabilities. Here the terminal owns raw mode, so input uses `rawMode=false`. Ctrl-C is a key event in raw mode; applications decide how to handle it. Examples explicitly handle exit keys. No library-owned event loop or process-global signal handler is installed. The library's only global state is two thread-local tables: the layout cache and the hyperlink URLs that `link` interns. Interrupt handlers that unwind through the scoped helpers get the same cleanup as exceptions.
 
 Each `draw` starts with a clean current buffer. Render the complete UI every time. Canopy sends cell differences to the backend, then applies the frame cursor and flushes output. It commits the frame only after those operations succeed. Failed output invalidates the display for a full repaint on retry; the frame count does not advance. A `CompletedFrame` reads the terminal's committed buffer in place: it shows the latest committed frame, so copy `completed.buffer` to keep one. A `Frame` contains a pointer into the terminal and must stay inside its render scope; do not retain it across draws or move the terminal while it is borrowed.
 
@@ -90,6 +90,13 @@ events.init()
 let caps = events.queryCapabilities()
 let backend = initAnsiBackend(colorDepth = caps.colorDepth,
   synchronizedOutput = caps.synchronizedOutput or not caps.complete)
+```
+
+Styles carry two more attributes. `withUnderlineStyle(UnderlineStyle.Curly)` turns the underline on and sets its shape (Straight, Double, Curly, Dotted or Dashed); the ANSI backend writes shapes only when built with `underlineStyles = true`, because some terminals misread `4:3` as underline plus italics, and otherwise draws a straight underline. `withLink(url)` makes the styled cells a hyperlink: `link(url)` interns the URL in a thread-local table and returns a `LinkId`, which cells store and compare as a number. The backend writes links as OSC 8 unless built with `hyperlinks = false`, and closes any open link before each draw returns. `withLink(NoLink)` removes an inherited link, and `clearLinks()` empties the table when an application has shown many distinct URLs; clear the terminal afterwards, because ids are reused.
+
+```nim
+let docs = initStyle().withLink("https://nim-lang.org").withUnderlineStyle(UnderlineStyle.Dotted)
+frame.renderWidget(initParagraph(initLine([initSpan("Nim docs", docs)])), area)
 ```
 
 ## JSON themes

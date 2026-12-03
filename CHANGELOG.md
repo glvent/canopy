@@ -64,6 +64,11 @@ All notable changes to Canopy are recorded here. The format follows
   `queryCapabilities(input, queries, timeoutMs = 100)`, which asks for synchronized output,
   Kitty keyboard flags, Kitty graphics, XTVERSION and the background color, with DA1 last so its
   reply ends the wait. Nothing is queried by default.
+- Underline shapes and hyperlinks: `UnderlineStyle` (Straight, Double, Curly, Dotted, Dashed)
+  and `LinkId` on `Style` and `Cell`, with `withUnderlineStyle`, `withLink`, and `link`, `url`
+  and `clearLinks` for a thread-local URL table. `initAnsiBackend` takes `hyperlinks = true`
+  (OSC 8) and `underlineStyles = false` (`4:n`). Cells without either write the same bytes as
+  before.
 
 ### Fixed
 
@@ -93,6 +98,11 @@ All notable changes to Canopy are recorded here. The format follows
 - **Breaking:** CSI sequences with a private prefix (`?`, `>`, `=`) are terminal replies and go
   to the reply queue instead of arriving as `Unsupported` events. Migration: read them with
   `parser.nextReply()` if an application parsed them from `Unsupported.raw`.
+- `Style` and `Cell` gain `underlineStyle` and `link`, so equality compares them and
+  `Cell.style` reports them. Migration: none unless code builds a `Style` positionally or
+  expects `cell.style` to equal a hand-built style; add the two fields there.
+- The ANSI backend appends SGR parameters straight to its output and downsamples the three
+  colors instead of copying each cell.
 - `ControlTheme` gains `hovered`, underlined in `defaultTheme`. Migration: none unless a theme
   is built field by field and should style hover; such a theme leaves hovered buttons unchanged.
 - **Breaking:** `canopy/internal/widgets/reflow` moved to

@@ -21,6 +21,8 @@ type
     symbolSet*: bool
     fg*, bg*, underlineColor*: Color
     modifiers*: Modifiers
+    underlineStyle*: UnderlineStyle ## Shapes the underline when `Underlined` is set.
+    link*: LinkId                   ## A hyperlink from `link`, or `NoLink`.
     skip*: bool
     diffKind*: CellDiffKind
     forcedWidth*: int
@@ -54,7 +56,8 @@ func sameSymbol(a, b: Cell): bool {.inline.} =
 func `==`*(a, b: Cell): bool =
   ## Compares what a cell shows; the cached width follows from the symbol.
   a.fg == b.fg and a.bg == b.bg and a.underlineColor == b.underlineColor and
-    a.modifiers == b.modifiers and a.skip == b.skip and a.diffKind == b.diffKind and
+    a.modifiers == b.modifiers and a.underlineStyle == b.underlineStyle and a.link == b.link and
+    a.skip == b.skip and a.diffKind == b.diffKind and
     a.forcedWidth == b.forcedWidth and sameSymbol(a, b)
 
 proc reset*(cell: var Cell) =
@@ -66,6 +69,8 @@ proc reset*(cell: var Cell) =
   cell.bg = default(Color)
   cell.underlineColor = default(Color)
   cell.modifiers = {}
+  cell.underlineStyle = UnderlineStyle.Straight
+  cell.link = NoLink
   cell.skip = false
   cell.diffKind = CellDiffKind.Normal
   cell.forcedWidth = 0
@@ -94,10 +99,13 @@ proc setStyle*(cell: var Cell, style: Style) =
   if style.fg.isSome: cell.fg = style.fg.get
   if style.bg.isSome: cell.bg = style.bg.get
   if style.underlineColor.isSome: cell.underlineColor = style.underlineColor.get
+  if style.underlineStyle.isSome: cell.underlineStyle = style.underlineStyle.get
+  if style.link.isSome: cell.link = style.link.get
   cell.modifiers = (cell.modifiers + style.addModifiers) - style.subModifiers
 
 func style*(cell: Cell): Style = Style(fg: some(cell.fg), bg: some(cell.bg), underlineColor: some(
-    cell.underlineColor), addModifiers: cell.modifiers)
+    cell.underlineColor), addModifiers: cell.modifiers, underlineStyle: some(cell.underlineStyle),
+    link: some(cell.link))
 func cellWidth*(cell: Cell): int {.inline.} =
   ## `forcedWidth` overrides the measured width of a ForcedWidth cell; an unset cell is one
   ## blank cell wide.

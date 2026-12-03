@@ -30,6 +30,34 @@ suite "foundation":
     check styleFromJson(%*{}) == initStyle()
     expect ValueError: discard colorFromJson(%*{"rgb": [256, 0, 0]})
     expect ValueError: discard styleFromJson(%*{"addModifiers": ["Bold"], "subModifiers": ["Bold"]})
+  test "underline styles and links patch, intern and round trip":
+    let site = link("https://example.com")
+    check site != NoLink and link("https://example.com") == site and url(site) == "https://example.com"
+    check link("") == NoLink and link("https://x\e]8;;\e\\") == NoLink and link("a\x7fb") == NoLink
+    check url(NoLink) == "" and url(LinkId(60000)) == ""
+    let s = initStyle().withUnderlineStyle(UnderlineStyle.Curly).withLink(site)
+    check s.hasModifier(Modifier.Underlined) and s.underlineStyle == some(UnderlineStyle.Curly)
+    check initStyle().withLink("https://example.com").link == some(site)
+    var c = initCell("x")
+    c.setStyle(s)
+    check c.underlineStyle == UnderlineStyle.Curly and c.link == site and c != initCell("x")
+    check c.style.link == some(site)
+    c.setStyle(initStyle().withLink(NoLink))
+    check c.link == NoLink
+    check initStyle().withLink(site).patch(initStyle().withLink(NoLink)).link == some(NoLink)
+    check initStyle().withLink(site).patch(initStyle()).link == some(site)
+    # JSON keeps the underline shape but never the thread-local link id.
+    let node = s.toJson
+    check node["underlineStyle"].getStr == "Curly" and not node.hasKey("link")
+    check styleFromJson(node) == initStyle().withUnderlineStyle(UnderlineStyle.Curly)
+    check not initStyle().underlined().toJson.hasKey("underlineStyle")
+    expect ValueError: discard styleFromJson(%*{"underlineStyle": "Wavy"})
+    var reset = c
+    reset.reset()
+    check reset == initCell()
+    clearLinks()
+    check url(site) == "" and link("https://other.example") == site
+    clearLinks()
   test "styled text width and lines":
     let t = initText("hello\r\n世界\n")
     check t.height == 2

@@ -1,5 +1,5 @@
 ## ANSI backend draw and terminal mode tests.
-import std/[os, tables, unittest]
+import std/[os, strutils, tables, unittest]
 
 import canopy/core/layout/geometry
 import canopy/core/styling/style
@@ -71,6 +71,48 @@ suite "ANSI backend":
     backend.draw([]); backend.draw([(x: 1, y: 0, cell: initCell("b"))]); backend.restore()
     check tmp.file.contents == "\e[?2026h\e[1;1H\e[0ma\e[?25l\e[?2026l" &
       "\e[?2026h\e[1;2H\e[0mb\e[?2026l\e[0m\e[?25h"
+
+  test "underline shapes are written only when enabled":
+    let tmp = tempFile()
+    defer: removeFile(tmp.path)
+    defer: close(tmp.file)
+    var curly = styled("a", modifiers = {Modifier.Underlined}); curly.underlineStyle = UnderlineStyle.Curly
+    var dotted = curly; dotted.symbol = "b"; dotted.underlineStyle = UnderlineStyle.Dotted
+    var straight = curly; straight.symbol = "c"; straight.underlineStyle = UnderlineStyle.Straight
+    var plain = curly; plain.symbol = "d"; plain.modifiers = {}
+    check ansiStyle(curly, ColorDepth.TrueColor) == "\e[0;4m"
+    check ansiStyle(curly, ColorDepth.TrueColor, underlineStyles = true) == "\e[0;4:3m"
+    var backend = initAnsiBackend(tmp.file, tmp.file, false, false, ColorDepth.TrueColor, false,
+      underlineStyles = true)
+    backend.draw([(x: 0, y: 0, cell: curly), (x: 1, y: 0, cell: dotted), (x: 2, y: 0, cell: straight),
+      (x: 3, y: 0, cell: plain)])
+    # A shape on a cell without the underline writes nothing.
+    check tmp.file.contents == "\e[1;1H\e[0;4:3ma\e[4:4mb\e[4mc\e[0md"
+    var off = initAnsiBackend(tmp.file, tmp.file, false, false, ColorDepth.TrueColor, false)
+    tmp.file.setFilePos(0)
+    off.draw([(x: 0, y: 0, cell: curly), (x: 1, y: 0, cell: dotted)])
+    check tmp.file.contents.startsWith("\e[1;1H\e[0;4mab")
+
+  test "hyperlinks open on change and close before the draw ends":
+    let tmp = tempFile()
+    defer: removeFile(tmp.path)
+    defer: close(tmp.file)
+    let docs = link("https://example.com/docs"); let home = link("https://example.com")
+    defer: clearLinks()
+    var a = initCell("a"); a.link = docs
+    var b = initCell("b"); b.link = docs
+    var c = initCell("c"); c.link = home
+    var backend = initAnsiBackend(tmp.file, tmp.file, false, false, ColorDepth.TrueColor, false)
+    backend.draw([(x: 0, y: 0, cell: a), (x: 1, y: 0, cell: b), (x: 2, y: 0, cell: c),
+      (x: 3, y: 0, cell: initCell("d")), (x: 0, y: 1, cell: a)])
+    check tmp.file.contents == "\e[1;1H\e]8;;https://example.com/docs\e\\\e[0mab" &
+      "\e]8;;\e\\\e]8;;https://example.com\e\\c\e]8;;\e\\d" &
+      "\e[2;1H\e]8;;https://example.com/docs\e\\a\e]8;;\e\\"
+    var off = initAnsiBackend(tmp.file, tmp.file, false, false, ColorDepth.TrueColor, false,
+      hyperlinks = false)
+    tmp.file.setFilePos(0)
+    off.draw([(x: 0, y: 0, cell: a)])
+    check tmp.file.contents.startsWith("\e[1;1H\e[0ma")
 
   test "colors are downsampled to the configured depth":
     let tmp = tempFile()

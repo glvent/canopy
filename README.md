@@ -10,7 +10,7 @@ nimble test
 nimble examples
 ```
 
-`import canopy` provides rendering, geometry, styles, text, buffers, widgets, terminal management and backends. Import `canopy/runtime/terminal/input` explicitly for input; applications own their event loop. Focused imports such as `canopy/core/layout/index` and `canopy/core/rendering/buffer` are supported.
+`import canopy` provides rendering, geometry, styles, text, buffers, widgets, terminal management and backends. Import `canopy/runtime/terminal/input` explicitly for input; applications own their event loop. The library keeps no global state beyond two thread-local tables, the layout cache and the hyperlink URLs. Focused imports such as `canopy/core/layout/index` and `canopy/core/rendering/buffer` are supported.
 
 Import `canopy/ui/animation/index` for the native [animation toolkit](docs/animation.md): typed tweens, easing, timelines, springs, buffer transitions and shared reduced motion.
 

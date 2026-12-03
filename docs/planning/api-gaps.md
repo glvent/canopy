@@ -135,6 +135,15 @@ sub-parameter now report repeats and releases, as crossterm does.
 XTVERSION and OSC 11 and ends on DA1. Crossterm has separate one-off queries
 (`supports_keyboard_enhancement`, `window_size`); this combined query is an extension.
 
+## Canopy underline styles and hyperlinks
+
+`Style` and `Cell` gain `underlineStyle` (`UnderlineStyle`) and `link` (`LinkId`), set with
+`withUnderlineStyle` and `withLink`; `link`, `url` and `clearLinks` manage a thread-local URL
+table. `Modifier.Underlined` stays the switch, so an upstream-equivalent cell writes the same
+bytes. Ratatui has no underline shapes or hyperlinks (crossterm has the shapes as attributes),
+so both are extensions. `Style.toJson` writes `underlineStyle` only when set and never writes a
+link, because an id is meaningful only on the thread that made it.
+
 ## Canopy pills
 
 `canopy/ui/widgets/pill` builds spans, not a widget: `pill`, `keyHints`, `leftCap` and
