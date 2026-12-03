@@ -42,6 +42,9 @@ All notable changes to Canopy are recorded here. The format follows
   with `frame` and `wakeIn`, and `BrailleSpinner` and `OrbitSpinner`, which show a still glyph
   under reduced motion. The caller passes the time. The showcase Jobs page shows a spinner on
   running jobs, and Canopy Agent drops its frame tables.
+- `earliest(a, b)`, `earliest(timeouts)` and `Animator.pollTimeout(now, other)` in
+  `canopy/ui/animation` merge poll deadlines, treating negative values as none, and round the
+  animator's next wake up to milliseconds. Both examples drop their `wakeWithin` helpers.
 
 ### Fixed
 

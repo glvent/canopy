@@ -145,5 +145,4 @@ proc update*(now: MonoTime, active: bool): int =
           job.running = false
           if autoAdvance and selected() == i: selection.select((i + 1) mod jobs.len)
   let next = int(max(0'i64, tickMs - (now - lastTick).inMilliseconds))
-  let spin = if active: BrailleSpinner.wakeIn(now - started, animator.reducedMotion) else: -1
-  if spin < 0: next else: min(next, spin)
+  earliest(next, if active: BrailleSpinner.wakeIn(now - started, animator.reducedMotion) else: -1)

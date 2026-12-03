@@ -8,9 +8,11 @@ rendering and Ratatui compatibility contracts are unchanged.
 
 Advance once using a monotonic timestamp before handling controls or retargeting.
 Render sampled values, then combine `nextWake` with your application's next
-functional deadline. Round a duration **up** to input's integer milliseconds.
-`none(Duration)` means no animation timer is needed; input can block until an
-event. A draw failure does not change animation time: terminal recovery repaints
+functional deadline. `animator.pollTimeout(now, other)` does both: it rounds
+`nextWake` **up** to input's integer milliseconds and returns the sooner of that
+and `other`, your own deadline (-1 for none). `earliest(a, b)` or
+`earliest([a, b, c])` merges further deadlines the same way. A result of -1 means
+no timer is needed; input can block until an event. A draw failure does not change animation time: terminal recovery repaints
 the latest sample on the next draw.
 
 ```nim
@@ -31,11 +33,7 @@ withTerminal(terminal, initAnsiBackend()):
         discard event # application-owned completion/cancellation handling
       discard terminal.draw(proc(frame: var Frame) =
         frame.renderWidget(initGauge().withRatio(progress.value), frame.area))
-      let wake = animator.nextWake(getMonoTime())
-      let timeout = if wake.isSome:
-        int((wake.get.inNanoseconds + 999_999) div 1_000_000)
-        else: -1
-      let event = events.poll(timeout)
+      let event = events.poll(animator.pollTimeout(getMonoTime()))
       if events.eof or (event.isSome and event.get.kind == input.EventKind.Key and
           event.get.key.text == "q"): break
 ```

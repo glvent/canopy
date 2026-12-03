@@ -93,6 +93,20 @@ suite "playback and composition":
     t.finish()
     check t.value == 0
     check a.advance(at(6000)).events.len == 1
+  test "poll timeouts merge deadlines and round the next wake up":
+    check earliest(-1, -1) == -1 and earliest(-7, 5) == 5 and earliest(5, -3) == 5
+    check earliest(4, 9) == 4 and earliest(0, 9) == 0
+    check earliest([-1, 30, 12, -1]) == 12 and earliest(newSeq[int]()) == -1
+    let a = initAnimator()
+    discard a.advance(at(0))
+    check a.pollTimeout(at(0)) == -1 and a.pollTimeout(at(0), 250) == 250
+    let t = initTween(0, 100, initDuration(seconds = 1))
+    a.play(t)
+    discard a.advance(at(0))
+    check a.pollTimeout(at(0)) == 17
+    check a.pollTimeout(at(0), 5) == 5 and a.pollTimeout(at(0), 400) == 17
+    t.pause()
+    check a.pollTimeout(at(0), 400) == 400
   test "sequence consumes overshoot and preserves event order":
     let a = initAnimator()
     let x = initTween(0, 10, initDuration(seconds = 1))

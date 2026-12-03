@@ -132,6 +132,23 @@ scenario at once, and `--reduced-motion`, `--round` and `--square` work as in th
 
 Import `canopy/ui/animation/index` explicitly for tweens, timelines, springs and buffer
 transitions. Applications supply monotonic timestamps and combine animation
-deadlines with input polling. `BrailleSpinner.frame(elapsed, reducedMotion)` and
+deadlines with input polling. A loop that animates, keeps its own deadline and blocks otherwise:
+
+```nim
+let animator = initAnimator()
+withTerminal(terminal, initAnsiBackend()):
+  withInput(events, initInput(rawMode = false)):
+    while true:
+      let now = getMonoTime()
+      discard animator.advance(now)
+      let appDeadline = earliest(jobs.update(now), toast.msLeft(now)) # -1 when none
+      discard terminal.draw(proc(frame: var Frame) = render(frame))
+      let event = events.poll(animator.pollTimeout(getMonoTime(), appDeadline))
+      if events.eof: break
+      if event.isSome and not handle(event.get): break
+```
+
+`earliest` treats a negative timeout as "no deadline", and `pollTimeout` rounds the animator's
+next wake up to whole milliseconds. `BrailleSpinner.frame(elapsed, reducedMotion)` and
 `frameAt(frames, elapsed, interval)` pick a spinner glyph for a time you pass in, with a still
 glyph under reduced motion. See [animation contracts and examples](animation.md).

@@ -57,14 +57,12 @@ proc handlePage(event: input.Event): bool =
   else: controls_page.handle(event)
 
 proc updatePages(now: MonoTime): int =
-  result = -1
-  result.wakeWithin(widgets_page.update(now, page == 0))
-  result.wakeWithin(charts_page.update(now, page == 1))
-  result.wakeWithin(text_page.update(now, page == 2))
-  result.wakeWithin(motion_page.update(now, page == 3))
-  result.wakeWithin(jobs_page.update(now, page == 4))
-  result.wakeWithin(input_page.update(now, page == 5))
-  result.wakeWithin(controls_page.update(now, page == 6))
+  ## Every page updates, so jobs keep running in the background; the result is the soonest
+  ## page deadline.
+  earliest([widgets_page.update(now, page == 0), charts_page.update(now, page == 1),
+    text_page.update(now, page == 2), motion_page.update(now, page == 3),
+    jobs_page.update(now, page == 4), input_page.update(now, page == 5),
+    controls_page.update(now, page == 6)])
 
 proc showcase(frame: var Frame) =
   let global = initLine(keyHints("Tab/1-7: page · t: theme · m: motion · q: quit") &
@@ -172,7 +170,7 @@ proc run() =
     withInput(events, initInput(capabilities = capabilities, rawMode = false)):
       discard animator.advance(getMonoTime())
       while true:
-        var timeout = updatePages(getMonoTime())
+        let timeout = updatePages(getMonoTime())
         discard animator.advance(getMonoTime())
         let window = terminal.windowSize()
         screen = window.columnsRows
@@ -181,10 +179,7 @@ proc run() =
         lastFrame = terminal.draw(showcase).buffer
         cellUpdates = terminal.backend.cellUpdates
         inc frames
-        let wake = animator.nextWake(getMonoTime())
-        if wake.isSome:
-          timeout.wakeWithin(int((wake.get.inNanoseconds + 999_999) div 1_000_000))
-        let event = events.poll(timeout)
+        let event = events.poll(animator.pollTimeout(getMonoTime(), timeout))
         if events.eof: break
         if event.isSome:
           discard animator.advance(getMonoTime())

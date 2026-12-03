@@ -140,11 +140,6 @@ proc keyHints*(text: string): seq[Span] =
     hints.add(if colon < 0: ("", hint) else: (hint[0..<colon], hint[colon + 2..^1]))
   keyHints(hints, accent().withBg(ColorKind.DarkGray).bold(), muted(), pillCaps)
 
-proc wakeWithin*(timeout: var int, milliseconds: int) =
-  ## Shortens the event-poll timeout; a negative value means "no deadline".
-  if milliseconds >= 0:
-    timeout = if timeout < 0: milliseconds else: min(timeout, milliseconds)
-
 func centeredRect*(area: Rect, width, height: int): Rect =
   let w = min(width, area.width)
   let h = min(height, area.height)

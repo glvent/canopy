@@ -135,7 +135,8 @@ area; this is not a compatibility claim.
 ## Canopy animation extension
 
 `canopy/ui/animation/index` adds native tweens, easing, timelines, analytical springs,
-scheduling, buffer transitions, spinner frames (`frameAt`, `Spinner`, `wakeIn`) and reduced
+scheduling, buffer transitions, spinner frames (`frameAt`, `Spinner`, `wakeIn`), poll-timeout helpers (`earliest`,
+`pollTimeout`) and reduced
 motion. These are Canopy extensions,
 not Ratatui compatibility claims. See [animation contracts](../animation.md) and
 [validation](../validation/animation.md).

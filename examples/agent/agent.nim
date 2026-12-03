@@ -433,14 +433,12 @@ proc run() =
         discard terminal.drawInteractive(fm, frame):
           render(frame)
         if motion() and (agent.running or agent.entries.len == 0):
-          timeout.wakeWithin(spinnerMs)
+          timeout = earliest(timeout, spinnerMs)
         if toast.len > 0:
-          if clock < toastUntil: timeout.wakeWithin(int((toastUntil - clock).inMilliseconds) + 1)
+          if clock < toastUntil:
+            timeout = earliest(timeout, int((toastUntil - clock).inMilliseconds) + 1)
           else: toast = ""
-        let wake = animator.nextWake(getMonoTime())
-        if wake.isSome:
-          timeout.wakeWithin(int((wake.get.inNanoseconds + 999_999) div 1_000_000))
-        let event = events.poll(timeout)
+        let event = events.poll(animator.pollTimeout(getMonoTime(), timeout))
         if events.eof: break
         if event.isSome:
           discard animator.advance(getMonoTime())

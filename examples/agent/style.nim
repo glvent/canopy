@@ -118,11 +118,6 @@ proc tint*(frame: var Frame, area: Rect, color: Color) =
       let cell = addr frame.buffer[][x, y]
       if cell.bg.kind == ColorKind.Reset: cell.bg = color
 
-proc wakeWithin*(timeout: var int, milliseconds: int) =
-  ## Shortens the event-poll timeout; a negative value means "no deadline".
-  if milliseconds >= 0:
-    timeout = if timeout < 0: milliseconds else: min(timeout, milliseconds)
-
 proc panel*(title: string, focused = false): Block =
   ## Rounded frame with quiet borders and a title that lights up with focus.
   let border = if focused: accent() else: fg(line)
