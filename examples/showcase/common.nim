@@ -8,8 +8,18 @@ import canopy/ui/interaction/index as interaction
 
 const themeNames* = ["Blue", "Magenta", "Green", "Red"]
 
+let accentColors = [color(ColorKind.LightBlue), color(ColorKind.LightMagenta),
+  color(ColorKind.LightGreen), color(ColorKind.LightRed)]
+  ## Bright named colors follow the terminal's palette and keep black pill text readable.
+
 var
   themeIndex* = 0
+  scheme* = block:
+    # The showcase palette: named colors, so it follows the terminal's scheme. `t` swaps
+    # the accent.
+    var colors = defaultThemeColors()
+    colors.muted = color(ColorKind.DarkGray); colors.accent = accentColors[0]
+    colors
   animator* = initAnimator()
     ## One animator drives every page, so reduced motion applies everywhere at once.
   pillCaps* =
@@ -19,14 +29,14 @@ var
     ## Rounded pill ends use Powerline glyphs. These terminals draw them without a Nerd
     ## Font; `--round` and `--square` override the guess.
 
-proc accentColor*(): Color =
-  ## Bright named colors follow the terminal's palette and keep black pill text readable.
-  color([ColorKind.LightBlue, ColorKind.LightMagenta, ColorKind.LightGreen,
-    ColorKind.LightRed][themeIndex])
+proc cycleTheme*() =
+  themeIndex = (themeIndex + 1) mod themeNames.len
+  scheme.accent = accentColors[themeIndex]
 
-proc accent*(): Style = initStyle().withFg(accentColor())
-proc muted*(): Style = initStyle().withFg(ColorKind.DarkGray)
-proc highlight*(): Style = initStyle().withFg(ColorKind.Black).withBg(accentColor()).bold()
+proc accentColor*(): Color = scheme.accent
+proc accent*(): Style = initStyle().withFg(scheme.accent)
+proc muted*(): Style = initStyle().withFg(scheme.muted)
+proc highlight*(): Style = initStyle().withFg(scheme.surface).withBg(scheme.accent).bold()
 
 proc panel*(title: string): Block =
   ## Quiet rounded frame: gray lines, an accent title and one column of side padding.
@@ -38,7 +48,7 @@ proc panel*(title: string): Block =
 
 proc meter*(): Style =
   ## Gauge colors: accent fill on a black track, so the label inverts cleanly over both.
-  initStyle().withFg(accentColor()).withBg(ColorKind.Black)
+  initStyle().withFg(scheme.accent).withBg(scheme.surface)
 
 proc pillTitles(names: openArray[string], selected: int, numbered: bool): seq[Line] =
   # Every pill keeps one cell on each side, filled by a cap when selected and by a plain
@@ -58,7 +68,7 @@ proc renderMeter*(frame: var Frame, area: Rect, ratio: float64, label: string) =
   let ratio = clamp(ratio, 0.0, 1.0)
   var bar = area
   if pillCaps != SquareCaps and area.height == 1 and area.width > 2:
-    let track = color(ColorKind.Black)
+    let track = scheme.surface
     frame.renderWidget(initLine([pillCaps.leftCap(if ratio > 0: accentColor() else: track)]),
       initRect(area.x, area.y, 1, 1))
     frame.renderWidget(initLine([pillCaps.rightCap(if ratio >= 1: accentColor() else: track)]),
@@ -87,7 +97,7 @@ proc hoverItem*(frame: var Frame, area: Rect) =
     for x in bounds.x..<bounds.right:
       let cell = addr frame.buffer[][x, y]
       if cell.bg.kind == ColorKind.Reset:
-        cell.bg = color(ColorKind.DarkGray)
+        cell.bg = scheme.raisedSurface
         if cell.fg == cell.bg: cell.fg = color(ColorKind.White)
       if cell[].symbol != " ":
         cell[].setStyle(initStyle().underlined())
@@ -116,7 +126,7 @@ let imageButtons = roundButtons and button_corners.supported and detectColorDept
 
 proc renderButton*(frame: var Frame, area: Rect, label: string, primary: bool) =
   if area.width == 0 or area.height == 0: return
-  var fill = if primary: accentColor() else: color(ColorKind.DarkGray)
+  var fill = if primary: accentColor() else: scheme.raisedSurface
   var middle = initRect(area.x, area.y + area.height div 2, area.width, 1)
   if roundButtons and area.width >= 4 and area.height >= 3:
     if imageButtons and button_corners.available():
@@ -138,7 +148,7 @@ proc keyHints*(text: string): seq[Span] =
   for hint in text.split(" · "):
     let colon = hint.find(": ")
     hints.add(if colon < 0: ("", hint) else: (hint[0..<colon], hint[colon + 2..^1]))
-  keyHints(hints, accent().withBg(ColorKind.DarkGray).bold(), muted(), pillCaps)
+  keyHints(hints, accent().withBg(scheme.raisedSurface).bold(), muted(), pillCaps)
 
 func centeredRect*(area: Rect, width, height: int): Rect =
   let w = min(width, area.width)

@@ -28,7 +28,7 @@ const outputLimit = 12 ## Output lines shown before "… N more lines".
 func initTranscript*(): Transcript = Transcript(scroll: initScrollState(follow = true),
   selected: -1)
 
-proc codeStyle(): Style = fg(info)
+proc codeStyle(): Style = fg(scheme.info)
 
 # Inline markup and wrapping.
 
@@ -43,7 +43,7 @@ proc inline(text: string, base: Style): seq[Span] =
       let close = text.find("**", i + 2)
       if close > i + 2:
         flush()
-        result.add(initSpan(text[i + 2..<close], base.withFg(textColor).bold()))
+        result.add(initSpan(text[i + 2..<close], base.withFg(scheme.text).bold()))
         i = close + 2
         continue
     elif text[i] == '`':
@@ -100,8 +100,8 @@ func toolName(kind: ToolKind): string =
 
 proc toolColor(kind: ToolKind): Color =
   case kind
-  of ToolKind.Read, ToolKind.Search, ToolKind.List: info
-  of ToolKind.Shell: warning
+  of ToolKind.Read, ToolKind.Search, ToolKind.List: scheme.info
+  of ToolKind.Shell: scheme.warning
   of ToolKind.Edit, ToolKind.Write: accentColor()
 
 func expandable(entry: Entry): bool =
@@ -115,22 +115,22 @@ proc elapsed(entry: Entry): Duration =
   (if entry.done: entry.finished else: clock) - entry.started
 
 proc outputStyle(line: string): Style =
-  if "[FAILED]" in line or "failed" in line.toLowerAscii: fg(failure)
-  elif "[OK]" in line or " passed" in line: fg(success)
+  if "[FAILED]" in line or "failed" in line.toLowerAscii: fg(scheme.error)
+  elif "[OK]" in line or " passed" in line: fg(scheme.success)
   else: muted()
 
 proc toolRows(rows: var seq[Row], entry: Entry, width: int, selected: bool) =
   let step = entry.step
   let (glyph, glyphColor) = case entry.status
     of ToolStatus.Pending, ToolStatus.Running: (spinner(), accentColor())
-    of ToolStatus.Awaiting: ("?", warning)
-    of ToolStatus.Done: ("✓", success)
-    of ToolStatus.Failed: ("✗", failure)
-    of ToolStatus.Denied: ("⊘", faint)
-    of ToolStatus.Interrupted: ("■", warning)
+    of ToolStatus.Awaiting: ("?", scheme.warning)
+    of ToolStatus.Done: ("✓", scheme.success)
+    of ToolStatus.Failed: ("✗", scheme.error)
+    of ToolStatus.Denied: ("⊘", scheme.faint)
+    of ToolStatus.Interrupted: ("■", scheme.warning)
   var right: seq[Span]
   if entry.done and step.summary.len > 0 and entry.status in {ToolStatus.Done, ToolStatus.Failed}:
-    right.add(initSpan(step.summary, if entry.status == ToolStatus.Failed: fg(failure) else: muted()))
+    right.add(initSpan(step.summary, if entry.status == ToolStatus.Failed: fg(scheme.error) else: muted()))
     right.add(initSpan("  "))
   if entry.status in {ToolStatus.Running, ToolStatus.Done, ToolStatus.Failed}:
     right.add(initSpan(formatDuration(entry.elapsed), faintStyle()))
@@ -142,29 +142,29 @@ proc toolRows(rows: var seq[Row], entry: Entry, width: int, selected: bool) =
       else: fg(toolColor(step.tool))).bold()), initSpan("  ")]
   let room = width - spansWidth(left) - spansWidth(right) - 1
   let targetStyle = if entry.status == ToolStatus.Denied: faintStyle().crossedOut()
-    else: fg(textColor)
+    else: fg(scheme.text)
   left.add(initSpan(clip(step.target, max(1, room)), targetStyle))
   let gap = max(1, width - spansWidth(left) - spansWidth(right))
   left.add(initSpan(repeat(' ', gap)))
   left.add(right)
-  let fill = if selected: some(surfaceHigh) else: none(Color)
+  let fill = if selected: some(scheme.raisedSurface) else: none(Color)
   rows.add(left, header = true, fill = fill)
 
   let rule = initSpan("  │ ", faintStyle())
   case entry.status
   of ToolStatus.Awaiting:
     rows.add(@[initSpan("  ╰ ", faintStyle()), initSpan("Waiting for your approval",
-      fg(warning))])
+      fg(scheme.warning))])
     return
   of ToolStatus.Running, ToolStatus.Pending:
     rows.add(@[initSpan("  ╰ ", faintStyle())] &
-      shimmer(if step.tool == ToolKind.Shell: "Running…" else: "Working…", subtle))
+      shimmer(if step.tool == ToolKind.Shell: "Running…" else: "Working…", scheme.muted))
     return
   of ToolStatus.Denied:
     rows.add(@[initSpan("  ╰ ", faintStyle()), initSpan("Denied", faintStyle())])
     return
   of ToolStatus.Interrupted:
-    rows.add(@[initSpan("  ╰ ", faintStyle()), initSpan("Interrupted", fg(warning))])
+    rows.add(@[initSpan("  ╰ ", faintStyle()), initSpan("Interrupted", fg(scheme.warning))])
     return
   else: discard
   if not entry.expanded: return
@@ -173,7 +173,7 @@ proc toolRows(rows: var seq[Row], entry: Entry, width: int, selected: bool) =
     for line in step.diff:
       if line.sign == '@':
         rows.add(@[initSpan("  ", faintStyle()), initSpan(clip(line.text, width - 2),
-          fg(info).dim())])
+          fg(scheme.info).dim())])
         continue
       let number = if line.number > 0: align($line.number, numberWidth) else: repeat(' ', numberWidth)
       let (fill, style) = case line.sign
@@ -195,13 +195,13 @@ proc toolRows(rows: var seq[Row], entry: Entry, width: int, selected: bool) =
 proc entryRows(rows: var seq[Row], entry: Entry, width: int, selected: bool) =
   case entry.kind
   of EntryKind.User:
-    let bar = initSpan("▌ ", accent().withBg(surface))
-    rows.paragraph(entry.text, width - 3, fg(textColor).withBg(surface).bold(),
-      @[bar], @[bar], fill = some(surface))
+    let bar = initSpan("▌ ", accent().withBg(scheme.surface))
+    rows.paragraph(entry.text, width - 3, fg(scheme.text).withBg(scheme.surface).bold(),
+      @[bar], @[bar], fill = some(scheme.surface))
   of EntryKind.Thinking:
-    let fill = if selected: some(surfaceHigh) else: none(Color)
+    let fill = if selected: some(scheme.raisedSurface) else: none(Color)
     if not entry.done:
-      rows.add(@[initSpan(orbit() & " ", accent())] & shimmer("Thinking", subtle, bold = true) &
+      rows.add(@[initSpan(orbit() & " ", accent())] & shimmer("Thinking", scheme.muted, bold = true) &
         @[initSpan("  " & formatDuration(entry.elapsed), faintStyle())], header = true)
     else:
       rows.add(@[initSpan("◇ ", faintStyle()), initSpan("Thought for " &
@@ -212,19 +212,19 @@ proc entryRows(rows: var seq[Row], entry: Entry, width: int, selected: bool) =
       rows.paragraph(entry.text[0..<entry.shown], width, muted().italic(), @[rule], @[rule])
   of EntryKind.Assistant:
     var text = entry.text[0..<entry.shown]
-    rows.paragraph(text, width, fg(textColor), @[initSpan("◆ ", accent().bold())],
+    rows.paragraph(text, width, fg(scheme.text), @[initSpan("◆ ", accent().bold())],
       @[initSpan("  ")])
     if not entry.done and rows.len > 0:
       rows[^1].spans.add(initSpan("▍", accent()))
   of EntryKind.Tool:
     rows.toolRows(entry, width, selected)
   of EntryKind.Notice:
-    rows.add(@[initSpan("■ ", fg(warning)), initSpan(entry.text, fg(warning))])
+    rows.add(@[initSpan("■ ", fg(scheme.warning)), initSpan(entry.text, fg(scheme.warning))])
   of EntryKind.Summary:
     let label = " " & entry.text & " "
     let side = max(2, (width - displayWidth(label)) div 2)
-    rows.add(@[initSpan(repeat("─", side), fg(line)), initSpan(label, faintStyle()),
-      initSpan(repeat("─", max(0, width - side - displayWidth(label))), fg(line))])
+    rows.add(@[initSpan(repeat("─", side), fg(scheme.border)), initSpan(label, faintStyle()),
+      initSpan(repeat("─", max(0, width - side - displayWidth(label))), fg(scheme.border))])
 
 proc build(t: var Transcript, s: Session, width: int, focused: bool): int =
   ## Rebuilds every entry's rows and returns the total row count.
@@ -290,7 +290,7 @@ proc renderWelcome(t: var Transcript, frame: var Frame, area: Rect) =
   var lines: seq[tuple[spans: seq[Span], chip: string]]
   for i, row in logo:
     let shade = interpolate(accentColor(), glowColor(), float(i) / float(logo.len) * 0.6)
-    lines.add((@[initSpan(row, fg(if i == logo.high: subtle else: shade))], ""))
+    lines.add((@[initSpan(row, fg(if i == logo.high: scheme.muted else: shade))], ""))
   lines.add((@[], ""))
   lines.add((shimmer("Canopy Agent", accentColor(), bold = true), ""))
   lines.add((@[initSpan("A scripted coding agent, drawn with Canopy.", muted())], ""))
@@ -310,7 +310,7 @@ proc renderWelcome(t: var Transcript, frame: var Frame, area: Rect) =
       let x = area.x + max(0, (area.width - width) div 2)
       let chip = initRect(x, y, min(width, area.width), 1)
       let hot = chip.hovered
-      let (fore, back) = if hot: (surface, accentColor()) else: (textColor, surfaceHigh)
+      let (fore, back) = if hot: (scheme.surface, accentColor()) else: (scheme.text, scheme.raisedSurface)
       row = pill("› " & prompt, fore, back, bold = hot)
       t.chips.add((chip, prompt))
     let width = spansWidth(row)
@@ -339,10 +339,10 @@ proc render*(t: var Transcript, frame: var Frame, area: Rect, s: Session, focuse
       frame.buffer[].setLine(content.x, y, initLine(row.spans), content.width)
       if row.header and s.entries[slice.item].expandable and
           initRect(content.x, y, content.width, 1).hovered:
-        frame.tint(initRect(content.x, y, content.width, 1), surface)
+        frame.tint(initRect(content.x, y, content.width, 1), scheme.surface)
   if t.scroll.contentLength > content.height:
     var state = t.scroll.toScrollbarState
     frame.renderStatefulWidget(initScrollbar(ScrollbarOrientation.VerticalRight)
       .withThumbSymbol("┃").withTrackSymbol("│").withBeginSymbol(none(string))
-      .withEndSymbol(none(string)).withThumbStyle(accent()).withTrackStyle(fg(line)),
+      .withEndSymbol(none(string)).withThumbStyle(accent()).withTrackStyle(fg(scheme.border)),
       initRect(area.right - 1, area.y, 1, area.height), state)

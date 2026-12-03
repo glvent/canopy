@@ -25,7 +25,7 @@ lifecycle. Nothing here reads input or draws on its own.
 | `ui/interaction/routing` | `Route`, `EventResult`, `route`, `handleTraversal` |
 | `ui/controls/editing` | Grapheme boundaries, word classes, input sanitizing, undo history |
 | `ui/controls/textinput`, `textarea` | Single-line and multiline editors |
-| `ui/controls/common` | `ControlTheme`, `drawInteractive`, `Button` |
+| `ui/controls/common` | `ControlTheme`, `defaultTheme`, `controlTheme(colors)`, `drawInteractive`, `Button` |
 | `ui/controls/form` | Labeled fields, validation, submit/reset |
 | `ui/controls/palette` | Command registry, fuzzy ranking, modal palette |
 | `ui/controls/tree` | Application-owned tree data, tree state and view |

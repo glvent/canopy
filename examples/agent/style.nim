@@ -28,30 +28,31 @@ var
 func hex(value: int): Color = rgbColor((value shr 16) and 255, (value shr 8) and 255, value and 255)
 
 let
-  base* = hex(0x161616)      ## App background behind everything.
-  surface* = hex(0x1F1F1F)   ## Raised backgrounds: user messages, pills.
-  surfaceHigh* = hex(0x2B2B2B) ## Hovered rows, keycaps, code.
-  line* = hex(0x3A3A3A)      ## Panel borders.
-  textColor* = hex(0xE4E4E4)
-  subtle* = hex(0x9E9E9E)    ## Secondary text.
-  faint* = hex(0x666666)     ## Tertiary text, gutters, hints.
-  success* = hex(0x9CC9A4)
-  failure* = hex(0xD98E8E)
-  warning* = hex(0xD4B67A)
-  info* = hex(0x9DB8CC)
+  accentColors = [hex(0x9AA5B1), hex(0x9DB4A0), hex(0xC8B48A), hex(0xC4968A)]
+  glowColors = [hex(0xE2E6EA), hex(0xE3ECE4), hex(0xF1EAD9), hex(0xF1E1DC)]
+
+var scheme* = ThemeColors(
+  background: hex(0x161616), surface: hex(0x1F1F1F), raisedSurface: hex(0x2B2B2B),
+  border: hex(0x3A3A3A), text: hex(0xE4E4E4), muted: hex(0x9E9E9E), faint: hex(0x666666),
+  accent: accentColors[0], success: hex(0x9CC9A4), warning: hex(0xD4B67A),
+  error: hex(0xD98E8E), info: hex(0x9DB8CC))
+  ## The whole palette; `cycleAccent` swaps its accent. Diff colors stay separate below.
+
+let
   addBg* = hex(0x1E2A21)
   addFg* = hex(0xB5D6BB)
   delBg* = hex(0x2E1F1F)
   delFg* = hex(0xE0AAAA)
-  accentColors = [hex(0x9AA5B1), hex(0x9DB4A0), hex(0xC8B48A), hex(0xC4968A)]
-  glowColors = [hex(0xE2E6EA), hex(0xE3ECE4), hex(0xF1EAD9), hex(0xF1E1DC)]
 
-proc accentColor*(): Color = accentColors[accentIndex]
+proc cycleAccent*() =
+  accentIndex = (accentIndex + 1) mod accentNames.len
+  scheme.accent = accentColors[accentIndex]
+proc accentColor*(): Color = scheme.accent
 proc glowColor*(): Color = glowColors[accentIndex]
 proc fg*(c: Color): Style = initStyle().withFg(c)
 proc accent*(): Style = fg(accentColor())
-proc muted*(): Style = fg(subtle)
-proc faintStyle*(): Style = fg(faint)
+proc muted*(): Style = fg(scheme.muted)
+proc faintStyle*(): Style = fg(scheme.faint)
 proc motion*(): bool = not animator.reducedMotion
 
 proc pill*(text: string, foreground, fill: Color, bold = true): seq[Span] =
@@ -66,7 +67,7 @@ proc keyHints*(text: string): seq[Span] =
   for hint in text.split(" · "):
     let colon = hint.find(": ")
     hints.add(if colon < 0: ("", hint) else: (hint[0..<colon], hint[colon + 2..^1]))
-  keyHints(hints, fg(subtle).withBg(surfaceHigh), faintStyle(), pillCaps)
+  keyHints(hints, fg(scheme.muted).withBg(scheme.raisedSurface), faintStyle(), pillCaps)
 
 func spansWidth*(spans: openArray[Span]): int =
   for span in spans: result += span.width
@@ -120,7 +121,7 @@ proc tint*(frame: var Frame, area: Rect, color: Color) =
 
 proc panel*(title: string, focused = false): Block =
   ## Rounded frame with quiet borders and a title that lights up with focus.
-  let border = if focused: accent() else: fg(line)
+  let border = if focused: accent() else: fg(scheme.border)
   let titleStyle = if focused: accent().bold() else: muted().bold()
   result = borderedBlock().withBorderType(BorderType.Rounded).withBorderStyle(border)
     .withPadding(horizontalPadding(1))

@@ -50,6 +50,12 @@ All notable changes to Canopy are recorded here. The format follows
   `wake` makes `poll` return a `Wake` event after events already decoded. POSIX uses a
   self-pipe; Windows checks a flag every 50 ms. The showcase Jobs page runs its jobs on a
   worker thread that wakes the loop.
+- `ThemeColors` in `canopy/core/styling/theme`: typed color roles (background, surface, raised
+  surface, border, text, muted, faint, accent, success, warning, error, info) with
+  `defaultThemeColors`, `toJson`, `themeColorsFromJson`, `loadThemeColors` and
+  `saveThemeColors`. `controlTheme(colors)` in `canopy/ui/controls` derives a `ControlTheme`;
+  `defaultTheme()` is unchanged. The showcase and Canopy Agent each keep their palette in one
+  `ThemeColors` value.
 
 ### Fixed
 

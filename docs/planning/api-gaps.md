@@ -132,6 +132,13 @@ left to the application because no terminal query reports font coverage.
 and `hovered(fm, area)`, honoring occlusion and the active modal. `ControlTheme.hovered` styles
 a hovered `Button`. Ratatui has no pointer state; this belongs to the interaction extension.
 
+## Canopy theme colors
+
+`ThemeColors` in `canopy/core/styling/theme` gives the color roles an application uses as typed
+fields, with JSON load and save beside the string-keyed `Theme`; `controlTheme(colors)` derives
+control styles from it. Ratatui leaves palettes to applications, so this is an extension, not a
+compatibility claim.
+
 ## Canopy TextArea soft wrap
 
 `TextArea.withWrap` wraps with the same word wrapper as `Paragraph`, untrimmed, so each visual

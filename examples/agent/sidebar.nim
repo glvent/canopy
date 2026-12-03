@@ -13,10 +13,10 @@ proc planRows(s: Session): seq[seq[Span]] =
   for item in s.plan:
     case item.state
     of PlanState.Done:
-      result.add(@[initSpan("✓ ", fg(success)), initSpan(item.text, faintStyle().crossedOut())])
+      result.add(@[initSpan("✓ ", fg(scheme.success)), initSpan(item.text, faintStyle().crossedOut())])
     of PlanState.Active:
       let glyph = if s.running: orbit() else: "◐"
-      result.add(@[initSpan(glyph & " ", accent().bold()), initSpan(item.text, fg(textColor).bold())])
+      result.add(@[initSpan(glyph & " ", accent().bold()), initSpan(item.text, fg(scheme.text).bold())])
     of PlanState.Todo:
       result.add(@[initSpan("○ ", faintStyle()), initSpan(item.text, muted())])
 
@@ -36,7 +36,7 @@ proc renderBar(frame: var Frame, area: Rect, ratio: float) =
   for x in 0..<area.width:
     let style = if x < filled:
         fg(interpolate(accentColor(), glowColor(), float(x) / float(max(1, area.width)) * 0.5))
-      else: fg(line)
+      else: fg(scheme.border)
     frame.buffer[].setStringn(area.x + x, area.y, "━", 1, style)
 
 proc heading(frame: var Frame, x, y, width: int, title: string, detail = "") =
@@ -70,7 +70,7 @@ proc render*(frame: var Frame, area: Rect, s: Session, contextRatio: float) =
     if inner.bottom - y >= 3:
       let used = s.contextUsed
       frame.renderLines(initRect(inner.x, y, inner.width, 1), @[rightAligned(
-        @[initSpan(formatCount(used), fg(textColor).bold()), initSpan(" / " &
+        @[initSpan(formatCount(used), fg(scheme.text).bold()), initSpan(" / " &
           formatCount(contextLimit), faintStyle())],
         @[initSpan($int(contextRatio * 100 + 0.5) & "%", accent())], inner.width)])
       frame.renderBar(initRect(inner.x, y + 1, inner.width, 1), contextRatio)
@@ -87,29 +87,29 @@ proc render*(frame: var Frame, area: Rect, s: Session, contextRatio: float) =
 
   var fileLines: seq[seq[Span]]
   for file in s.files:
-    let stats = @[initSpan("+" & $file.added, fg(success)), initSpan(" "),
-      initSpan("-" & $file.removed, fg(failure))]
+    let stats = @[initSpan("+" & $file.added, fg(scheme.success)), initSpan(" "),
+      initSpan("-" & $file.removed, fg(scheme.error))]
     let room = inner.width - spansWidth(stats) - 1
     var path = file.path
     if displayWidth(path) > room: path = "…" & path[max(0, path.len - room + 1)..^1]
-    fileLines.add(rightAligned(@[initSpan(path, fg(textColor))], stats, inner.width))
+    fileLines.add(rightAligned(@[initSpan(path, fg(scheme.text))], stats, inner.width))
   if fileLines.len == 0: fileLines.add(@[initSpan("No changes yet", faintStyle().italic())])
   section("Files", if s.files.len > 0: $s.files.len else: ""):
     let shown = min(min(fileLines.len, 6), max(0, inner.bottom - y))
     frame.renderLines(initRect(inner.x, y, inner.width, shown), fileLines)
     y += shown
 
-  let approve = if s.autoApprove: @[initSpan("on", fg(warning).bold())]
+  let approve = if s.autoApprove: @[initSpan("on", fg(scheme.warning).bold())]
     else: @[initSpan("ask", muted())]
   section("Session", ""):
     let info = initRect(inner.x, y, inner.width, max(0, inner.bottom - y))
     frame.renderLines(info, @[
       rightAligned(@[initSpan("Model", faintStyle())],
-        @[initSpan(models[s.model][0], fg(textColor))], info.width),
-      rightAligned(@[initSpan("Tools run", faintStyle())], @[initSpan($s.toolsRun, fg(textColor))],
+        @[initSpan(models[s.model][0], fg(scheme.text))], info.width),
+      rightAligned(@[initSpan("Tools run", faintStyle())], @[initSpan($s.toolsRun, fg(scheme.text))],
         info.width),
       rightAligned(@[initSpan("Tokens", faintStyle())], @[initSpan(formatCount(s.tokensIn) &
-        " in · " & formatCount(s.tokensOut) & " out", fg(textColor))], info.width),
+        " in · " & formatCount(s.tokensOut) & " out", fg(scheme.text))], info.width),
       rightAligned(@[initSpan("Cost", faintStyle())], @[initSpan("$" &
-        formatFloat(s.cost, ffDecimal, 3), fg(textColor))], info.width),
+        formatFloat(s.cost, ffDecimal, 3), fg(scheme.text))], info.width),
       rightAligned(@[initSpan("Auto-approve", faintStyle())], approve, info.width)])

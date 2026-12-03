@@ -3,7 +3,7 @@ import std/options
 
 import ../../core/layout/geometry
 import ../../core/rendering/buffer
-import ../../core/styling/style
+import ../../core/styling/[style, theme]
 import ../../core/text/index as text
 import ../../core/text/unicode
 import ../../runtime/terminal/index as terminal
@@ -38,6 +38,31 @@ func defaultTheme*(): ControlTheme =
     shortcut: initStyle().withFg(ColorKind.DarkGray),
     backdrop: initStyle().withAddModifier(Modifier.Dim),
     match: initStyle().withFg(ColorKind.Yellow).withAddModifier(Modifier.Bold),
+    hovered: initStyle().withAddModifier(Modifier.Underlined),
+    marker: "> ")
+
+func controlTheme*(colors: ThemeColors): ControlTheme =
+  ## Control styles drawn from an application's colors. Modifiers match `defaultTheme`, so state
+  ## still shows without color: focus is bold, disabled text dim, read-only italic and hover
+  ## underlined.
+  func fg(c: Color): Style = initStyle().withFg(c)
+  ControlTheme(
+    text: fg(colors.text),
+    focused: fg(colors.text).withAddModifier(Modifier.Bold),
+    placeholder: fg(colors.faint),
+    selection: fg(colors.text).withBg(colors.raisedSurface),
+    disabled: fg(colors.faint).withAddModifier(Modifier.Dim),
+    readOnly: fg(colors.muted).withAddModifier(Modifier.Italic),
+    invalid: fg(colors.error),
+    border: fg(colors.border),
+    focusedBorder: fg(colors.accent),
+    label: fg(colors.text).withAddModifier(Modifier.Bold),
+    help: fg(colors.muted),
+    error: fg(colors.error),
+    highlight: fg(colors.accent).withBg(colors.raisedSurface).withAddModifier(Modifier.Bold),
+    shortcut: fg(colors.faint),
+    backdrop: initStyle().withAddModifier(Modifier.Dim),
+    match: fg(colors.warning).withAddModifier(Modifier.Bold),
     hovered: initStyle().withAddModifier(Modifier.Underlined),
     marker: "> ")
 

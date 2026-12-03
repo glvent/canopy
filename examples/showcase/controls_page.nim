@@ -59,8 +59,8 @@ var
   redraw = false
 
 proc theme(): ControlTheme =
-  result = defaultTheme()
-  result.focusedBorder = accent()
+  ## The control styles follow the showcase palette, with filled accent rows.
+  result = controlTheme(scheme)
   result.highlight = highlight()
   result.match = accent().bold().underlined()
   result.label = initStyle().bold()

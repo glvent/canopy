@@ -66,18 +66,13 @@ var
   quitting = false
 
 proc theme(): ControlTheme =
-  result = defaultTheme()
-  result.text = fg(textColor)
+  ## The control styles follow the palette; a few quieter choices override them.
+  result = controlTheme(scheme)
   result.placeholder = faintStyle().italic()
-  result.border = fg(line)
-  result.focusedBorder = accent()
   result.label = accent().bold()
   result.help = faintStyle()
-  result.shortcut = faintStyle()
-  result.highlight = initStyle().withFg(accentColor()).withBg(surfaceHigh).bold()
   result.match = initStyle().bold().underlined()
-  result.selection = initStyle().withBg(surfaceHigh)
-  result.backdrop = fg(faint)
+  result.backdrop = fg(scheme.faint)
   result.marker = "› "
 
 proc buildRegistry() =
@@ -123,8 +118,8 @@ proc openPermission(index: int) =
     of ToolKind.Write: "create a file"
     else: "use a tool"
   let shown = if step.tool == ToolKind.Shell: "$ " & step.target else: step.target
-  var lines = @[initLine(initSpan("The agent wants to " & what & ":", fg(textColor))), initLine(""),
-    initLine([initSpan("  "), initSpan(shown, fg(info).bold())])]
+  var lines = @[initLine(initSpan("The agent wants to " & what & ":", fg(scheme.text))), initLine(""),
+    initLine([initSpan("  "), initSpan(shown, fg(scheme.info).bold())])]
   if step.diff.len > 0:
     lines.add(initLine([initSpan("  "), initSpan(step.summary & " lines", faintStyle())]))
   lines.add(initLine(""))
@@ -167,9 +162,9 @@ proc barArea(full: Rect): Rect =
 
 proc header(frame: var Frame, full: Rect) =
   let area = full.barArea
-  var left = pill("◆ Canopy Agent", surface, accentColor())
+  var left = pill("◆ Canopy Agent", scheme.surface, accentColor())
   left.add(initSpan("  "))
-  left.add(initSpan(agent.title, fg(textColor).bold()))
+  left.add(initSpan(agent.title, fg(scheme.text).bold()))
   let path = @[initSpan(" · " & workspace, faintStyle())]
   # Segments in display order with a priority each; the least important drop first when the
   # header is too narrow for all of them. The workspace path goes before any of them.
@@ -184,7 +179,7 @@ proc header(frame: var Frame, full: Rect) =
     segments.add((@[initSpan(formatDuration(clock - agent.started) & "   ", faintStyle())], 3))
     segments.add((@[initSpan(formatCount(agent.tokensIn + agent.tokensOut) & " tokens   ",
       faintStyle())], 2))
-  segments.add((pill(models[agent.model][0], subtle, surfaceHigh, bold = false), 0))
+  segments.add((pill(models[agent.model][0], scheme.muted, scheme.raisedSurface, bold = false), 0))
   var room = area.width - spansWidth(left) - 2
   var keep = newSeq[bool](segments.len)
   for rank in 0..3:
@@ -205,12 +200,12 @@ proc statusBar(frame: var Frame, full: Rect) =
   let area = full.barArea
   let (badge, fore, back) = case agent.phase
     of Phase.Idle:
-      if agent.running: (spinner() & " Working", surface, accentColor())
-      else: ("● Ready", success, surfaceHigh)
-    of Phase.Thinking: (spinner() & " Thinking", surface, accentColor())
-    of Phase.Streaming: (spinner() & " Responding", surface, accentColor())
-    of Phase.Running: (spinner() & " Running tool", surface, accentColor())
-    of Phase.Awaiting: ("? Awaiting approval", surface, warning)
+      if agent.running: (spinner() & " Working", scheme.surface, accentColor())
+      else: ("● Ready", scheme.success, scheme.raisedSurface)
+    of Phase.Thinking: (spinner() & " Thinking", scheme.surface, accentColor())
+    of Phase.Streaming: (spinner() & " Responding", scheme.surface, accentColor())
+    of Phase.Running: (spinner() & " Running tool", scheme.surface, accentColor())
+    of Phase.Awaiting: ("? Awaiting approval", scheme.surface, scheme.warning)
   var left = pill(badge, fore, back)
   left.add(initSpan("  "))
   let hints =
@@ -220,9 +215,9 @@ proc statusBar(frame: var Frame, full: Rect) =
     else: "enter: send · tab: transcript · ctrl+p: commands"
   var right: seq[Span]
   if toast.len > 0 and clock < toastUntil:
-    right.add(initSpan(toast, fg(warning)))
+    right.add(initSpan(toast, fg(scheme.warning)))
   elif agent.autoApprove:
-    right.add(pill("auto-approve", surface, warning))
+    right.add(pill("auto-approve", scheme.surface, scheme.warning))
   let room = area.width - spansWidth(left) - spansWidth(right) - 2
   var used = 0
   for i, hint in pairs(hints.split(" · ")):
@@ -251,10 +246,10 @@ proc promptBox(frame: var Frame, area: Rect, t: ControlTheme) =
   if band.width < 8 or band.height < (if smooth: 3 else: 5): return
   let body = if smooth: band else: initRect(band.x, band.y + 1, band.width, band.height - 2)
   let focused = fm.isFocused(promptId)
-  let barColor = if focused: accentColor() else: line
-  if not smooth: frame.renderWidget(filledBlock(surface), band)
+  let barColor = if focused: accentColor() else: scheme.border
+  if not smooth: frame.renderWidget(filledBlock(scheme.surface), band)
   for y in body.y..<body.bottom:
-    frame.buffer[].setStringn(band.x, y, "▌", 1, fg(barColor).withBg(surface))
+    frame.buffer[].setStringn(band.x, y, "▌", 1, fg(barColor).withBg(scheme.surface))
   let hint =
     if agent.running: "esc to stop"
     elif focused and prompt.text.len > 0: "enter to send · alt+enter for newline"
@@ -266,8 +261,8 @@ proc promptBox(frame: var Frame, area: Rect, t: ControlTheme) =
     else: "Ask the agent to fix, build or explain something"
   frame.renderControl(fm, initTextArea(placeholder, t).withWrap(),
     initRect(band.x + 2, body.y + 1, band.width - 4, body.height - 2), prompt)
-  frame.tint(body, surface)
-  if smooth: frame.roundCorners(band, surface, some(barColor), promptRadius)
+  frame.tint(body, scheme.surface)
+  if smooth: frame.roundCorners(band, scheme.surface, some(barColor), promptRadius)
 
 proc render(frame: var Frame) =
   let area = frame.area
@@ -289,7 +284,7 @@ proc render(frame: var Frame) =
   let body = vertical([fill(), length(promptRows)]).split(main)
   if split:
     for y in rows[2].y..<rows[2].bottom:
-      let style = if focused and y < body[1].y: accent() else: fg(line)
+      let style = if focused and y < body[1].y: accent() else: fg(scheme.border)
       frame.buffer[].setStringn(divider, y, "│", 1, style)
   fm.register(transcriptId, body[0])
   view.render(frame, body[0], agent, focused)
@@ -298,13 +293,13 @@ proc render(frame: var Frame) =
   let commands = initPalette(placeholder = "Search commands", theme = t)
   frame.renderControl(fm, commands, area, palette, registry)
   if palette.isOpen:
-    frame.tint(commands.popupArea(area, palette.matches(registry).len), surface)
+    frame.tint(commands.popupArea(area, palette.matches(registry).len), scheme.surface)
   let permission = initDialog(dialogTitle, dialogBody, t).withSize(62, 0)
     .withReveal(dialogReveal.value)
   frame.renderControl(fm, permission, area, dialog)
-  if dialog.isOpen: frame.tint(permission.dialogArea(dialog, area), surface)
+  if dialog.isOpen: frame.tint(permission.dialogArea(dialog, area), scheme.surface)
   # Controls clear their own areas, so the app background goes in last, under everything.
-  frame.tint(area, base)
+  frame.tint(area, scheme.background)
 
 # Events.
 
@@ -335,7 +330,7 @@ proc perform(r: EventResult, now: MonoTime) =
   elif a == cmdExpand: agent.setExpanded(true)
   elif a == cmdCollapse: agent.setExpanded(false)
   elif a == cmdSidebar: showSidebar = not showSidebar
-  elif a == cmdAccent: accentIndex = (accentIndex + 1) mod accentNames.len
+  elif a == cmdAccent: cycleAccent()
   elif a == cmdMotion:
     animator.reducedMotion = not animator.reducedMotion
     notify("Reduced motion " & (if animator.reducedMotion: "on" else: "off"), now)

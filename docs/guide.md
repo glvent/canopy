@@ -86,6 +86,17 @@ Colors encode as named strings (`"Red"`, `"Reset"`), `{"indexed":240}`, or `{"rg
 
 A `Theme` is a string-to-Style table. `theme.toJson`, `themeFromJson`, `loadTheme` and `saveTheme` use this format. It is Canopy's documented JSON format, independent of Rust serde.
 
+`ThemeColors` (Canopy extension) names the colors an application is drawn with: `background`, `surface`, `raisedSurface`, `border`, `text`, `muted`, `faint`, `accent`, `success`, `warning`, `error` and `info`. Keep one value and derive styles from it, so a palette swap is one assignment. `defaultThemeColors()` uses named colors that follow the terminal's scheme. `colors.toJson`, `themeColorsFromJson(node, base)`, `loadThemeColors` and `saveThemeColors` store it as an object of colors; fields a document leaves out keep their value in `base`, and an unknown field raises `ValueError`. With the controls, `controlTheme(colors)` derives a `ControlTheme`: borders, focus, placeholders, highlights and errors take their colors from the palette and keep `defaultTheme`'s modifiers, so state never depends on color alone. Override single fields afterwards for a different look:
+
+```nim
+var colors = defaultThemeColors()
+colors.accent = rgbColor(154, 165, 177)
+var controls = controlTheme(colors)
+controls.marker = "› "
+```
+
+Both examples keep their palette in one `ThemeColors` value (`scheme`).
+
 ## Examples and documentation
 
 `nimble examples` compiles the examples. The showcase is one interactive app that covers every

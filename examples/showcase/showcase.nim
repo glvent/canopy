@@ -157,7 +157,7 @@ proc handle(event: input.Event): bool =
   else:
     case event.key.text
     of "1", "2", "3", "4", "5", "6", "7": showPage(ord(event.key.text[0]) - ord('1'))
-    of "t": themeIndex = (themeIndex + 1) mod themeNames.len
+    of "t": cycleTheme()
     of "m": animator.reducedMotion = not animator.reducedMotion
     else: discard
 
