@@ -248,9 +248,9 @@ proc splitWithSpacers*(layout: Layout, area: Rect): LayoutResult =
   if cacheCapacity == 0: return compute(layout, area)
   let key = (layout, area)
   inc cacheClock
-  if key in layoutCache:
-    layoutCache[key].used = cacheClock
-    return layoutCache[key].value
+  layoutCache.withValue(key, entry):
+    entry.used = cacheClock
+    return entry.value
   result = compute(layout, area)
   # Evict least-recently-used entry when the thread-local cache is full.
   if layoutCache.len >= cacheCapacity:
