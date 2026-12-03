@@ -188,6 +188,19 @@ func inner*(b: Block, area: Rect): Rect =
 func inner*(b: Option[Block], area: Rect): Rect =
   if b.isSome: b.get.inner(area) else: area
 
+func horizontalSpace*(b: Block): int =
+  ## Columns the block takes from its area: side borders plus horizontal padding.
+  ## Canopy extension.
+  min(MaxCoordinate, ord(Border.Left in b.borders) + ord(Border.Right in b.borders) +
+    b.padding.left + b.padding.right)
+
+func verticalSpace*(b: Block): int =
+  ## Rows the block takes from its area: top and bottom borders or title rows, plus vertical
+  ## padding. Canopy extension.
+  min(MaxCoordinate, ord(Border.Top in b.borders or b.hasTitle(TitlePosition.Top)) +
+    ord(Border.Bottom in b.borders or b.hasTitle(TitlePosition.Bottom)) +
+    b.padding.top + b.padding.bottom)
+
 proc render*(b: Block, area: Rect, buf: var Buffer) =
   let a = area.intersection(buf.area)
   if a.isEmpty: return

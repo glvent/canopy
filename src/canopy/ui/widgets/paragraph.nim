@@ -91,3 +91,23 @@ proc render*(p: Paragraph, area: Rect, buf: var Buffer) =
       inc y
       if y >= inner.bottom: return
 
+func blockSpace(p: Paragraph): tuple[horizontal, vertical: int] =
+  if p.blockWidget.isSome: (p.blockWidget.get.horizontalSpace, p.blockWidget.get.verticalSpace)
+  else: (0, 0)
+
+func lineCount*(p: Paragraph, width: int): int =
+  ## Rows the paragraph needs at outer `width`, block included. Wrapping uses the width left
+  ## inside the block with the same style and trim as `render`; without wrap this is the number
+  ## of logical lines. Scroll is ignored. Canopy extension (upstream marks it unstable).
+  let space = p.blockSpace
+  let inner = max(0, width - space.horizontal)
+  if p.wrap.isSome:
+    if inner > 0:
+      for line in p.text.lines: result += wrappedHeight(line, inner, p.wrap.get.trim)
+  else: result = p.text.lines.len
+  result += space.vertical
+
+func lineWidth*(p: Paragraph): int =
+  ## Columns the widest line needs unwrapped, block included. Canopy extension.
+  for line in p.text.lines: result = max(result, line.width)
+  result += p.blockSpace.horizontal

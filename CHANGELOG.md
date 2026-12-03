@@ -12,6 +12,9 @@ All notable changes to Canopy are recorded here. The format follows
   uses, as `wrappedRows`, `wrapLine`, `wrap`, `wrappedHeight` and `toLine`.
   Each `WrappedLine` records the source grapheme index of its first cell in
   `start`.
+- `Paragraph.lineCount(width)` and `Paragraph.lineWidth`, with
+  `Block.horizontalSpace` and `Block.verticalSpace`, measure a paragraph with
+  the same wrapping its `render` uses.
 
 ### Changed
 

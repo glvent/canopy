@@ -70,8 +70,11 @@ finding remains open. Native Windows results are recorded in [Windows validation
 
 `Paragraph.line_count` and `line_width` are marked
 `instability::unstable(feature = "rendered-line-info")` upstream, despite
-having public Rust signatures. `WidgetRef` and `StatefulWidgetRef` are likewise
-unstable. They are not missing stable APIs. Deprecated aliases, Rust ABI/trait
+having public Rust signatures. Canopy provides them as a Canopy extension:
+`lineCount(p, width)` and `lineWidth(p)` on `Paragraph`, with
+`horizontalSpace` and `verticalSpace` on `Block`, all measured with the same
+word wrapper `render` uses (`canopy/core/text/wrap`). `WidgetRef` and
+`StatefulWidgetRef` are unstable upstream and are not missing stable APIs. Deprecated aliases, Rust ABI/trait
 formatting conventions, `no_std`, alternate backend crates and third-party
 widgets remain outside the agreed target. Optional stable palette conversion
 is included, as is the optional stable calendar widget.
