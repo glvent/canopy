@@ -120,6 +120,15 @@ checks to each application; they are conveniences, not compatibility claims.
 `EventKind.Wake`. Crossterm offers no way to interrupt its `poll` from another thread; this is
 an extension, and on Windows the wake is checked every 50 ms rather than waited on.
 
+## Canopy key events and resize signal
+
+`InputCapabilities.keyEvents` pushes Kitty keyboard flags 1 and 2, which crossterm exposes as
+`REPORT_EVENT_TYPES` in `PushKeyboardEnhancementFlags`; Canopy keeps it a separate switch from
+`enhancedKeyboard` so existing applications see no releases. `enableResizeSignal` and
+`disableResizeSignal` install and remove a SIGWINCH handler on POSIX. Crossterm installs one
+whenever its event reader runs; Canopy makes it opt-in, saves and chains the previous action,
+and lets one input own it at a time.
+
 ## Canopy terminal replies
 
 The input parser keeps terminal replies apart from events: private-prefix CSI replies always,

@@ -144,6 +144,16 @@ suite "input lifecycle":
     file.setFilePos(0)
     check file.readAll() == "\e[?1004h\e[?2004h\e[?1003h\e[?1006h\e[>1u\e[<u\e[?1006l\e[?1003l\e[?2004l\e[?1004l"
 
+  test "key events push Kitty flags 1 and 2 and pop them on restore":
+    let path = getTempDir()/"canopy-input-key-events.tmp"; var file: File
+    check open(file, path, fmReadWrite)
+    defer: removeFile(path)
+    defer: close(file)
+    var source = initInput(file, file, InputCapabilities(keyEvents: true, enhancedKeyboard: true), false)
+    source.init(); source.restore()
+    file.setFilePos(0)
+    check file.readAll() == "\e[>3u\e[<u"
+
   test "failed initialization is safe to restore":
     let path = getTempDir()/"canopy-input-read-only.tmp"; var file: File
     writeFile(path, "")

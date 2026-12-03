@@ -73,6 +73,12 @@ All notable changes to Canopy are recorded here. The format follows
   restoring the old title), `copyToClipboard` (OSC 52) and `write`, whose bytes join the
   synchronized update. `restore` resets the shape and title. `Terminal` forwards all four to
   backends that have them, and `TestBackend` records them.
+- `InputCapabilities.keyEvents` pushes Kitty keyboard flags 1 and 2, so key repeats and releases
+  arrive as events. It is off by default and separate from `enhancedKeyboard`.
+- `Input.enableResizeSignal` (POSIX, opt-in) installs a SIGWINCH handler that wakes `poll` the
+  moment the terminal resizes, so `poll(-1)` no longer wakes every 50 ms to check the size. It
+  saves and chains the previous handler; `disableResizeSignal` and `restore` put it back. The
+  showcase and Canopy Agent enable it, and the showcase takes `--key-events`.
 - `canopy/runtime/terminal/graphics`: `transmitImage` (chunked, RGB, RGBA or PNG),
   `deleteImage`, `placeholderStyle` and `ImagePlaceholder` build Kitty graphics commands for
   images shown through placeholder cells. They do no I/O and ask for no reply. The showcase and

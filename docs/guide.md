@@ -18,7 +18,7 @@ withTerminal(terminal, initAnsiBackend()):
 
 `event.isPress`, `event.clickPosition` and `event.wheel(area)` answer the usual questions about an event: a key press that is not a release, where the left button went down, and which way the wheel turned over an area. See [input](input.md). With the interaction layer, `fm.route(event)` also records the pointer, so `fm.hovered(id)` and `fm.hovered(area)` drive hover feedback without a global of your own; see [interaction](interaction.md). For background work, attach a `Waker` to the input: `wake(waker)` from any thread makes the loop's `poll` return a `Wake` event so it can redraw; see [waking a poll](input.md#waking-a-poll).
 
-`withTerminal` initializes the backend and restores its modes in `finally`. `withInput` does the same for event capabilities. Here the terminal owns raw mode, so input uses `rawMode=false`. Ctrl-C is a key event in raw mode; applications decide how to handle it. Examples explicitly handle exit keys. No library-owned event loop or process-global signal handler is installed. The library's only global state is two thread-local tables: the layout cache and the hyperlink URLs that `link` interns. Interrupt handlers that unwind through the scoped helpers get the same cleanup as exceptions.
+`withTerminal` initializes the backend and restores its modes in `finally`. `withInput` does the same for event capabilities. Here the terminal owns raw mode, so input uses `rawMode=false`. Ctrl-C is a key event in raw mode; applications decide how to handle it. Examples explicitly handle exit keys. No library-owned event loop is installed, and no signal handler unless an application asks for one with `enableResizeSignal`. The library's only global state is two thread-local tables: the layout cache and the hyperlink URLs that `link` interns. Interrupt handlers that unwind through the scoped helpers get the same cleanup as exceptions.
 
 Each `draw` starts with a clean current buffer. Render the complete UI every time. Canopy sends cell differences to the backend, then applies the frame cursor and flushes output. It commits the frame only after those operations succeed. Failed output invalidates the display for a full repaint on retry; the frame count does not advance. A `CompletedFrame` reads the terminal's committed buffer in place: it shows the latest committed frame, so copy `completed.buffer` to keep one. A `Frame` contains a pointer into the terminal and must stay inside its render scope; do not retain it across draws or move the terminal while it is borrowed.
 
@@ -92,6 +92,8 @@ let backend = initAnsiBackend(colorDepth = caps.colorDepth,
   synchronizedOutput = caps.synchronizedOutput or not caps.complete)
 ```
 
+Two input options are off by default. `InputCapabilities.keyEvents` pushes Kitty keyboard flags 1 and 2 (`CSI > 3 u`), so keys arrive disambiguated with `KeyEventKind.Repeat` and `Release` events; check `isPress` before acting on a key, as the built-in controls do. It is separate from `enhancedKeyboard`, which asks only for disambiguation. On POSIX, `input.enableResizeSignal()` installs a SIGWINCH handler that writes one byte to a pipe `poll` watches, so a resize ends a wait at once and `poll(-1)` stops waking every 50 ms to check the size. The handler saves the previous SIGWINCH action and calls it, and `disableResizeSignal` or `restore` puts it back. It returns false on Windows, where resizes stay polled, and when another input already owns the signal.
+
 Styles carry two more attributes. `withUnderlineStyle(UnderlineStyle.Curly)` turns the underline on and sets its shape (Straight, Double, Curly, Dotted or Dashed); the ANSI backend writes shapes only when built with `underlineStyles = true`, because some terminals misread `4:3` as underline plus italics, and otherwise draws a straight underline. `withLink(url)` makes the styled cells a hyperlink: `link(url)` interns the URL in a thread-local table and returns a `LinkId`, which cells store and compare as a number. The backend writes links as OSC 8 unless built with `hyperlinks = false`, and closes any open link before each draw returns. `withLink(NoLink)` removes an inherited link, and `clearLinks()` empties the table when an application has shown many distinct URLs; clear the terminal afterwards, because ids are reused.
 
 ```nim
@@ -137,13 +139,14 @@ feature; run it from the repository root in a terminal of at least 80×24:
 ```sh
 nim r examples/showcase/showcase.nim
 nim r examples/showcase/showcase.nim --inline
+nim r examples/showcase/showcase.nim --key-events
 ```
 
 Switch pages with Tab, Shift-Tab, `1`-`7` or a click on a tab. `t` cycles the accent color
 (blue, magenta, green, red), `m` toggles reduced motion and `q`, Escape or Ctrl-C exits. The bottom line lists each page's own
 keys. The selected tab, list and table selections, badges, key hints and one-row gauges have
 rounded ends in Ghostty, Kitty and WezTerm, which draw the Powerline glyphs themselves; pass
-`--round` when your font is a Nerd Font, or `--square` when the ends show as boxes. Each page is a module in `examples/showcase/` with `render`, `handle` and `update`
+`--round` when your font is a Nerd Font, or `--square` when the ends show as boxes. `--key-events` turns on `keyEvents`, so the Input page logs key repeats and releases. Each page is a module in `examples/showcase/` with `render`, `handle` and `update`
 procedures:
 
 - Widgets (`widgets_page.nim`): List, Table and Scrollbar with shared selection, Calendar,

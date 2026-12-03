@@ -414,6 +414,7 @@ proc run() =
     defer: corners.release(terminal)
     withInput(events, initInput(capabilities = capabilities, rawMode = false)):
       fm.focus(promptId)
+      discard events.enableResizeSignal()
       if "--autoplay" in commandLineParams():
         send(library[0].prompt, getMonoTime(), some(library[0]))
       while true:

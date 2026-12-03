@@ -4,6 +4,7 @@
 ##   nim r examples/showcase/showcase.nim
 ##   nim r examples/showcase/showcase.nim --inline   # inline viewport in normal scrollback
 ##   nim r examples/showcase/showcase.nim --square   # square tabs if rounded ends show boxes
+##   nim r examples/showcase/showcase.nim --key-events  # log key repeats and releases
 ##
 ## Each page lives in its own module and exposes `help`, `render`, `handle` and `update`.
 import std/[os, monotimes, times]
@@ -165,12 +166,15 @@ proc handle(event: input.Event): bool =
 proc run() =
   var capabilities = defaultInputCapabilities()
   capabilities.mouseCapture = true
+  capabilities.keyEvents = "--key-events" in commandLineParams()
   # RecordingBackend is the custom-backend demo: it wraps the ANSI backend and counts cells.
   withTerminal(terminal, initRecordingBackend(initAnsiBackend())):
     defer: kitty_corners.release(terminal)
     withInput(events, initInput(capabilities = capabilities, rawMode = false)):
       var waker = initWaker()
       events.attach(waker)
+      # Resizes then end the wait at once instead of on the next 50 ms check; restore removes it.
+      discard events.enableResizeSignal()
       jobs_page.startWorker(waker)
       defer:
         jobs_page.stopWorker(); events.detach(); waker.close()
