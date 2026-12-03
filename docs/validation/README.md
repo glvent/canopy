@@ -62,9 +62,13 @@ Not verified in a real terminal: an OSC 52 copy reaching the system clipboard,
 a Kitty placeholder image drawing visibly, and a SIGWINCH resize in Rex, whose
 panes keep the PTY at 80×24. Tests cover the bytes each one writes.
 
-Waiting on CI: the Windows runtime, Linux, and Nim 2.2.0 on Windows and Linux.
-`release.yml` runs the full 12-job matrix on the `v0.2.0` tag before it drafts
-the release.
+Native CI: [run 47083645980](https://github.com/glvent/canopy/actions/runs/47083645980)
+passed all 12 jobs (Windows, Linux and macOS × Nim 2.2.0 and 2.2.10 × ARC and
+ORC) and the benchmark job on 2026-12-03, including the Windows runtime tests.
+Its first two runs found two Windows-only defects, both fixed: the parallel
+test runner's log redirection never reached a shell, and the README test
+compared CRLF checkouts byte for byte. `release.yml` runs the same matrix again
+on the `v0.2.0` tag before it drafts the release.
 
 ## Package matrix
 
