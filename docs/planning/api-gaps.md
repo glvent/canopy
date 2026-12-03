@@ -152,6 +152,14 @@ has `SetCursorStyle` and `SetTitle` commands that Ratatui leaves to applications
 raw write that joins the synchronized update are extensions. `restore` undoes the cursor shape
 and title, which crossterm leaves to the caller.
 
+## Canopy Kitty graphics
+
+`canopy/runtime/terminal/graphics` adds `transmitImage`, `deleteImage`, `placeholderStyle`,
+`ImagePlaceholder` and `ImageFormat`: string builders for Kitty Unicode-placeholder images,
+sent with `write`. Ratatui and crossterm have no image support (ratatui-image is a third-party
+crate), so this is an extension. The builders cover only virtual placements in cells, which
+move with the buffer; direct placements by pixel position are left out.
+
 ## Canopy pills
 
 `canopy/ui/widgets/pill` builds spans, not a widget: `pill`, `keyHints`, `leftCap` and

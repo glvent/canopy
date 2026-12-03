@@ -13,7 +13,8 @@ import canopy
 import canopy/runtime/terminal/input
 import canopy/ui/animation/index as animation
 import canopy/ui/controls/index as controls
-import style, session, transcript, sidebar, corners
+import style, session, transcript, sidebar
+import ../shared/kitty_corners as corners
 
 let
   cmdPalette = actionId("agent.palette")
@@ -410,7 +411,7 @@ proc run() =
   capabilities.bracketedPaste = true
   buildRegistry()
   withTerminal(terminal, initAnsiBackend()):
-    defer: corners.release()
+    defer: corners.release(terminal)
     withInput(events, initInput(capabilities = capabilities, rawMode = false)):
       fm.focus(promptId)
       if "--autoplay" in commandLineParams():
@@ -427,6 +428,7 @@ proc run() =
         corners.updateSize(terminal.windowSize())
         discard terminal.drawInteractive(fm, frame):
           render(frame)
+        corners.send(terminal)
         if motion() and (agent.running or agent.entries.len == 0):
           timeout = earliest(timeout, spinnerMs)
         if toast.len > 0:

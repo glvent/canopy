@@ -101,6 +101,15 @@ frame.renderWidget(initParagraph(initLine([initSpan("Nim docs", docs)])), area)
 
 `Terminal` forwards four more calls to backends that have them and ignores them otherwise, so a custom backend needs none of them. `setCursorStyle(CursorStyle.SteadyBar)` sets the cursor shape, `setTitle("Notes")` sets the window title, and `copyToClipboard(text)` sets the system clipboard through OSC 52, which the terminal may refuse or cap in size; nothing can read the clipboard back. `AnsiBackend.restore` returns the cursor to the user's shape and pops the title it saved before the first `setTitle`. `write(bytes)` sends raw output such as Kitty graphics; with synchronized output it opens the update that the next flush closes, so bytes written just before `draw` appear in the same paint as the frame. All of them reach the terminal with the next flush, which every draw ends with.
 
+`canopy/runtime/terminal/graphics` builds Kitty graphics commands for images that sit in cells, and does no I/O itself. `transmitImage(id, pixels, width, height)` uploads RGB, RGBA or PNG data in 4096-byte chunks and creates a virtual placement; cells holding `ImagePlaceholder` with `placeholderStyle(id)` then show it, so the image moves, clips and disappears with them. `deleteImage(id)` frees it. Every command sets `q=2`, so the terminal sends no reply. Send them with `terminal.write`, and check `queryCapabilities(...).kittyGraphics` first, because other terminals print the placeholders as unknown characters. `examples/shared/kitty_corners.nim` uses them for the rounded buttons in the showcase and the prompt panel in Canopy Agent.
+
+```nim
+import canopy/runtime/terminal/graphics
+
+terminal.write(transmitImage(1, rgbaPixels, 16, 32))
+discard frame.buffer[].setString(x, y, ImagePlaceholder, placeholderStyle(1))
+```
+
 ## JSON themes
 
 Colors encode as named strings (`"Red"`, `"Reset"`), `{"indexed":240}`, or `{"rgb":[12,34,56]}`. Styles are objects with optional `fg`, `bg`, `underlineColor`, `addModifiers` and `subModifiers`. Modifier arrays contain exact names such as `"Bold"` and `"Underlined"`. Omitted colors inherit; a reset color is explicit. Unknown keys, names and out-of-range components raise `ValueError`.

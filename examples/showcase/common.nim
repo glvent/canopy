@@ -1,6 +1,6 @@
 ## State and helpers shared by every showcase page.
 import std/[os, strutils]
-import button_corners
+import ../shared/kitty_corners
 
 import canopy
 import canopy/ui/animation/index as animation
@@ -122,15 +122,19 @@ proc renderPills*(frame: var Frame, area: Rect, names: openArray[string], select
 
 let roundButtons = "--square" notin commandLineParams()
 
-let imageButtons = roundButtons and button_corners.supported and detectColorDepth() == ColorDepth.TrueColor
+# Image buttons use fixed truecolor fills: the theme accents, then the secondary gray.
+const buttonColors = [rgbColor(90, 212, 230), rgbColor(230, 145, 216),
+  rgbColor(132, 210, 149), rgbColor(238, 145, 138), rgbColor(66, 66, 66)]
 
 proc renderButton*(frame: var Frame, area: Rect, label: string, primary: bool) =
   if area.width == 0 or area.height == 0: return
   var fill = if primary: accentColor() else: scheme.raisedSurface
   var middle = initRect(area.x, area.y + area.height div 2, area.width, 1)
   if roundButtons and area.width >= 4 and area.height >= 3:
-    if imageButtons and button_corners.available():
-      fill = button_corners.paint(frame, area, if primary: themeIndex else: themeNames.len)
+    if kitty_corners.available():
+      fill = buttonColors[if primary: themeIndex else: themeNames.len]
+      frame.buffer[].setStyle(area, initStyle().withBg(fill))
+      frame.roundCorners(area, fill)
     else:
       let outline = borderedBlock().withBorderType(BorderType.Rounded).withFill(fill)
       frame.renderWidget(outline, area)

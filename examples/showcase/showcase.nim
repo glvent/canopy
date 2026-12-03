@@ -12,7 +12,8 @@ import canopy
 import canopy/runtime/terminal/input
 import canopy/ui/animation/index as animation
 import canopy/ui/interaction/index as interaction
-import common, recording, inline_demo, button_corners
+import common, recording, inline_demo
+import ../shared/kitty_corners
 import widgets_page, charts_page, text_page, motion_page, jobs_page, input_page, controls_page
 
 const pageNames = ["Widgets", "Charts", "Text & color", "Motion", "Jobs", "Input", "Controls"]
@@ -166,7 +167,7 @@ proc run() =
   capabilities.mouseCapture = true
   # RecordingBackend is the custom-backend demo: it wraps the ANSI backend and counts cells.
   withTerminal(terminal, initRecordingBackend(initAnsiBackend())):
-    defer: button_corners.release()
+    defer: kitty_corners.release(terminal)
     withInput(events, initInput(capabilities = capabilities, rawMode = false)):
       var waker = initWaker()
       events.attach(waker)
@@ -179,10 +180,11 @@ proc run() =
         discard animator.advance(getMonoTime())
         let window = terminal.windowSize()
         screen = window.columnsRows
-        button_corners.updateSize(window)
+        kitty_corners.updateSize(window)
         terminal.backend.cellUpdates = 0
         lastFrame = terminal.draw(showcase).buffer
         cellUpdates = terminal.backend.cellUpdates
+        kitty_corners.send(terminal)
         inc frames
         let event = events.poll(animator.pollTimeout(getMonoTime(), timeout))
         if events.eof: break

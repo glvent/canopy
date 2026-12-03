@@ -73,6 +73,11 @@ All notable changes to Canopy are recorded here. The format follows
   restoring the old title), `copyToClipboard` (OSC 52) and `write`, whose bytes join the
   synchronized update. `restore` resets the shape and title. `Terminal` forwards all four to
   backends that have them, and `TestBackend` records them.
+- `canopy/runtime/terminal/graphics`: `transmitImage` (chunked, RGB, RGBA or PNG),
+  `deleteImage`, `placeholderStyle` and `ImagePlaceholder` build Kitty graphics commands for
+  images shown through placeholder cells. They do no I/O and ask for no reply. The showcase and
+  Canopy Agent share one corner-tile module built on them, which writes through the terminal
+  instead of `stdout`.
 
 ### Fixed
 

@@ -1,16 +1,19 @@
-## Smooth rounded corners for filled panels, drawn as one-cell image tiles in terminals that
-## support Kitty Unicode placeholders. The tiles are transparent outside the curve, so the cell
-## background shows through, and a bar along the panel's left edge can bend around its corners.
-## The bar is drawn from tiles down the whole edge, because a `▌` glyph between them can split
-## the cell at a different pixel than the tiles do.
-import std/[base64, math, os, strutils]
+## Smooth rounded corners for filled panels, drawn as one-cell images in terminals that support
+## Kitty Unicode placeholders. Shared by the showcase and Canopy Agent.
+##
+## The tiles are transparent outside the curve, so the cell background shows through, and a bar
+## along the panel's left edge can bend around its corners. The bar is drawn from tiles down the
+## whole edge, because a `▌` glyph between them can split the cell at a different pixel than the
+## tiles do. Uploads are built with `canopy/runtime/terminal/graphics` and queued while a frame
+## renders; `send` writes them through the terminal after the draw.
+import std/[math, os, strutils]
 when defined(macosx): import std/osproc
 import canopy
+import canopy/runtime/terminal/graphics
 
 const
   firstImage = 0xCA0200
   tiles = 5 ## Four corners, then the left edge between them.
-  placeholder = "\u{10EEEE}"
 
 let program = getEnv("TERM_PROGRAM").toLowerAscii
 let supported = (program in ["rex", "ghostty", "kitty"] or
@@ -23,13 +26,26 @@ else: false
 var
   cellSize: Size
   uploaded: seq[(Color, Color, float)]
-    ## Fill color, bar color and radius of each uploaded tile set; the index picks its image IDs.
+    ## Fill color, bar color and radius of each uploaded tile set; the index picks its image ids.
+  pending: string ## Graphics commands not yet written.
 
-proc release*() =
+proc forget() =
   for slot in 0..uploaded.high:
-    for tile in 0..<tiles:
-      stdout.write("\e_Ga=d,d=I,q=2,i=", firstImage + slot * tiles + tile, "\e\\")
+    for tile in 0..<tiles: pending.add deleteImage(firstImage + slot * tiles + tile)
   uploaded.setLen(0)
+
+proc send*[B](terminal: var Terminal[B]) =
+  ## Writes the queued uploads and deletions and flushes them. Call after each draw.
+  mixin flush
+  if pending.len == 0: return
+  terminal.write(pending)
+  pending.setLen(0)
+  flush(terminal.backend)
+
+proc release*[B](terminal: var Terminal[B]) =
+  ## Deletes every uploaded tile. Call before restoring the terminal.
+  forget()
+  terminal.send()
 
 proc updateSize*(window: WindowSize) =
   ## Call before each frame; tiles are redrawn at the new size when the cell size changes.
@@ -37,7 +53,7 @@ proc updateSize*(window: WindowSize) =
   let rows = max(1, window.columnsRows.height)
   let size = initSize(window.pixels.width div cols, window.pixels.height div rows)
   if size != cellSize:
-    release()
+    forget()
     cellSize = size
 
 proc available*(): bool =
@@ -80,14 +96,7 @@ proc upload(fill, bar: Color, radius: float): int =
         let rgb = if tile mod 2 == 0 and x < w div 2: barRgb else: fillRgb
         for channel in rgb: rgba.add(char(channel))
         rgba.add(char(round(alpha * 255).int))
-    let id = firstImage + result * tiles + tile
-    let data = encode(rgba)
-    for offset in countup(0, data.high, 4096):
-      stdout.write("\e_G")
-      if offset == 0:
-        stdout.write("a=T,U=1,q=2,f=32,c=1,r=1,s=", w, ",v=", h, ",i=", id, ",")
-      let stop = min(offset + 4096, data.len)
-      stdout.write("m=", ord(stop < data.len), ";", data[offset..<stop], "\e\\")
+    pending.add transmitImage(firstImage + result * tiles + tile, rgba, w, h)
 
 proc roundCorners*(frame: var Frame, area: Rect, fill: Color, bar = none(Color), radius = 1.0) =
   ## Replaces the four corner cells of `area` with rounded tiles in `fill`, and with a `bar`
@@ -98,10 +107,8 @@ proc roundCorners*(frame: var Frame, area: Rect, fill: Color, bar = none(Color),
   if area.width < 2 or area.height < 2: return
   let slot = upload(fill, bar.get(fill), radius)
   proc put(frame: var Frame, x, y, tile: int) =
-    let id = firstImage + slot * tiles + tile
-    let style = initStyle().withFg(rgbColor(id shr 16, (id shr 8) and 255, id and 255))
-      .withBg(ColorKind.Reset)
-    discard frame.buffer[].setString(x, y, placeholder, style)
+    discard frame.buffer[].setString(x, y, ImagePlaceholder,
+      placeholderStyle(firstImage + slot * tiles + tile))
   for corner, pos in [(area.x, area.y), (area.right - 1, area.y),
       (area.x, area.bottom - 1), (area.right - 1, area.bottom - 1)]:
     frame.put(pos[0], pos[1], corner)
