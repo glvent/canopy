@@ -1,4 +1,4 @@
-version = "0.1.0"
+version = "0.2.0"
 author = "Canopy contributors"
 description = "Native Nim immediate-mode terminal UI library"
 license = "MIT"

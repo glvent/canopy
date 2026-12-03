@@ -37,9 +37,11 @@ Milestones are gates, not claims of parity. Check a box only after its acceptanc
 - [x] Execute macOS/Linux tests and compile examples with both Nim versions and managers.
 - [x] Every stable upstream public operation mapped; evidence and limits recorded in parity matrix.
 - [x] Run the Windows tests and compile the showcase with both Nim versions and managers.
-- [ ] Declare stable parity for a release.
+- [x] Declare stable parity for a release.
 
-The [Windows runtime gate](../validation/windows.md) passed. The package remains a development release.
+The [Windows runtime gate](../validation/windows.md) passed. Version 0.2.0 declares stable parity for
+the audited target; `release.yml` repeats the full CI matrix on its `v0.2.0` tag before it drafts
+the release. See the [0.2.0 release checks](../validation/README.md#020-release-checks).
 
 ## Ownership
 - Lead: package, geometry, style, text, buffer, umbrella exports, terminal integration, documentation, CI, final validation.

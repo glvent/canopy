@@ -1,6 +1,6 @@
 # Ratatui 0.30.2 parity
 
-Status: **Development release. Implementation and native CI validation are complete for the audited target.**
+Status: **Version 0.2.0 declares stable parity with Ratatui 0.30.2 for the audited target.** Implementation and native CI validation are complete; the evidence limits below still apply, and Canopy extensions are outside the parity claim. See the [0.2.0 release checks](validation/README.md#020-release-checks).
 
 Gates: [milestones](planning/milestones.md). Contracts: [interfaces](interfaces.md). Every stable operation is mapped in the [upstream inventory](planning/upstream-inventory.md); [API adaptations](planning/api-gaps.md) distinguish Nim equivalents from exclusions. The [validation record](validation/README.md) separates executed checks from configured CI.
 

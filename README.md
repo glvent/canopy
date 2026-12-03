@@ -2,8 +2,9 @@
 
 Canopy is a native Nim immediate-mode terminal UI library. Its core follows Ratatui 0.30.2 cell
 for cell, checked against fixtures generated from the Rust crate, and it adds an animation
-toolkit, an interaction layer and modern terminal features on top. **This is a development
-release: see the [parity status](docs/parity.md) before relying on stable parity.**
+toolkit, an interaction layer and modern terminal features on top. Version 0.2.0 declares stable
+parity with Ratatui 0.30.2 for the audited API; the [parity record](docs/parity.md) lists the
+evidence and its limits.
 
 ![The hello example: a rounded box saying "Hello from Canopy" above a gauge at 60%](docs/images/hello.svg)
 

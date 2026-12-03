@@ -8,8 +8,9 @@ All notable changes to Canopy are recorded here. The format follows
 
 ## [0.2.0] - 2026-12-02
 
-Five API breaks, each marked **Breaking** under Changed with its migration. Everything else is
-additive: Ratatui-equivalent code renders the same cells and writes the same bytes as 0.1.0.
+0.2.0 declares stable parity with Ratatui 0.30.2's audited stable API. It has five API breaks,
+each marked **Breaking** under Changed with its migration. Everything else is additive:
+Ratatui-equivalent code renders the same cells and writes the same bytes as 0.1.0.
 
 ### Added
 
