@@ -16,6 +16,11 @@ All notable changes to Canopy are recorded here. The format follows
   `Block.horizontalSpace` and `Block.verticalSpace`, measure a paragraph with
   the same wrapping its `render` uses.
 
+### Fixed
+
+- `Dialog` sizes its body with the word wrapper it renders with, so a body
+  whose words wrap onto more rows than a cell-count estimate is no longer cut.
+
 ### Changed
 
 - **Breaking:** `canopy/internal/widgets/reflow` moved to

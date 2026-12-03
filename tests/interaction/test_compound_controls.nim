@@ -330,6 +330,18 @@ suite "dialog":
     check app.dispatch(mouse(MouseEventKind.Down, b.x+1, b.y)).action.isNone
     check app.dispatch(mouse(MouseEventKind.Up, b.x+1, b.y)).action == some(actionId("stay"))
 
+  test "body height follows the word wrap the body renders with":
+    # 32 cells over 16 columns is 2 rows by a cell-count ceiling, but word wrap needs 3.
+    let d = initDialog("Wrap", "aaaaaaaaaa bbbbbbbbbb cccccccccc").withSize(20, 0)
+    var app = initApp()
+    check d.dialogArea(app.dialog, initRect(0, 0, 60, 16)).height == 3+2+2
+    var term = initTerminal(initTestBackend(60, 16))
+    app.dialog.open(app.fm)
+    discard term.drawInteractive(app.fm, frame):
+      frame.renderControl(app.fm, d, frame.area, app.dialog)
+    let screen = term.backend.buffer.rows.join("\n")
+    check "cccccccccc" in screen and "Quit" in screen
+
   test "small terminals clip without crashing":
     var term = initTerminal(initTestBackend(12, 4))
     var app = initApp()

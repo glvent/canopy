@@ -3,6 +3,7 @@ import std/options
 
 import "../widgets/block"
 import ../widgets/paragraph
+import ../../core/text/wrap
 import ./common
 export common, `block`, paragraph
 
@@ -77,11 +78,6 @@ func withBackdrop*(d: Dialog, enabled: bool): Dialog =
 func buttonsWidth(s: DialogState): int =
   for i, b in s.buttons: result += displayWidth(b.label)+4+(if i > 0: 2 else: 0)
 
-func wrappedHeight(text: Text, width: int): int =
-  for line in text.lines:
-    let w = line.width
-    result += max(1, (w+max(1, width)-1) div max(1, width))
-
 func dialogArea*(d: Dialog, s: DialogState, area: Rect, bodyRows = 0): Rect =
   ## Outer rectangle, centered and clipped to `area`. `bodyRows` reserves extra body rows for
   ## controls rendered between `beginDialog` and `endDialog`.
@@ -90,7 +86,7 @@ func dialogArea*(d: Dialog, s: DialogState, area: Rect, bodyRows = 0): Rect =
   width = min(width, area.width)
   let innerWidth = max(1, width-4)
   var height = if d.height > 0: d.height
-    else: d.body.wrappedHeight(innerWidth)+bodyRows+(if s.buttons.len > 0: 2 else: 0)+2
+    else: d.body.wrappedHeight(innerWidth, trim = true)+bodyRows+(if s.buttons.len > 0: 2 else: 0)+2
   height = min(height, area.height)
   height = min(height, max(min(3, height), int(float(height)*d.reveal+0.5)))
   initRect(area.x+(area.width-width) div 2, area.y+(area.height-height) div 2, width, height)
@@ -108,7 +104,7 @@ proc beginDialog*(frame: var Frame, fm: var FocusManager, d: Dialog, area: Rect,
   outline.render(outer, frame.buffer[])
   let inner = outline.inner(outer)
   fm.beginScope(state.id, outer, true)
-  let textRows = min(inner.height, d.body.wrappedHeight(max(1, inner.width)))
+  let textRows = min(inner.height, d.body.wrappedHeight(max(1, inner.width), trim = true))
   initParagraph(d.body).withWrap(initWrap(trim = true)).render(
     initRect(inner.x, inner.y, inner.width, textRows), frame.buffer[])
   let buttonRows = if state.buttons.len > 0: 2 else: 0
