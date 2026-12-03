@@ -330,6 +330,16 @@ suite "dialog":
     check app.dispatch(mouse(MouseEventKind.Down, b.x+1, b.y)).action.isNone
     check app.dispatch(mouse(MouseEventKind.Up, b.x+1, b.y)).action == some(actionId("stay"))
 
+  test "a hovered enabled button adds the hover style":
+    var buf = initBuffer(initRect(0, 0, 10, 1))
+    var state = initButtonState(controlId("b"))
+    initButton("Go").render(buf.area, buf, state, hovered = true)
+    check Modifier.Underlined in buf[0, 0].modifiers
+    state.enabled = false
+    buf = initBuffer(buf.area)
+    initButton("Go").render(buf.area, buf, state, hovered = true)
+    check Modifier.Underlined notin buf[0, 0].modifiers
+
   test "body height follows the word wrap the body renders with":
     # 32 cells over 16 columns is 2 rows by a cell-count ceiling, but word wrap needs 3.
     let d = initDialog("Wrap", "aaaaaaaaaa bbbbbbbbbb cccccccccc").withSize(20, 0)

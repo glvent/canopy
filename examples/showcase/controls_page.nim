@@ -1,5 +1,5 @@
 ## Interactive controls: a validated form, a tree, a command palette and a dialog, all driven by
-## the opt-in interaction layer. The page owns its focus manager and routes every event itself.
+## the opt-in interaction layer. The page routes every event itself through the shared focus manager.
 import std/[monotimes, options, strutils]
 
 import canopy
@@ -21,7 +21,6 @@ let
   closeDialog = actionId("showcase.close-dialog")
 
 var
-  fm = initFocusManager()
   keys = block:
     var k = defaultKeymap()
     k.bindKey(GlobalContext, "ctrl+p", openPalette)
@@ -101,8 +100,8 @@ proc render*(frame: var Frame, area: Rect) =
   if fm.endFrame(): redraw = true
   if not palette.isOpen and not dialog.isOpen:
     for box in [columns[0], side[0], side[1]]: frame.hoverPanel(box)
-  if hoverPoint.isSome:
-    let hit = fm.hitTest(hoverPoint.get)
+  if fm.pointer.isSome:
+    let hit = fm.hitTest(fm.pointer.get)
     if hit.isSome and hit.get.enabled:
       frame.hoverRow(hit.get.hitArea)
 

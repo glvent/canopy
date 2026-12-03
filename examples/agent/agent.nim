@@ -39,7 +39,6 @@ const
   workspace = "~/timer-service"
 
 var
-  fm = initFocusManager()
   keys = block:
     var k = defaultKeymap()
     k.bindKey(GlobalContext, "ctrl+p", cmdPalette)
@@ -292,14 +291,10 @@ proc render(frame: var Frame) =
     for y in rows[2].y..<rows[2].bottom:
       let style = if focused and y < body[1].y: accent() else: fg(line)
       frame.buffer[].setStringn(divider, y, "│", 1, style)
-  let modal = dialog.isOpen or palette.isOpen
-  let pointer = hoverPoint
-  if modal: hoverPoint = none(Position) # No hover feedback under a modal.
   fm.register(transcriptId, body[0])
   view.render(frame, body[0], agent, focused)
   frame.promptBox(body[1], t)
   frame.statusBar(rows[3])
-  hoverPoint = pointer
   let commands = initPalette(placeholder = "Search commands", theme = t)
   frame.renderControl(fm, commands, area, palette, registry)
   if palette.isOpen:
@@ -387,8 +382,6 @@ proc handle(event: input.Event): bool =
   let now = getMonoTime()
   clock = now
   if event.isPress and chordOf(event.key) == quitChord: return false
-  if event.kind == input.EventKind.Mouse:
-    hoverPoint = some(initPosition(event.mouse.column, event.mouse.row))
   let wasFocused = fm.focused
   let route = fm.route(event)
   var r = palette.handle(registry, fm, route, keys)

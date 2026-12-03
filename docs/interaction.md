@@ -173,6 +173,18 @@ Raw application handlers that read `Event` values directly must also check
   no target, while keys still follow focus. Focus and terminal-focus events have
   no target.
 
+### Hover
+
+`route` also records the pointer: a mouse event moves it, and a resize or
+`FocusLost` clears it. `fm.trackPointer(event)` does the same for events the
+application does not route. `fm.pointer` is the cell under the pointer,
+`fm.hovered(id)` is true when that control is the topmost hit in the last
+completed frame, and `fm.hovered(area)` is true when the pointer is over an
+area. While a modal is open, only areas inside the modal's scope can be hovered,
+so the layer beneath shows no hover. `Button` patches `ControlTheme.hovered`
+(underlined by default) over its style while enabled and hovered. Motion events
+arrive only with `mouseCapture`, which turns on any-motion tracking.
+
 `EventResult` has `consumed`, `redraw`, `changed`, `action: Option[ActionId]`
 and `subject` (the ID the action concerns: a command, tree node, button, form or
 dialog). `result.add(other)` merges results. Release key events are never

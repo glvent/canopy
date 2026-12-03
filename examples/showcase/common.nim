@@ -4,6 +4,7 @@ import button_corners
 
 import canopy
 import canopy/ui/animation/index as animation
+import canopy/ui/interaction/index as interaction
 
 const themeNames* = ["Blue", "Magenta", "Green", "Red"]
 
@@ -79,10 +80,10 @@ proc renderMeter*(frame: var Frame, area: Rect, ratio: float64, label: string) =
   frame.renderWidget(initGauge().withRatio(ratio).withUseUnicode().withLabel(label)
     .withGaugeStyle(meter()), bar)
 
-var hoverPoint*: Option[Position]
+var fm* = initFocusManager()
+  ## Focus for the controls page and the pointer for hover feedback on every page.
 
-proc hovered*(area: Rect): bool =
-  hoverPoint.isSome and area.contains(hoverPoint.get)
+proc hovered*(area: Rect): bool = fm.hovered(area)
 
 proc hoverPanel*(frame: var Frame, area: Rect) =
   if not area.hovered: return
@@ -106,7 +107,7 @@ proc hoverItem*(frame: var Frame, area: Rect) =
 
 proc hoverRow*(frame: var Frame, area: Rect, height = 1) =
   if area.hovered:
-    let y = area.y + ((hoverPoint.get.y - area.y) div height) * height
+    let y = area.y + ((fm.pointer.get.y - area.y) div height) * height
     frame.hoverItem(initRect(area.x, y, area.width, height).intersection(area))
 
 proc renderPills*(frame: var Frame, area: Rect, names: openArray[string], selected: int,

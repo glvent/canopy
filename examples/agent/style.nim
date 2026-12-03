@@ -6,6 +6,7 @@ import std/[os, strutils, monotimes, times]
 
 import canopy
 import canopy/ui/animation/index as animation
+import canopy/ui/interaction/index as interaction
 
 const accentNames* = ["Slate", "Sage", "Sand", "Clay"]
 
@@ -19,7 +20,8 @@ var
     getEnv("TERM").toLowerAscii.contains("kitty")
     ## Rounded pill ends use Powerline glyphs, which these terminals draw without a Nerd Font.
     ## `--round` and `--square` override the guess.
-  hoverPoint*: Option[Position]
+  fm* = initFocusManager()
+    ## Focus for the whole app; it also tracks the pointer for hover feedback.
 
 func hex(value: int): Color = rgbColor((value shr 16) and 255, (value shr 8) and 255, value and 255)
 
@@ -119,7 +121,7 @@ proc formatCount*(n: int): string =
   elif n < 1_000_000: formatFloat(float(n) / 1000, ffDecimal, 1).replace(".0", "") & "k"
   else: formatFloat(float(n) / 1_000_000, ffDecimal, 1).replace(".0", "") & "M"
 
-proc hovered*(area: Rect): bool = hoverPoint.isSome and area.contains(hoverPoint.get)
+proc hovered*(area: Rect): bool = fm.hovered(area)
 
 proc tint*(frame: var Frame, area: Rect, color: Color) =
   ## Paints the background of every cell in `area` that has none yet.

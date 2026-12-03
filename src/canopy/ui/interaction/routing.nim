@@ -58,9 +58,18 @@ func allowsApplication*(route: Route): bool =
   ## False while a modal is open: raw application handlers for the base layer must not act.
   route.modal.isNone
 
+proc trackPointer*(fm: var FocusManager, event: Event) =
+  ## Records the pointer for `hovered`: mouse events move it, and a resize or terminal focus
+  ## loss clears it. `route` calls this; call it directly for events that are not routed.
+  case event.kind
+  of EventKind.Mouse: fm.setPointer(some(event.mousePosition))
+  of EventKind.Resize, EventKind.FocusLost: fm.setPointer(none(Position))
+  else: discard
+
 proc route*(fm: var FocusManager, event: Event): Route =
   ## Resolves the target for one event using the last completed frame. Updates pointer capture,
-  ## click-to-focus, geometry staleness after resize, and terminal focus.
+  ## click-to-focus, the hover pointer, geometry staleness after resize, and terminal focus.
+  fm.trackPointer(event)
   result.event = event
   result.modal = fm.activeModal
   var target = none(ControlId)

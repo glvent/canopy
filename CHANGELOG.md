@@ -30,6 +30,10 @@ All notable changes to Canopy are recorded here. The format follows
 - Event helpers in `canopy/runtime/terminal/events`: `clickPosition(event, button)` and
   `wheel(event, area)`, with `isPress` and `mousePosition` moved there from the interaction
   layer, which still exports them. The showcase and Canopy Agent drop their own copies.
+- Hover: `FocusManager` records the pointer in `route` (or `trackPointer`) and answers
+  `pointer`, `hovered(fm, id)` and `hovered(fm, area)`; while a modal is open only its own
+  areas count. `Button` takes the new `ControlTheme.hovered` style when hovered. The showcase
+  and Canopy Agent drop their global `hoverPoint`.
 
 ### Fixed
 
@@ -49,6 +53,8 @@ All notable changes to Canopy are recorded here. The format follows
   screen of text takes about 370 µs a frame instead of 3,320 µs, a frame with 5% of cells
   changed 490 µs instead of 3,530 µs, and an uncached layout 87 µs instead of 389 µs. See
   `benchmarks/README.md` for every workload.
+- `ControlTheme` gains `hovered`, underlined in `defaultTheme`. Migration: none unless a theme
+  is built field by field and should style hover; such a theme leaves hovered buttons unchanged.
 - **Breaking:** `canopy/internal/widgets/reflow` moved to
   `canopy/core/text/wrap`, and `ReflowLine` is now `WrappedLine`.
   Migration: import `canopy` or `canopy/core/text/wrap` and rename the type.

@@ -113,6 +113,12 @@ because a Ratatui scrollbar's position runs to `content_length - 1`.
 which read presses, clicks and wheel turns over an area from an `Event`. Crossterm leaves these
 checks to each application; they are conveniences, not compatibility claims.
 
+## Canopy hover
+
+`FocusManager` records the pointer from routed mouse events and answers `hovered(fm, id)`
+and `hovered(fm, area)`, honoring occlusion and the active modal. `ControlTheme.hovered` styles
+a hovered `Button`. Ratatui has no pointer state; this belongs to the interaction extension.
+
 ## Canopy TextArea soft wrap
 
 `TextArea.withWrap` wraps with the same word wrapper as `Paragraph`, untrimmed, so each visual

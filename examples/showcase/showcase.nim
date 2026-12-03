@@ -11,6 +11,7 @@ import std/[os, monotimes, times]
 import canopy
 import canopy/runtime/terminal/input
 import canopy/ui/animation/index as animation
+import canopy/ui/interaction/index as interaction
 import common, recording, inline_demo, button_corners
 import widgets_page, charts_page, text_page, motion_page, jobs_page, input_page, controls_page
 
@@ -139,10 +140,7 @@ proc showPage(index: int) =
 proc handle(event: input.Event): bool =
   ## Returns false when the app should exit.
   result = true
-  case event.kind
-  of input.EventKind.Mouse: hoverPoint = some(initPosition(event.mouse.column, event.mouse.row))
-  of input.EventKind.FocusLost, input.EventKind.Resize: hoverPoint = none(Position)
-  else: discard
+  fm.trackPointer(event)
   input_page.record(event)
   # The controls page sees events first: its fields and dialogs own q, Escape and digits.
   if page == 6 and handlePage(event): return

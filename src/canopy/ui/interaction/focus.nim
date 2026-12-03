@@ -38,6 +38,7 @@ type
     inFrame: bool
     stale: bool
     captured: ControlId
+    pointerAt: Option[Position]
     terminalFocused*: bool
       ## Last terminal `FocusGained`/`FocusLost` report; independent of logical focus.
 
@@ -166,6 +167,28 @@ func insideModal*(fm: FocusManager, position: Position): bool =
   if fm.modals.len == 0 or fm.stale: return false
   for scope in fm.scopes:
     if scope.id == fm.modals[^1].scope and scope.clip.contains(position): return true
+
+func pointer*(fm: FocusManager): Option[Position] = fm.pointerAt
+  ## The cell under the mouse pointer, as last reported to `route` or `trackPointer`. None
+  ## before the first mouse event and after a resize or terminal focus loss.
+
+proc setPointer*(fm: var FocusManager, position: Option[Position]) = fm.pointerAt = position
+
+func hovered*(fm: FocusManager, area: Rect): bool =
+  ## The pointer is over `area`. While a modal is open, only areas inside the modal's scope
+  ## count, so the layer beneath it shows no hover.
+  if fm.pointerAt.isNone or not area.contains(fm.pointerAt.get): return false
+  if fm.modals.len == 0: return true
+  for scope in fm.scopes:
+    if scope.id == fm.modals[^1].scope:
+      return scope.clip.contains(fm.pointerAt.get) and scope.clip.intersection(area) == area
+
+func hovered*(fm: FocusManager, id: ControlId): bool =
+  ## The control is the topmost hit under the pointer in the last completed frame, so a covered
+  ## control, or one outside the active modal, is not hovered.
+  if fm.pointerAt.isNone: return false
+  let hit = fm.hitTest(fm.pointerAt.get)
+  hit.isSome and hit.get.id == id
 
 # Frame registration.
 

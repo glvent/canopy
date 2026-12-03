@@ -17,6 +17,7 @@ type
     text*, focused*, placeholder*, selection*, disabled*, readOnly*, invalid*: Style
     border*, focusedBorder*, label*, help*, error*, highlight*, shortcut*, backdrop*: Style
     match*: Style ## Matched characters in palette results.
+    hovered*: Style ## Patched over an enabled button under the pointer.
     marker*: string ## Prefix of the focused or selected row in lists and trees.
 
 func defaultTheme*(): ControlTheme =
@@ -37,6 +38,7 @@ func defaultTheme*(): ControlTheme =
     shortcut: initStyle().withFg(ColorKind.DarkGray),
     backdrop: initStyle().withAddModifier(Modifier.Dim),
     match: initStyle().withFg(ColorKind.Yellow).withAddModifier(Modifier.Bold),
+    hovered: initStyle().withAddModifier(Modifier.Underlined),
     marker: "> ")
 
 template drawInteractive*[B](terminal: var Terminal[B], fm: var FocusManager,
@@ -96,19 +98,22 @@ func initButton*(label: string, theme = defaultTheme()): Button =
 
 func width*(b: Button): int = displayWidth(b.label)+4
 
-proc render*(b: Button, area: Rect, buf: var Buffer, state: var ButtonState, focused = false) =
-  ## Renders `[ label ]`, or `[>label<]`-style brackets when focused so focus is not color-only.
+proc render*(b: Button, area: Rect, buf: var Buffer, state: var ButtonState, focused = false,
+    hovered = false) =
+  ## Renders `[ label ]`, or `▸ label ◂` when focused so focus is not color-only. An enabled
+  ## hovered button adds the theme's `hovered` style.
   state.area = area
   if area.isEmpty: return
-  let style = if not state.enabled: b.theme.disabled
+  var style = if not state.enabled: b.theme.disabled
     elif focused: b.theme.highlight else: b.theme.text
+  if hovered and state.enabled: style = style.patch(b.theme.hovered)
   let text = if focused: "▸ " & b.label & " ◂" else: "[ " & b.label & " ]"
   buf.writeClipped(area.x, area.y, clipText(text, area.width), area.width, style)
 
 proc renderControl*(frame: var Frame, fm: var FocusManager, b: Button, area: Rect,
     state: var ButtonState) =
   fm.register(state.id, area, state.enabled)
-  b.render(area, frame.buffer[], state, fm.isFocused(state.id))
+  b.render(area, frame.buffer[], state, fm.isFocused(state.id), fm.hovered(state.id))
 
 proc handle*(state: var ButtonState, route: Route,
     keymap: Keymap = standardKeymap): EventResult =
