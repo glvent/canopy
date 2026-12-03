@@ -6,7 +6,7 @@ import ../../core/styling/style
 import ../../core/text/index as text
 import ../../core/rendering/buffer
 import ../../core/text/unicode
-import ../../internal/widgets/reflow
+import ../../core/text/wrap
 import "./block"
 export text, geometry.Alignment
 
@@ -52,7 +52,7 @@ func leftAligned*(p: Paragraph): Paragraph = p.withAlignment(Alignment.Left)
 func centered*(p: Paragraph): Paragraph = p.withAlignment(Alignment.Center)
 func rightAligned*(p: Paragraph): Paragraph = p.withAlignment(Alignment.Right)
 
-proc renderLine(line: ReflowLine, area: Rect, y: int, buf: var Buffer) =
+proc renderLine(line: WrappedLine, area: Rect, y: int, buf: var Buffer) =
   var x = area.x + (case line.alignment
     of Alignment.Left: 0
     of Alignment.Center: max(0, area.width div 2-line.width div 2)
@@ -78,7 +78,7 @@ proc render*(p: Paragraph, area: Rect, buf: var Buffer) =
   var y = inner.y
   for i, line in p.text.lines:
     if p.wrap.isSome:
-      for wrapped in wrapLine(line, p.text.style, line.alignment.get(p.alignment), inner.width,
+      for wrapped in wrappedRows(line, p.text.style, line.alignment.get(p.alignment), inner.width,
           p.wrap.get.trim):
         if skipped < p.scroll.y: inc skipped; continue
         renderLine(wrapped, inner, y, buf)
@@ -90,3 +90,4 @@ proc render*(p: Paragraph, area: Rect, buf: var Buffer) =
           p.scroll.x), inner, y, buf)
       inc y
       if y >= inner.bottom: return
+
