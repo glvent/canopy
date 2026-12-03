@@ -19,6 +19,17 @@ suite "transactional terminal":
       discard terminal.draw(proc(frame: var Frame) =
         frame.renderWidget(initLine("x"), frame.area))
       check terminal.backend.updates.len == 0
+  test "optional backend operations forward and are ignored without support":
+    var term = initTerminal(initTestBackend(4, 1))
+    term.setCursorStyle(CursorStyle.SteadyBar); term.setTitle("Canopy")
+    term.copyToClipboard("copied"); term.write("raw")
+    check term.backend.cursorStyle == CursorStyle.SteadyBar and term.backend.title == "Canopy"
+    check term.backend.clipboard == "copied" and term.backend.written == "raw"
+    check term.backend.operations == @["cursorStyle", "title", "clipboard", "write"]
+    type Bare = object
+    proc size(b: var Bare): Size = initSize(1, 1)
+    var bare = Terminal[Bare](backend: Bare())
+    bare.setCursorStyle(CursorStyle.SteadyBar); bare.setTitle("x"); bare.copyToClipboard("x"); bare.write("x")
   test "unchanged frame emits no updates; cursor and frame counters":
     var term = initTerminal(initTestBackend(8, 2))
     let first = term.draw(hello)

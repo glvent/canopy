@@ -16,6 +16,8 @@ type
     operations*: seq[string]
     failDraw*, failFlush*, failCursor*: bool
     scrollback*: seq[seq[Cell]]
+    cursorStyle*: CursorStyle
+    title*, clipboard*, written*: string
 
 proc initTestBackend*(width, height: int): TestBackend =
   TestBackend(buffer: initBuffer(initRect(0, 0, width, height)), cursorVisible: true)
@@ -123,3 +125,20 @@ proc resetHistory*(backend: var TestBackend) =
   backend.operations.setLen(0)
   backend.drawCount = 0
   backend.flushCount = 0
+
+proc setCursorStyle*(backend: var TestBackend, style: CursorStyle) =
+  backend.cursorStyle = style
+  backend.operations.add("cursorStyle")
+
+proc setTitle*(backend: var TestBackend, title: string) =
+  backend.title = title
+  backend.operations.add("title")
+
+proc copyToClipboard*(backend: var TestBackend, text: string) =
+  backend.clipboard = text
+  backend.operations.add("clipboard")
+
+proc write*(backend: var TestBackend, data: string) =
+  ## Appends to `written`; the bytes are not interpreted.
+  backend.written.add data
+  backend.operations.add("write")

@@ -129,6 +129,30 @@ proc restore*[B](terminal: var Terminal[B]) =
     restore(terminal.backend)
     terminal.initialized = false
 
+# Optional backend operations (Canopy extensions). A backend without one ignores the call, so
+# custom backends keep compiling. The bytes reach the terminal with the backend's next flush,
+# which every draw ends with.
+
+proc setCursorStyle*[B](terminal: var Terminal[B], style: CursorStyle) =
+  ## Sets the cursor shape when the backend can (DECSCUSR on `AnsiBackend`).
+  mixin setCursorStyle
+  when compiles(setCursorStyle(terminal.backend, style)): setCursorStyle(terminal.backend, style)
+
+proc setTitle*[B](terminal: var Terminal[B], title: string) =
+  ## Sets the window title when the backend can; `AnsiBackend.restore` puts the old one back.
+  mixin setTitle
+  when compiles(setTitle(terminal.backend, title)): setTitle(terminal.backend, title)
+
+proc copyToClipboard*[B](terminal: var Terminal[B], text: string) =
+  ## Puts `text` on the clipboard when the backend can (OSC 52 on `AnsiBackend`).
+  mixin copyToClipboard
+  when compiles(copyToClipboard(terminal.backend, text)): copyToClipboard(terminal.backend, text)
+
+proc write*[B](terminal: var Terminal[B], data: string) =
+  ## Writes raw bytes when the backend can. Write before `draw` to land in the frame's paint.
+  mixin write
+  when compiles(write(terminal.backend, data)): write(terminal.backend, data)
+
 proc invalidate*[B](terminal: var Terminal[B]) = terminal.invalidated = true
   ## Forces the next flush to repaint every cell instead of diffing.
 proc setViewportArea[B](terminal: var Terminal[B], area: Rect) =

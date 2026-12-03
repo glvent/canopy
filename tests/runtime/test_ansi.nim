@@ -114,6 +114,30 @@ suite "ANSI backend":
     off.draw([(x: 0, y: 0, cell: a)])
     check tmp.file.contents.startsWith("\e[1;1H\e[0ma")
 
+  test "cursor shape, title and clipboard are restored or written once":
+    let tmp = tempFile()
+    defer: removeFile(tmp.path)
+    defer: close(tmp.file)
+    var backend = initAnsiBackend(tmp.file, tmp.file, false, false, ColorDepth.TrueColor, false)
+    backend.init()
+    backend.setCursorStyle(CursorStyle.BlinkingBar); backend.setTitle("A\e]0;x\aB"); backend.setTitle("C")
+    backend.copyToClipboard("hi"); backend.restore(); backend.restore()
+    check tmp.file.contents == "\e[5 q\e[22;0t\e]2;A]0;xB\e\\\e]2;C\e\\\e]52;c;aGk=\e\\" &
+      "\e[0m\e[?25h\e[0 q\e[23;0t"
+
+  test "raw writes open the synchronized update that flush closes":
+    let tmp = tempFile()
+    defer: removeFile(tmp.path)
+    defer: close(tmp.file)
+    var backend = initAnsiBackend(tmp.file, tmp.file, false, false, ColorDepth.TrueColor)
+    backend.setCursorPosition(initPosition(0, 0))
+    backend.write("G"); backend.draw([(x: 0, y: 0, cell: initCell("a"))]); backend.flush()
+    backend.write(""); backend.flush()
+    check tmp.file.contents == "\e[1;1H\e[?2026hG\e[1;1H\e[0ma\e[?2026l"
+    var plain = initAnsiBackend(tmp.file, tmp.file, false, false, ColorDepth.TrueColor, false)
+    tmp.file.setFilePos(0); plain.write("raw")
+    check tmp.file.contents.startsWith("raw")
+
   test "colors are downsampled to the configured depth":
     let tmp = tempFile()
     defer: removeFile(tmp.path)

@@ -1,5 +1,5 @@
 ## ANSI/VT backend with native terminal mode setup on POSIX and Windows.
-import std/[os, strutils]
+import std/[base64, os, strutils]
 
 import ../../core/layout/geometry
 import ../../core/styling/[style, colordepth]
@@ -21,6 +21,7 @@ type AnsiBackend* = object
   cursor*: Position
   cursorKnown: bool
   synchronizedActive: bool
+  cursorStyleSet, titlePushed: bool
   platformState: PlatformTerminalState
 
 const
@@ -78,8 +79,9 @@ proc init*(backend: var AnsiBackend) =
     raise
 
 proc restore*(backend: var AnsiBackend) =
-  ## Ends any open synchronized update, then resets styling and cursor visibility before leaving
-  ## alternate screen and raw mode.
+  ## Ends any open synchronized update, then resets styling, cursor visibility, a cursor shape
+  ## set with `setCursorStyle` and a title set with `setTitle` before leaving alternate screen and
+  ## raw mode.
   if not backend.initialized and not backend.platformState.configured: return
   backend.initialized = false
   var failure: ref CatchableError
@@ -87,6 +89,8 @@ proc restore*(backend: var AnsiBackend) =
     if backend.synchronizedActive:
       writeAll(backend.output, EndSynchronizedUpdate); backend.synchronizedActive = false
     writeAll(backend.output, "\e[0m\e[?25h")
+    if backend.cursorStyleSet: writeAll(backend.output, "\e[0 q"); backend.cursorStyleSet = false
+    if backend.titlePushed: writeAll(backend.output, "\e[23;0t"); backend.titlePushed = false
     if backend.alternateScreen: writeAll(backend.output, "\e[?1049l")
     backend.output.flushFile()
   except CatchableError as e: failure = e
@@ -318,3 +322,39 @@ proc appendLines*(backend: var AnsiBackend, lines: int) =
   backend.output.flushFile()
   let dimensions = backend.size
   backend.cursor = initPosition(min(max(0, dimensions.width-1), backend.cursor.x+1), min(max(0, dimensions.height-1), backend.cursor.y+lines))
+
+# Cursor shape, title, clipboard and raw output (Canopy extensions). Like the cursor calls above,
+# each writes to the output file; the bytes reach the terminal with the next `flush`.
+
+proc setCursorStyle*(backend: var AnsiBackend, style: CursorStyle) =
+  ## Sets the cursor shape with DECSCUSR; `restore` returns it to the user's default.
+  writeAll(backend.output, "\e[" & $ord(style) & " q")
+  backend.cursorStyleSet = style != CursorStyle.Default
+
+# Control bytes would end the OSC string early, so they are dropped from a title.
+func printable(text: string): string =
+  for c in text:
+    if c >= ' ' and c != '\x7f': result.add c
+
+proc setTitle*(backend: var AnsiBackend, title: string) =
+  ## Sets the window title with OSC 2, dropping control characters. The first call saves the
+  ## terminal's title on its title stack (XTWINOPS 22), and `restore` brings it back.
+  if not backend.titlePushed:
+    writeAll(backend.output, "\e[22;0t"); backend.titlePushed = true
+  writeAll(backend.output, "\e]2;" & printable(title) & "\e\\")
+
+proc copyToClipboard*(backend: var AnsiBackend, text: string) =
+  ## Puts `text` on the system clipboard with OSC 52. The terminal decides whether to allow it,
+  ## and many limit the size; nothing reports failure, and reading the clipboard is not offered.
+  writeAll(backend.output, "\e]52;c;" & encode(text) & "\e\\")
+
+proc write*(backend: var AnsiBackend, data: string) =
+  ## Writes raw bytes, such as Kitty graphics commands. With `synchronizedOutput` the bytes open
+  ## the synchronized update that the next `flush` closes, so writing before `Terminal.draw`
+  ## shows them in the same paint as the frame. The cursor position becomes unknown.
+  if data.len == 0: return
+  if backend.synchronizedOutput and not backend.synchronizedActive:
+    backend.synchronizedActive = true
+    writeAll(backend.output, BeginSynchronizedUpdate & data)
+  else: writeAll(backend.output, data)
+  backend.cursorKnown = false

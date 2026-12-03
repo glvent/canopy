@@ -69,6 +69,10 @@ All notable changes to Canopy are recorded here. The format follows
   and `clearLinks` for a thread-local URL table. `initAnsiBackend` takes `hyperlinks = true`
   (OSC 8) and `underlineStyles = false` (`4:n`). Cells without either write the same bytes as
   before.
+- `AnsiBackend.setCursorStyle` (`CursorStyle`, DECSCUSR), `setTitle` (OSC 2, saving and
+  restoring the old title), `copyToClipboard` (OSC 52) and `write`, whose bytes join the
+  synchronized update. `restore` resets the shape and title. `Terminal` forwards all four to
+  backends that have them, and `TestBackend` records them.
 
 ### Fixed
 

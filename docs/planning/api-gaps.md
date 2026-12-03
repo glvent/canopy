@@ -144,6 +144,14 @@ bytes. Ratatui has no underline shapes or hyperlinks (crossterm has the shapes a
 so both are extensions. `Style.toJson` writes `underlineStyle` only when set and never writes a
 link, because an id is meaningful only on the thread that made it.
 
+## Canopy terminal operations
+
+`AnsiBackend` adds `setCursorStyle` (`CursorStyle`), `setTitle`, `copyToClipboard` and `write`,
+and `Terminal` forwards each when the backend has it (`TestBackend` records them). Crossterm
+has `SetCursorStyle` and `SetTitle` commands that Ratatui leaves to applications; OSC 52 and the
+raw write that joins the synchronized update are extensions. `restore` undoes the cursor shape
+and title, which crossterm leaves to the caller.
+
 ## Canopy pills
 
 `canopy/ui/widgets/pill` builds spans, not a widget: `pill`, `keyHints`, `leftCap` and

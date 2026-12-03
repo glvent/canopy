@@ -99,6 +99,8 @@ let docs = initStyle().withLink("https://nim-lang.org").withUnderlineStyle(Under
 frame.renderWidget(initParagraph(initLine([initSpan("Nim docs", docs)])), area)
 ```
 
+`Terminal` forwards four more calls to backends that have them and ignores them otherwise, so a custom backend needs none of them. `setCursorStyle(CursorStyle.SteadyBar)` sets the cursor shape, `setTitle("Notes")` sets the window title, and `copyToClipboard(text)` sets the system clipboard through OSC 52, which the terminal may refuse or cap in size; nothing can read the clipboard back. `AnsiBackend.restore` returns the cursor to the user's shape and pops the title it saved before the first `setTitle`. `write(bytes)` sends raw output such as Kitty graphics; with synchronized output it opens the update that the next flush closes, so bytes written just before `draw` appear in the same paint as the frame. All of them reach the terminal with the next flush, which every draw ends with.
+
 ## JSON themes
 
 Colors encode as named strings (`"Red"`, `"Reset"`), `{"indexed":240}`, or `{"rgb":[12,34,56]}`. Styles are objects with optional `fg`, `bg`, `underlineColor`, `addModifiers` and `subModifiers`. Modifier arrays contain exact names such as `"Bold"` and `"Underlined"`. Omitted colors inherit; a reset color is explicit. Unknown keys, names and out-of-range components raise `ValueError`.
