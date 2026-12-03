@@ -56,6 +56,26 @@ suite "foundation":
     check changes[1].x == 1
     check diff(next, next).len == 0
     check diff(next, old).len == 1
+  test "cached cell width follows the symbol and equality ignores it":
+    var c = initCell("界")
+    check c.cellWidth == 2
+    c.symbol = "a"
+    check c.cellWidth == 1
+    c.setSymbol("")
+    check c.cellWidth == 0
+    c.setDiffOption(CellDiffKind.ForcedWidth, 3)
+    check c.cellWidth == 3
+    check initCell().cellWidth == 1
+    check initCell() == initCell(" ")
+    check initCell(" ") == initCell()
+    check initCell("a") != initCell()
+    var r = initCell("👩‍💻")
+    r.setFg(color(ColorKind.Red))
+    r.setSkip(true)
+    r.reset()
+    check r == initCell() and r.cellWidth == 1 and not r.symbolSet
+    r.symbol = "界"
+    check r.cellWidth == 2
   test "VS16 explicitly clears old trailing symbols":
     let old = initBuffer(["ab"])
     var next = initBuffer(old.area)

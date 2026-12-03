@@ -14,8 +14,10 @@ type
   CellDiffKind* {.pure.} = enum Normal, Skip, AlwaysUpdate, ForcedWidth
   Cell* = object
     ## `symbolSet` distinguishes a never-written cell from one holding a blank; `symbol` reports
-    ## `" "` for both, but border merging needs the difference.
+    ## `" "` for both, but border merging needs the difference. `measured` caches the symbol's
+    ## cell width, so diffing never measures a grapheme twice.
     symbolValue: string
+    measured: int16
     symbolSet*: bool
     fg*, bg*, underlineColor*: Color
     modifiers*: Modifiers
@@ -28,21 +30,45 @@ type
     content*: seq[Cell]
   CellUpdate* = tuple[x, y: int, cell: Cell]
 
+func measure(symbol: string): int16 =
+  int16(min(unicode.cellWidth(symbol), int(high(int16))))
+
 func initCell*(): Cell = Cell()
-func initCell*(symbol: string): Cell = Cell(symbolValue: symbol, symbolSet: true)
+func initCell*(symbol: string): Cell =
+  Cell(symbolValue: symbol, measured: measure(symbol), symbolSet: true)
 func symbol*(cell: Cell): string =
   if cell.symbolSet: cell.symbolValue else: " "
 
 proc `symbol=`*(cell: var Cell, symbol: string) =
   cell.symbolValue = symbol
+  cell.measured = measure(symbol)
   cell.symbolSet = true
 
-func `==`*(a, b: Cell): bool =
-  a.symbol == b.symbol and a.fg == b.fg and a.bg == b.bg and a.underlineColor ==
-      b.underlineColor and a.modifiers == b.modifiers and a.skip == b.skip and a.diffKind ==
-      b.diffKind and a.forcedWidth == b.forcedWidth
+func sameSymbol(a, b: Cell): bool {.inline.} =
+  ## `a.symbol == b.symbol` without building either string.
+  if a.symbolSet and b.symbolSet: a.symbolValue == b.symbolValue
+  elif a.symbolSet: a.symbolValue == " "
+  elif b.symbolSet: b.symbolValue == " "
+  else: true
 
-proc reset*(cell: var Cell) = cell = initCell()
+func `==`*(a, b: Cell): bool =
+  ## Compares what a cell shows; the cached width follows from the symbol.
+  a.fg == b.fg and a.bg == b.bg and a.underlineColor == b.underlineColor and
+    a.modifiers == b.modifiers and a.skip == b.skip and a.diffKind == b.diffKind and
+    a.forcedWidth == b.forcedWidth and sameSymbol(a, b)
+
+proc reset*(cell: var Cell) =
+  ## Same as `cell = initCell()`, but keeps the symbol's allocation for the next write.
+  cell.symbolValue.setLen(0)
+  cell.measured = 0
+  cell.symbolSet = false
+  cell.fg = default(Color)
+  cell.bg = default(Color)
+  cell.underlineColor = default(Color)
+  cell.modifiers = {}
+  cell.skip = false
+  cell.diffKind = CellDiffKind.Normal
+  cell.forcedWidth = 0
 proc setSymbol*(cell: var Cell, symbol: string) = cell.symbol = symbol
 proc setChar*(cell: var Cell, symbol: char) = cell.symbol = $symbol
 proc setFg*(cell: var Cell, color: Color) = cell.fg = color
@@ -72,9 +98,12 @@ proc setStyle*(cell: var Cell, style: Style) =
 
 func style*(cell: Cell): Style = Style(fg: some(cell.fg), bg: some(cell.bg), underlineColor: some(
     cell.underlineColor), addModifiers: cell.modifiers)
-proc cellWidth*(cell: Cell): int =
+func cellWidth*(cell: Cell): int {.inline.} =
+  ## `forcedWidth` overrides the measured width of a ForcedWidth cell; an unset cell is one
+  ## blank cell wide.
   if cell.diffKind == CellDiffKind.ForcedWidth: max(1, cell.forcedWidth)
-  else: unicode.cellWidth(cell.symbol)
+  elif cell.symbolSet: int(cell.measured)
+  else: 1
 
 proc initBuffer*(area: Rect, cell: Cell = initCell()): Buffer =
   result.area = area
