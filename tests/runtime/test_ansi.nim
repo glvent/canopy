@@ -93,6 +93,20 @@ suite "ANSI backend":
     off.draw([(x: 0, y: 0, cell: curly), (x: 1, y: 0, cell: dotted)])
     check tmp.file.contents.startsWith("\e[1;1H\e[0;4mab")
 
+  test "a linked curly underline with a color, as the showcase's Terminal panel draws it":
+    let tmp = tempFile()
+    defer: removeFile(tmp.path)
+    defer: close(tmp.file)
+    let style = initStyle().withUnderlineStyle(UnderlineStyle.Curly)
+      .withUnderlineColor(color(ColorKind.LightRed)).withLink("https://e.x")
+    var linked = initCell("x"); linked.setStyle(style)
+    let plain = initCell("y")
+    var backend = initAnsiBackend(tmp.file, tmp.file, false, false, ColorDepth.TrueColor, false,
+      underlineStyles = true)
+    backend.draw([(x: 0, y: 0, cell: linked), (x: 1, y: 0, cell: plain)])
+    check tmp.file.contents == "\e[1;1H\e]8;;https://e.x\e\\\e[0;58;5;9;4:3mx\e]8;;\e\\\e[0my"
+    check ansiStyle(linked, ColorDepth.TrueColor) == "\e[0;58;5;9;4m"
+
   test "hyperlinks open on change and close before the draw ends":
     let tmp = tempFile()
     defer: removeFile(tmp.path)

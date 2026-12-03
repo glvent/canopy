@@ -10,7 +10,7 @@
 import std/[os, monotimes, times]
 
 import canopy
-import canopy/runtime/terminal/input
+import canopy/runtime/terminal/[input, capabilities]
 import canopy/ui/animation/index as animation
 import canopy/ui/interaction/index as interaction
 import common, recording, inline_demo
@@ -174,7 +174,12 @@ proc run() =
       var waker = initWaker()
       events.attach(waker)
       # Resizes then end the wait at once instead of on the next 50 ms check; restore removes it.
-      discard events.enableResizeSignal()
+      input_page.resizeSignal = events.enableResizeSignal()
+      input_page.keyEvents = capabilities.keyEvents
+      input_page.terminalCaps = events.queryCapabilities()
+      # Terminals with the Kitty keyboard protocol also draw curly and dotted underlines; others
+      # may read `4:3` as underline plus italics, so they keep straight ones.
+      terminal.backend.inner.underlineStyles = input_page.terminalCaps.kittyKeyboard.isSome
       jobs_page.startWorker(waker)
       defer:
         jobs_page.stopWorker(); events.detach(); waker.close()

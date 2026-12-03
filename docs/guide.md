@@ -158,7 +158,9 @@ procedures:
   `ScrollState` view with a scrollbar.
 - Motion (`motion_page.nim`): transition effects and directions, timelines, easing and a spring.
 - Jobs (`jobs_page.nim`): simulated jobs with tweened progress and session settings.
-- Input (`input_page.nim`): a log of every key, mouse, paste, focus and resize event.
+- Input (`input_page.nim`): a log of every key, mouse, paste, focus and resize event, and a
+  Terminal panel with what `queryCapabilities` reported at startup. Answers it lacks get a curly
+  underline, unfinished ones a dotted one, and the panel ends with a hyperlink.
 - Controls (`controls_page.nim`): a validated form, a tree, a command palette and a dialog,
   driven by the opt-in interaction layer.
 

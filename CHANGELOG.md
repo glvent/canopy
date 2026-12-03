@@ -79,6 +79,8 @@ All notable changes to Canopy are recorded here. The format follows
   moment the terminal resizes, so `poll(-1)` no longer wakes every 50 ms to check the size. It
   saves and chains the previous handler; `disableResizeSignal` and `restore` put it back. The
   showcase and Canopy Agent enable it, and the showcase takes `--key-events`.
+- The showcase queries the terminal at startup and shows the answers in a Terminal panel on its
+  Input page, with curly and dotted underlines and a hyperlink.
 - `canopy/runtime/terminal/graphics`: `transmitImage` (chunked, RGB, RGBA or PNG),
   `deleteImage`, `placeholderStyle` and `ImagePlaceholder` build Kitty graphics commands for
   images shown through placeholder cells. They do no I/O and ask for no reply. The showcase and
