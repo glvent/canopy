@@ -6,7 +6,7 @@ All notable changes to Canopy are recorded here. The format follows
 
 ## [Unreleased]
 
-## [0.2.0] - 2026-12-02
+## [0.2.0] - 2026-12-03
 
 0.2.0 declares stable parity with Ratatui 0.30.2's audited stable API. It has five API breaks,
 each marked **Breaking** under Changed with its migration. Everything else is additive:
