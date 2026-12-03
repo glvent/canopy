@@ -74,4 +74,59 @@ for i in 0..<before.content.len:
     after.content[i].setFg(indexedColor(nextInt(256)))
 measure("buffer diff (240x80, 5% changed)", 1000):
   checksum += uint64(diff(before, after).len)
+
+# Whole frames through Terminal.draw: reset, callback, diff, backend output and buffer swap.
+# TestBackend history is cleared outside the callback so it does not grow across iterations.
+var screenText: seq[string]
+for y in 0..<80:
+  var row = ""
+  for x in 0..<240: row.add(char(ord('a') + nextInt(26)))
+  screenText.add(row)
+let staticBlock = initBlock().withBorders(AllBorders).withTitle("Frame")
+let staticParagraph = initParagraph(words[0..<200].join(" ")).withWrap(true).withBlock(staticBlock)
+
+proc frameWorkloads(width, height, count: int) =
+  let size = $width & "x" & $height
+  var terminal = initTerminal(initTestBackend(width, height))
+  template frame(name: string, iterations: int, body: untyped) =
+    terminal.invalidate()
+    measure(name & " (" & size & ")", iterations):
+      terminal.backend.updates.setLen(0)
+      terminal.backend.operations.setLen(0)
+      let completed = terminal.draw(proc(f {.inject.}: var Frame) = body)
+      checksum += uint64(completed.count mod 7) + uint64(terminal.backend.flushCount mod 3)
+  frame("frame empty", count):
+    discard f
+  frame("frame static paragraph", count):
+    f.renderWidget(staticParagraph, f.area)
+  frame("frame unchanged full text", count):
+    for y in 0..<f.area.height: f.bufferMut.setString(0, y, screenText[y][0..<f.area.width])
+  var tick = 0
+  frame("frame 5% changed", count):
+    inc tick
+    for y in 0..<f.area.height: f.bufferMut.setString(0, y, screenText[y][0..<f.area.width])
+    for i in countup(tick mod 20, f.area.area - 1, 20):
+      f.bufferMut.content[i].setSymbol("#")
+  checksum += uint64(terminal.backend.updates.len)
+
+frameWorkloads(120, 40, 1000)
+frameWorkloads(240, 80, 250)
+
+block:
+  let path = getTempDir() / "canopy-bench-ansi.out"
+  var output = open(path, fmWrite)
+  var terminal = initTerminal(initAnsiBackend(output, stdin, alternateScreen = false,
+      rawMode = false, colorDepth = ColorDepth.TrueColor), fixedViewport(initRect(0, 0, 240, 80)))
+  var tick = 0
+  measure("ansi frame 5% changed (240x80)", 250):
+    inc tick
+    discard terminal.draw(proc(f: var Frame) =
+      for y in 0..<f.area.height: f.bufferMut.setString(0, y, screenText[y], initStyle().withFg(ColorKind.Cyan))
+      for i in countup(tick mod 20, f.area.area - 1, 20):
+        f.bufferMut.content[i].setSymbol("#")
+        f.bufferMut.content[i].setFg(indexedColor(tick mod 256)))
+  terminal.restore()
+  output.close()
+  checksum += uint64(getFileSize(path) mod 1_000_003)
+  removeFile(path)
 echo "checksum=", checksum
