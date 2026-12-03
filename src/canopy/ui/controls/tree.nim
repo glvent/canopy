@@ -2,6 +2,7 @@
 import std/[options, sets, strutils]
 
 import "../widgets/block"
+import ../widgets/scroll
 import ./common
 export common, sets, `block`
 
@@ -103,10 +104,9 @@ proc toggle*(state: var TreeState, id: ControlId) =
 
 proc ensureVisible(state: var TreeState, height: int) =
   if height <= 0: return
-  if state.selectedIndex < state.offset: state.offset = state.selectedIndex
-  elif state.selectedIndex >= state.offset+height:
-    state.offset = state.selectedIndex-height+1
-  state.offset = clamp(state.offset, 0, max(0, state.rows.len-height))
+  var scroll = ScrollState(offset: state.offset, contentLength: state.rows.len, viewportLength: height)
+  scroll.reveal(state.selectedIndex, 1)
+  state.offset = scroll.offset
 
 proc render*(w: TreeView, area: Rect, buf: var Buffer, state: var TreeState,
     items: openArray[TreeItem], focused = false) =

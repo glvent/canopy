@@ -98,6 +98,15 @@ and non-finite JSON limitations are in `tools/chart/README.md`.
 half-block borders form a solid panel with soft corners. They are not Ratatui compatibility
 claims; blocks without a fill render exactly as upstream, which the block matrix covers.
 
+## Canopy scroll extension
+
+`canopy/ui/widgets/scroll` adds `ScrollState` (offset, content and viewport length, and
+`follow` for logs that stick to their end) with `reveal`, `toScrollbarState`, and the
+`visibleSlices` and `itemAt` helpers for items of varying height. It is state, not a widget:
+callers draw their own rows. Ratatui has no equivalent, and its `List` and `Table` offsets are
+unchanged. `toScrollbarState` sets the scrollbar's content length to the number of offsets,
+because a Ratatui scrollbar's position runs to `content_length - 1`.
+
 ## Canopy animation extension
 
 `canopy/ui/animation/index` adds native tweens, easing, timelines, analytical springs,

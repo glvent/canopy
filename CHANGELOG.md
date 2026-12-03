@@ -15,6 +15,9 @@ All notable changes to Canopy are recorded here. The format follows
 - `Paragraph.lineCount(width)` and `Paragraph.lineWidth`, with
   `Block.horizontalSpace` and `Block.verticalSpace`, measure a paragraph with
   the same wrapping its `render` uses.
+- `canopy/ui/widgets/scroll`: `ScrollState` with `setExtent`, `scrollBy`, `scrollTo`,
+  `scrollToEnd`, `reveal` and `toScrollbarState`, plus `visibleSlices` and `itemAt` for items
+  of varying height. `TreeView` and `Palette` use `reveal` to keep the selection visible.
 
 ### Fixed
 

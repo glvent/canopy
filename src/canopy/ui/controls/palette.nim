@@ -2,6 +2,7 @@
 import std/[algorithm, options, strutils, unicode]
 
 import "../widgets/block"
+import ../widgets/scroll
 import ./[common, textinput]
 export common, textinput
 
@@ -230,10 +231,10 @@ proc renderControl*(frame: var Frame, fm: var FocusManager, p: Palette, area: Re
     fm.register(state.resultsId, rows, tabStop = false)
     if state.matches.len == 0 and rows.height > 0:
       buf[].writeClipped(rows.x+2, rows.y, "No matching commands", rows.width-2, p.theme.help)
-    if state.selected < state.offset: state.offset = state.selected
-    elif state.selected >= state.offset+rows.height:
-      state.offset = state.selected-rows.height+1
-    state.offset = clamp(state.offset, 0, max(0, state.matches.len-rows.height))
+    var scroll = ScrollState(offset: state.offset, contentLength: state.matches.len,
+      viewportLength: rows.height)
+    scroll.reveal(state.selected, 1)
+    state.offset = scroll.offset
     for row in 0..<rows.height:
       let i = state.offset+row
       if i >= state.matches.len: break
