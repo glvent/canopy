@@ -58,7 +58,11 @@ for file in chosen:
 var exitCodes = newSeq[int](chosen.len)
 var redirected: seq[string]
 for i, command in commands:
-  redirected.add(command & " > " & quoteShell(logs[i]) & " 2>&1")
+  let line = command & " > " & quoteShell(logs[i]) & " 2>&1"
+  # poEvalCommand starts the line through /bin/sh on POSIX but hands it straight to
+  # CreateProcess on Windows, so the redirection needs cmd there. `/s` keeps the inner quotes.
+  when defined(windows): redirected.add("cmd /s /c \"" & line & "\"")
+  else: redirected.add(line)
 discard execProcesses(redirected, options = {poEvalCommand, poUsePath},
   afterRunEvent = proc(index: int, process: Process) =
     exitCodes[index] = process.peekExitCode())
