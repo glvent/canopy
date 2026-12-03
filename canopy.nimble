@@ -13,7 +13,7 @@ task examples, "Compile all examples":
   exec "nim r --path:src tools/tester.nim examples"
 
 task bench, "Run native benchmarks":
-  exec "nim c -r -d:release --path:src benchmarks/benchmarks.nim"
+  exec "nim c -r -d:release --path:src --out:build/benchmarks benchmarks/benchmarks.nim"
   exec "nim c -r -d:release --path:src --out:build/animation_benchmarks benchmarks/animation_benchmarks.nim"
   exec "nim c -r -d:release --path:src --out:build/interaction_benchmarks benchmarks/interaction_benchmarks.nim"
 
