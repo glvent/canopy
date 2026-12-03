@@ -43,6 +43,27 @@ A custom widget implements `render(widget, area: Rect, buffer: var Buffer)`. A s
 
 Backends implement the structural contract in [interfaces](interfaces.md). `TestBackend` records updates, screen cells, cursor and scrollback for deterministic tests. `AnsiBackend` uses native OS terminal modes and ANSI/VT output; see [backend behavior](backends.md).
 
+## Wrapping and scrolling
+
+`canopy/core/text/wrap` is the word wrapper `Paragraph` renders with. `wrap(text, width)` returns
+the rows as styled lines, `wrappedHeight(text, width)` counts them, and `wrapLine` gives each row
+as a `WrappedLine` whose `start` indexes the source graphemes. Pass `trim = false` to keep
+leading whitespace. To size a paragraph before rendering it, use `paragraph.lineCount(width)`
+and `paragraph.lineWidth`; they include the block's borders, title rows and padding, which
+`Block.horizontalSpace` and `Block.verticalSpace` also report.
+
+For views that draw their own rows, such as a log or a chat transcript, keep a `ScrollState`
+from `canopy/ui/widgets/scroll`. Each frame, call `setExtent(contentRows, viewportRows)`, then
+draw the rows that `visibleSlices(heights, state.offset, viewportRows)` yields for items of
+varying height. `itemAt` maps a viewport row back to its item, `reveal(first, length)` scrolls
+the least distance that shows a range, and `toScrollbarState` feeds a `Scrollbar`. A state made
+with `initScrollState(follow = true)` sticks to the end as content grows until the user scrolls
+up, and resumes following when they scroll back down. The showcase Text & color page and Canopy
+Agent's transcript use it.
+
+`initTextArea().withWrap()` soft-wraps a text area with the same wrapper; see
+[text controls](interaction.md#text-controls).
+
 ## Viewports and lower-level rendering
 
 The default viewport fills the screen. `fixedViewport(rect)` renders inside a fixed region. `inlineViewport(height)` reserves rows at the current cursor and supports `insertBefore(height, callback)` for log output above the UI. Construct ANSI with `alternateScreen=false` for fixed or inline views. Scrolling regions preserve the inline display; one-row scrolling-region support follows the upstream VT backend and depends on terminal emulation.
@@ -71,7 +92,7 @@ nim r examples/showcase/showcase.nim
 nim r examples/showcase/showcase.nim --inline
 ```
 
-Switch pages with Tab, Shift-Tab, `1`-`6` or a click on a tab. `t` cycles the accent color
+Switch pages with Tab, Shift-Tab, `1`-`7` or a click on a tab. `t` cycles the accent color
 (blue, magenta, green, red), `m` toggles reduced motion and `q`, Escape or Ctrl-C exits. The bottom line lists each page's own
 keys. The selected tab, list and table selections, badges, key hints and one-row gauges have
 rounded ends in Ghostty, Kitty and WezTerm, which draw the Powerline glyphs themselves; pass
@@ -83,10 +104,13 @@ procedures:
 - Charts (`charts_page.nim`): live Chart, Canvas with a map and layers, BarChart, Sparkline,
   Gauge and LineGauge.
 - Text & color (`text_page.nim`): modifiers, alignment, spans, named, indexed, HSL and HSLuv
-  colors, the detected color depth and Unicode display widths.
+  colors, the detected color depth, Unicode display widths, and word-wrapped notes in a
+  `ScrollState` view with a scrollbar.
 - Motion (`motion_page.nim`): transition effects and directions, timelines, easing and a spring.
 - Jobs (`jobs_page.nim`): simulated jobs with tweened progress and session settings.
 - Input (`input_page.nim`): a log of every key, mouse, paste, focus and resize event.
+- Controls (`controls_page.nim`): a validated form, a tree, a command palette and a dialog,
+  driven by the opt-in interaction layer.
 
 The header shows the cells sent for the last frame. They are counted by
 `recording.nim`, a custom backend that wraps the ANSI backend. `--inline` runs

@@ -1,16 +1,30 @@
 ## Styled text and color: modifiers, alignment, named/indexed/RGB colors, HSL and HSLuv
-## conversions, Unicode display widths and the detected color depth.
-import std/[monotimes, strutils]
+## conversions, Unicode display widths, the detected color depth, and word-wrapped notes in a
+## scroll view.
+import std/[monotimes, options, strutils]
 
 import canopy
 import canopy/runtime/terminal/input
 import common
 
-const help* = "←/→ or wheel: rotate hues"
+const help* = "←/→ or wheel: rotate hues · ↑/↓, wheel or click: notes"
+
+const notes = [
+  "Paragraph, Dialog and TextArea share one word wrapper, so a measured height matches what renders.",
+  "wrap returns the rows as styled lines; wrappedHeight only counts them.",
+  "ScrollState holds the offset, the content and viewport lengths, and follow for logs.",
+  "visibleSlices yields the visible part of each note; itemAt maps a click back to its note.",
+  "reveal scrolls the least distance that shows the selected note.",
+  "Resize the terminal: the notes rewrap and the scrollbar follows.",
+]
 
 var
   hueOffset = 0
   colorHit: Rect
+  notesHit: Rect
+  notesScroll = initScrollState()
+  selectedNote = 0
+  noteHeights: seq[int]
 
 proc modifierText(): Text =
   var lines: seq[Line]
@@ -60,6 +74,42 @@ proc colorText(width: int): Text =
     initSpan(" · colors degrade to fit automatically")]))
   initText(lines)
 
+proc renderNotes(frame: var Frame, area: Rect) =
+  ## Word-wrapped notes of varying height in a scroll view, with a blank row between notes.
+  let box = panel("Wrap + scroll").withPadding(initPadding(1, 1, 0, 0))
+  notesHit = box.inner(area)
+  frame.renderWidget(box, area)
+  if notesHit.width < 4 or notesHit.height < 1: return
+  var rows: seq[seq[Line]]
+  noteHeights.setLen(0)
+  for i, note in notes:
+    let style = if i == selectedNote: accent() else: initStyle()
+    var lines = wrap(initText([initLine([initSpan("• ", muted()), initSpan(note, style)])]),
+      notesHit.width)
+    if i < notes.high: lines.add initLine("")
+    rows.add lines
+    noteHeights.add lines.len
+  var total = 0
+  for h in noteHeights: total += h
+  notesScroll.setExtent(total, notesHit.height)
+  for slice in visibleSlices(noteHeights, notesScroll.offset, notesHit.height):
+    for r in 0..<slice.rows:
+      frame.buffer[].setLine(notesHit.x, notesHit.y + slice.y + r, rows[slice.item][slice.skip + r],
+        notesHit.width)
+  # The scrollbar replaces the panel's right border, as on the Widgets page.
+  var bar = notesScroll.toScrollbarState
+  frame.renderStatefulWidget(initScrollbar().withBeginSymbol(none(string))
+    .withEndSymbol(none(string)).withTrackSymbol("│").withTrackStyle(muted())
+    .withThumbSymbol("┃").withThumbStyle(accent()),
+    initRect(area.x, area.y + 1, area.width, max(0, area.height - 2)), bar)
+
+proc selectNote(index: int) =
+  selectedNote = clamp(index, 0, notes.high)
+  var first = 0
+  for i in 0..<selectedNote: first += noteHeights[i]
+  # Reveal the note's text, not the blank row after it.
+  notesScroll.reveal(first, noteHeights[selectedNote] - int(selectedNote < notes.high))
+
 proc render*(frame: var Frame, area: Rect) =
   let columns = horizontal([fill(3), fill(4), fill(3)]).split(area)
   frame.renderWidget(initParagraph(modifierText())
@@ -73,22 +123,35 @@ proc render*(frame: var Frame, area: Rect) =
   for (label, sample) in [("ASCII", "canopy"), ("Latin", "café"), ("Combining", "é"),
       ("CJK", "世界"), ("Emoji", "🌿"), ("ZWJ", "👩‍💻"), ("Flag", "🇯🇵"), ("Mixed", "a世🌿b")]:
     rows.add(initRow([label, sample, $displayWidth(sample)]))
+  let side = vertical([length(rows.len + 3), fill()]).split(columns[2])
   frame.renderWidget(initTable(rows, [length(9), length(6), length(4)])
     .withHeader(initRow(["Kind", "Text", "Cols"]).withStyle(accent().bold()))
-    .withBlock(panel("Unicode widths")), columns[2])
+    .withBlock(panel("Unicode widths")), side[0])
+  frame.renderNotes(side[1])
 
-  for box in columns: frame.hoverPanel(box)
-  frame.hoverRow(panel("").inner(columns[2]))
+  for box in [columns[0], columns[1], side[0], side[1]]: frame.hoverPanel(box)
+  frame.hoverRow(panel("").inner(side[0]))
 
 proc handle*(event: input.Event): bool =
   let delta = event.wheel(colorHit)
   if delta != 0:
     hueOffset = (hueOffset + delta * 15 + 360) mod 360
     return true
+  let notesDelta = event.wheel(notesHit)
+  if notesDelta != 0:
+    notesScroll.scrollBy(notesDelta * 2)
+    return true
+  let click = event.leftClick
+  if click.isSome and notesHit.contains(click.get):
+    let hit = itemAt(noteHeights, notesScroll.offset, click.get.y - notesHit.y)
+    if hit.isSome: selectNote(hit.get.item)
+    return true
   if not event.isPress: return false
   case event.key.code
   of KeyCode.Left: hueOffset = (hueOffset + 345) mod 360
   of KeyCode.Right: hueOffset = (hueOffset + 15) mod 360
+  of KeyCode.Up: selectNote(selectedNote - 1)
+  of KeyCode.Down: selectNote(selectedNote + 1)
   else: return false
   true
 
