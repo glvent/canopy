@@ -84,6 +84,22 @@ when defined(windows):
       EnableEchoInput)) or EnableWindowInput or EnableVirtualTerminalInput
 
   suite "Windows console integration":
+    test "the waker is an event object that wake signals and drain resets":
+      var waker = initWaker()
+      try:
+        let handle = waker.wakeHandle
+        check handle != 0
+        check waitForSingleObject(handle, 0) == WAIT_TIMEOUT
+        waker.wake(); waker.wake()
+        check waitForSingleObject(handle, 0) == WAIT_OBJECT_0
+        check waker.drain()
+        check waitForSingleObject(handle, 0) == WAIT_TIMEOUT
+        check not waker.drain()
+      finally:
+        waker.close()
+      check not waker.isOpen and waker.wakeHandle == 0 and not waker.drain()
+      check Waker().wakeHandle == 0
+
     test "ANSI raw mode changes native modes and restores them exactly":
       withConsole:
         let originalInput = console.input.mode
