@@ -149,9 +149,8 @@ and inject a key through `WriteConsoleInputW`; all four subsequent Windows CI jo
   disabled imports the installed rendering and input modules and renders
   successfully. Installed sources include `canopy/THIRD_PARTY_NOTICES.txt`;
   runtime and normal tests need no Rust or Python.
-- `nimble docs` generates one API tree under `build/docs`, with a landing page and an
-  index of every module, and fails on any documentation warning. The docs workflow
-  publishes it to https://glvent.github.io/Canopy/. Guide, migration, backend/input documentation,
+- `nimble docs` generates the rendering-module API and the explicitly separate
+  input API under `build/docs`. Guide, migration, backend/input documentation,
   API inventory and parity checklist are checked in.
 - Release-mode ARC and ORC benchmark workloads complete with matching checksum
   `90160057`. Timings are recorded as local measurements without a comparative

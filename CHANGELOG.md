@@ -48,11 +48,12 @@ All notable changes to Canopy are recorded here. The format follows
 - On Windows, `poll` waits on the console and an attached waker together, so a wake ends the
   wait at once instead of within 50 ms. Console records without a character, such as focus,
   key-up and modifier records, no longer block a poll or end a timed one early, and `poll`
-  compares the console size as soon as a buffer-size record arrives. While `mouseCapture` is on, the console's
-  quick-edit mode is off, so clicks reach the application; `restore` turns it back on.
+  compares the console size as soon as a buffer-size record arrives. While `mouseCapture` is
+  on, the console's quick-edit mode is off, so clicks reach the application; `restore` turns
+  it back on.
 - `nimble docs` builds one tree under `build/docs` with a landing page, every opt-in module
-  and an index of all of them, and fails on any documentation warning. The API documentation
-  is published to https://glvent.github.io/Canopy/ from `main` and version tags.
+  and an index of all of them, and fails on any documentation warning. A docs workflow
+  builds it on every push and publishes `main` to https://glvent.github.io/Canopy/.
 - `standardKeymap` gains the `checkbox`, `radio`, `select`, `menu` and `split` contexts. A custom
   keymap that reuses those context names should check them with `conflicts`.
 
