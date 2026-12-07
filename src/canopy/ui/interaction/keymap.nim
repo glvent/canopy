@@ -37,6 +37,11 @@ const
   DialogContext* = "dialog"
   ButtonContext* = "button"
   FormContext* = "form"
+  CheckboxContext* = "checkbox"
+  RadioContext* = "radio"
+  SelectContext* = "select"
+  MenuContext* = "menu"
+  SplitContext* = "split"
   GlobalContext* = "global"
     ## Application bindings that stay active while a modal is open.
   AppContext* = "app"
@@ -338,6 +343,15 @@ const
   ButtonPress* = ActionId("button.press")
   FormSubmit* = ActionId("form.submit")
   FormReset* = ActionId("form.reset")
+  CheckboxToggle* = ActionId("checkbox.toggle")
+  RadioSelect* = ActionId("radio.select")
+    ## Emitted by a radio group when its selection changes.
+  SelectOpen* = ActionId("select.open")
+  SelectChoose* = ActionId("select.choose")
+    ## Emitted by a select when its value changes.
+  MenuDismiss* = ActionId("menu.dismiss")
+  SplitShrink* = ActionId("split.shrink")
+  SplitGrow* = ActionId("split.grow")
 
 proc defaultKeymap*(): Keymap =
   ## Standard bindings. Ctrl+C is left to the application. Copy is Ctrl+Insert, cut Ctrl+X,
@@ -410,6 +424,18 @@ proc defaultKeymap*(): Keymap =
   add ButtonContext, "enter", ButtonPress
   add ButtonContext, "space", ButtonPress
   add FormContext, "enter", FormSubmit
+  add CheckboxContext, "space", CheckboxToggle
+  add RadioContext, "left", ListPrevious, true
+  add RadioContext, "right", ListNext, true
+  add SelectContext, "enter", SelectOpen
+  add SelectContext, "space", SelectOpen
+  add SelectContext, "alt+down", SelectOpen
+  add MenuContext, "escape", MenuDismiss
+  add MenuContext, "space", ListActivate
+  add SplitContext, "left", SplitShrink, true
+  add SplitContext, "up", SplitShrink, true
+  add SplitContext, "right", SplitGrow, true
+  add SplitContext, "down", SplitGrow, true
 
 let standardKeymap* = defaultKeymap()
   ## Shared default bindings. Copy it (`var keys = standardKeymap`) to customize.

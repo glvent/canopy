@@ -19,6 +19,14 @@ All notable changes to Canopy are recorded here. The format follows
 - `mouseEvent` and `pasteEvent` construct events; `rowText`, `rows` and `findText` read a
   `Buffer` as the terminal shows it. `import canopy` exports these three names, so a project
   helper with the same name and signature becomes ambiguous: rename it or qualify the call.
+- `Checkbox` and `RadioGroup` controls in `canopy/ui/controls/checkbox`, exported by
+  `canopy/ui/controls/index`, with the `checkbox` and `radio` keymap contexts and the
+  `checkbox.toggle` and `radio.select` actions.
+
+### Changed
+
+- `standardKeymap` gains the `checkbox`, `radio`, `select`, `menu` and `split` contexts. A custom
+  keymap that reuses those context names should check them with `conflicts`.
 
 ## [0.2.0] - 2026-12-03
 

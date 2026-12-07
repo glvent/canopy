@@ -26,6 +26,7 @@ lifecycle. Nothing here reads input or draws on its own.
 | `ui/controls/editing` | Grapheme boundaries, word classes, input sanitizing, undo history |
 | `ui/controls/textinput`, `textarea` | Single-line and multiline editors |
 | `ui/controls/common` | `ControlTheme`, `defaultTheme`, `controlTheme(colors)`, `drawInteractive`, `Button` |
+| `ui/controls/checkbox` | `Checkbox` and `RadioGroup` |
 | `ui/controls/form` | Labeled fields, validation, submit/reset |
 | `ui/controls/palette` | Command registry, fuzzy ranking, modal palette |
 | `ui/controls/tree` | Application-owned tree data, tree state and view |
@@ -232,8 +233,8 @@ Key sequences (chords of chords) and configuration files are not supported.
 
 ### Default bindings
 
-`text` bindings also apply in text areas, after `textarea`. The palette also
-uses `list` navigation. Editing and navigation bindings repeat.
+`text` bindings also apply in text areas, after `textarea`. The palette, radio
+groups, menus and selects also use `list` navigation. Editing and navigation bindings repeat.
 
 | Context | Action | Keys |
 | --- | --- | --- |
@@ -291,6 +292,14 @@ uses `list` navigation. Editing and navigation bindings repeat.
 | `dialog` | `focus.next` | `Right` |
 | `button` | `button.press` | `Enter`, `Space` |
 | `form` | `form.submit` | `Enter` |
+| `checkbox` | `checkbox.toggle` | `Space` |
+| `radio` | `list.previous` | `Left` |
+| `radio` | `list.next` | `Right` |
+| `select` | `select.open` | `Enter`, `Space`, `Alt+Down` |
+| `menu` | `menu.dismiss` | `Esc` |
+| `menu` | `list.activate` | `Space` |
+| `split` | `split.shrink` | `Left`, `Up` |
+| `split` | `split.grow` | `Right`, `Down` |
 
 ## Text controls
 
@@ -369,11 +378,25 @@ always byte offsets on grapheme boundaries.
 - **Button** (`ButtonState`, `Button`): Enter, Space, or a left click released
   over it returns `button.press`. Focus shows `▸ label ◂`, not only color.
 
+## Choice controls
+
+- **Checkbox** (`CheckboxState`, `Checkbox`): draws `[x] label` or
+  `[ ] label`, after the theme marker when focused. Space, or a left click
+  released over it, flips `checked` and returns `checkbox.toggle` with the
+  checkbox ID as subject.
+- **RadioGroup** (`RadioGroupState`, `RadioGroup`): one choice among
+  `options`, drawn `(•) chosen` and `( ) other`, one per row (`Vertical`) or
+  on one row (`Horizontal`). Up/Down, Left/Right, Home and End move the
+  choice; a left press on an option chooses it. A change returns
+  `radio.select` with the group ID as subject. `size` gives the cells the
+  group needs.
+
 ## Limitations
 
 - No IME composition events: the parser delivers committed text only.
 - No system clipboard; copy and cut use `state.clipboard`. Masked fields never
   copy or cut.
 - Validators are synchronous. Async checks set `setExternalError` later.
-- Text areas do not soft-wrap; long lines scroll horizontally.
+- Soft wrap in text areas (`wrap`) breaks at word boundaries only; there is no
+  hyphenation.
 - Keymaps have no multi-chord sequences or configuration file format.

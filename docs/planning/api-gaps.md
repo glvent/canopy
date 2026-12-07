@@ -209,6 +209,12 @@ in-process application tests, with `App`. `test` gains `rowText`, `rows` and `fi
 reading a buffer, and `events` gains `mouseEvent` and `pasteEvent`. Ratatui has no input source;
 these are extensions, not compatibility claims.
 
+## Canopy choice controls
+
+`canopy/ui/controls/checkbox` adds `Checkbox` and `RadioGroup`, which follow the `Button`
+pattern: application-owned state, a per-frame widget and `handle` returning an `EventResult`.
+Ratatui has no interactive controls; these are extensions, not compatibility claims.
+
 ## Canopy animation extension
 
 `canopy/ui/animation/index` adds native tweens, easing, timelines, analytical springs,
