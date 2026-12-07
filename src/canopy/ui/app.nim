@@ -16,9 +16,16 @@
 ## ```
 ##
 ## The event source is duck-typed: anything with `poll(source, timeoutMs): Option[Event]` works.
-## When it has an `eof` field, `next` copies it into `done`; when it has `inputClock(source):
-## MonoTime`, `App` reads time from it instead of `getMonoTime()`, so tests can run on a fake
-## clock.
+## When it has an exported `eof` field, `next` copies it into `done`; when it has
+## `inputClock(source): MonoTime` taking the source by value (not `var`), `App` reads time from
+## it instead of `getMonoTime()`, so tests can run on a fake clock. Both are detected with
+## `compiles`, so a private `eof` or a `var` `inputClock` is silently ignored: a loop over such a
+## source never ends, or runs on the real clock.
+##
+## `Animator.advance` raises when time goes backwards, and `initApp` advances the animator to the
+## source's clock. A fake clock runs ahead of real time, so an animator one `App` drove on a fake
+## clock cannot be reused with a source that starts at `getMonoTime()`: use a fresh animator, or
+## start the second source where the first one stopped.
 import std/[monotimes, options]
 
 import ../runtime/terminal/index as terminal
