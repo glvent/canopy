@@ -178,6 +178,7 @@ proc runLoop*[B, S](app: var App[B, S]) =
     inc frames
     # A wake only means the jobs worker ticked; `next` returns none and the next pass picks it up.
     let event = app.next(timeout)
+    controls_page.eventTime(app.now)
     if event.isSome and not handleEvent(event.get): break
 
 proc run() =

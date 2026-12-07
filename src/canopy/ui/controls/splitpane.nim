@@ -102,6 +102,10 @@ proc handle*(state: var SplitPaneState, route: Route,
     if action == some(SplitShrink): return state.moveTo(state.position - state.step)
     if action == some(SplitGrow): return state.moveTo(state.position + state.step)
   of EventKind.Mouse:
+    # Legacy X10 mouse reports carry no button on release, so any release ends a drag.
+    if event.mouse.kind == MouseEventKind.Up and state.dragging:
+      state.dragging = false
+      return consumed()
     if event.mouse.button != some(MouseButton.Left): return
     let at = event.mousePosition
     case event.mouse.kind
@@ -114,9 +118,5 @@ proc handle*(state: var SplitPaneState, route: Route,
         else: at.y - state.area.y
       result = state.moveTo(offset)
       result.consumed = true
-    of MouseEventKind.Up:
-      if state.dragging:
-        state.dragging = false
-        return consumed()
     else: discard
   else: discard

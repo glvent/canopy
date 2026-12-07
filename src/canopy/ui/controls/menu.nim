@@ -165,11 +165,13 @@ proc handle*(state: var MenuState, fm: var FocusManager, route: Route,
         return consumed()
       return consumed(false)
     of MouseEventKind.Down:
-      state.pressSeen = true
+      # Only a left click picks an item; other buttons still count as a press inside the menu.
+      state.pressSeen = event.mouse.button == some(MouseButton.Left)
       if i >= 0 and state.items[i].enabled: state.selected = i
       return consumed()
     of MouseEventKind.Up:
-      if state.pressSeen and i >= 0 and state.items[i].enabled:
+      if state.pressSeen and event.mouse.button == some(MouseButton.Left) and i >= 0 and
+          state.items[i].enabled:
         state.selected = i
         return state.activate(fm)
       return consumed(false)

@@ -67,6 +67,10 @@ suite "split pane":
     discard app.dispatch(mouse(MouseEventKind.Up, 12, 1))
     check not app.split.dragging
     check app.split.position == 12
+    # A legacy release with no button still ends the drag.
+    discard app.dispatch(mouse(MouseEventKind.Down, 12, 1))
+    check app.dispatch(mouse(MouseEventKind.Up, 12, 1, none(MouseButton))).consumed
+    check not app.split.dragging
 
   test "a disabled split ignores input":
     var term = initTerminal(initTestBackend(20, 3))

@@ -90,6 +90,10 @@ suite "menu":
     check app.menu.selected == 2
     discard app.dispatch(mouse(MouseEventKind.Down, 4, 5))
     check app.menu.selected == 2 # disabled item is not selectable
+    discard app.dispatch(mouse(MouseEventKind.Down, 4, 6, some(MouseButton.Right)))
+    let right = app.dispatch(mouse(MouseEventKind.Up, 4, 6, some(MouseButton.Right)))
+    check right.action.isNone and app.menu.isOpen
+    discard app.dispatch(mouse(MouseEventKind.Down, 4, 6))
     let up = app.dispatch(mouse(MouseEventKind.Up, 4, 6))
     check up.action == some(actionId("file.save"))
 

@@ -226,6 +226,11 @@ proc handle*(event: input.Event): bool =
   fm.focused.isSome and event.key.text.len > 0 and
     (event.key.modifiers * {KeyModifier.Control, KeyModifier.Alt}) == {}
 
+proc eventTime*(now: MonoTime) =
+  ## Sets the clock toasts are timed from to the time of the event about to be handled; the
+  ## clock `update` set before the wait is stale after an idle stretch.
+  clock = now
+
 proc update*(now: MonoTime, active: bool): int =
   ## Asks for a redraw after a focus change or when a toast expires, and wakes for the next one.
   clock = now

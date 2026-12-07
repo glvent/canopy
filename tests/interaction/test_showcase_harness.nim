@@ -68,6 +68,11 @@ suite "showcase harness":
       expectText("[x] Reduced motion")
       check shown("Reduced motion on") == 2
       check animator.reducedMotion
+      # A toast pushed by the first event after an idle stretch is timed from that event, not
+      # from the redraw before the wait. The checkbox kept focus from its click.
+      events.typeText(" ", afterMs = 10_000)
+      step(app, events)
+      check shown("Reduced motion off") == 2
       let accent = screen.findText("Blue   ").get
       events.click(accent.x, accent.y)
       step(app, events)
