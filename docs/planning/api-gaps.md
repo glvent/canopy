@@ -215,6 +215,12 @@ these are extensions, not compatibility claims.
 pattern: application-owned state, a per-frame widget and `handle` returning an `EventResult`.
 Ratatui has no interactive controls; these are extensions, not compatibility claims.
 
+## Canopy menu and select
+
+`canopy/ui/controls/menu` adds a modal popup and context menu over palette `Command` values, and
+`select` a dropdown select built on it. Ratatui has no menus; these are extensions, not
+compatibility claims.
+
 ## Canopy animation extension
 
 `canopy/ui/animation/index` adds native tweens, easing, timelines, analytical springs,

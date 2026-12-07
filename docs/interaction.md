@@ -27,6 +27,7 @@ lifecycle. Nothing here reads input or draws on its own.
 | `ui/controls/textinput`, `textarea` | Single-line and multiline editors |
 | `ui/controls/common` | `ControlTheme`, `defaultTheme`, `controlTheme(colors)`, `drawInteractive`, `Button` |
 | `ui/controls/checkbox` | `Checkbox` and `RadioGroup` |
+| `ui/controls/menu`, `select` | Popup and context menu, dropdown select |
 | `ui/controls/form` | Labeled fields, validation, submit/reset |
 | `ui/controls/palette` | Command registry, fuzzy ranking, modal palette |
 | `ui/controls/tree` | Application-owned tree data, tree state and view |
@@ -390,6 +391,22 @@ always byte offsets on grapheme boundaries.
   choice; a left press on an option chooses it. A change returns
   `radio.select` with the group ID as subject. `size` gives the cells the
   group needs.
+- **Menu** (`MenuState`, `Menu`): a modal list of palette `Command` values.
+  `open(fm, anchor)` places it below the anchor rectangle, or above when there
+  is more room there, shifted left to stay inside the bounds passed to
+  `renderControl`; `openAt(fm, position)` opens a context menu at a point.
+  Up/Down, Home/End and PageUp/PageDown move over enabled items; Enter, Space,
+  or a release over an enabled item after a press inside the menu closes it and
+  returns the item's action with its ID as subject. The release of the press
+  that opened a context menu does not activate. Escape or a press outside
+  returns `menu.dismiss`. Focus returns to the control focused before opening.
+  Render the menu after everything it covers.
+- **Select** (`SelectState`, `Select`): a one-line `label ▾` control over
+  `options`. While closed, Up/Down/Home/End change the value directly, and
+  Enter, Space, Alt+Down or a left press opens a dropdown menu below it.
+  Choosing an option closes the menu and returns `select.choose` with the
+  select ID as subject, `changed` when the value differs. Call
+  `renderDropdown` after everything the dropdown covers.
 
 ## Limitations
 

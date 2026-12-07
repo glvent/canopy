@@ -22,6 +22,10 @@ All notable changes to Canopy are recorded here. The format follows
 - `Checkbox` and `RadioGroup` controls in `canopy/ui/controls/checkbox`, exported by
   `canopy/ui/controls/index`, with the `checkbox` and `radio` keymap contexts and the
   `checkbox.toggle` and `radio.select` actions.
+- `Menu` and `Select` controls in `canopy/ui/controls/menu` and `select`: a modal popup or
+  context menu of palette commands, placed below or above its anchor, and a dropdown select
+  built on it, with the `menu` and `select` keymap contexts and the `menu.dismiss`,
+  `select.open` and `select.choose` actions.
 
 ### Changed
 
