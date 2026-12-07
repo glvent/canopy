@@ -29,6 +29,12 @@ jobs:
           restore-keys: nimcache-${{ runner.os }}-${{ matrix.nim }}-${{ matrix.mm }}-
       - run: nim r --mm:${{ matrix.mm }} tools/tester.nim
       - run: nim r --mm:${{ matrix.mm }} tools/tester.nim examples
+      # Drives Canopy Agent through every UI path in a pseudo-terminal. The harness needs POSIX
+      # PTYs, so Windows skips it; orc is Nim 2's default manager, so one leg per version is enough.
+      - name: Canopy Agent PTY test
+        if: runner.os != 'Windows' && matrix.mm == 'orc'
+        shell: bash
+        run: scripts/agent.sh test
 
   benchmarks:
     # Shared runners are too noisy to gate on; the numbers are kept for comparison by hand.

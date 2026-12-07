@@ -103,7 +103,7 @@ frame.renderWidget(initParagraph(initLine([initSpan("Nim docs", docs)])), area)
 
 `Terminal` forwards four more calls to backends that have them and ignores them otherwise, so a custom backend needs none of them. `setCursorStyle(CursorStyle.SteadyBar)` sets the cursor shape, `setTitle("Notes")` sets the window title, and `copyToClipboard(text)` sets the system clipboard through OSC 52, which the terminal may refuse or cap in size; nothing can read the clipboard back. `AnsiBackend.restore` returns the cursor to the user's shape and pops the title it saved before the first `setTitle`. `write(bytes)` sends raw output such as Kitty graphics; with synchronized output it opens the update that the next flush closes, so bytes written just before `draw` appear in the same paint as the frame. All of them reach the terminal with the next flush, which every draw ends with.
 
-`canopy/runtime/terminal/graphics` builds Kitty graphics commands for images that sit in cells, and does no I/O itself. `transmitImage(id, pixels, width, height)` uploads RGB, RGBA or PNG data in 4096-byte chunks and creates a virtual placement; cells holding `ImagePlaceholder` with `placeholderStyle(id)` then show it, so the image moves, clips and disappears with them. `deleteImage(id)` frees it. Every command sets `q=2`, so the terminal sends no reply. Send them with `terminal.write`, and check `queryCapabilities(...).kittyGraphics` first, because other terminals print the placeholders as unknown characters. `examples/shared/kitty_corners.nim` uses them for the rounded buttons in the showcase and the prompt panel in Canopy Agent.
+`canopy/runtime/terminal/graphics` builds Kitty graphics commands for images that sit in cells, and does no I/O itself. `transmitImage(id, pixels, width, height)` uploads RGB, RGBA or PNG data in 4096-byte chunks and creates a virtual placement; cells holding `ImagePlaceholder` with `placeholderStyle(id)` then show it, so the image moves, clips and disappears with them. `deleteImage(id)` frees it. Every command sets `q=2`, so the terminal sends no reply. Send them with `terminal.write`, and check `queryCapabilities(...).kittyGraphics` first, because other terminals print the placeholders as unknown characters. `examples/shared/kitty_corners.nim` uses them for the rounded buttons in the showcase.
 
 ```nim
 import canopy/runtime/terminal/graphics
@@ -171,10 +171,19 @@ The header shows the cells sent for the last frame. They are counted by
 above it.
 
 `examples/agent/` is a second, standalone app: Canopy Agent, a scripted AI coding-agent
-harness with a streaming transcript, expandable tool calls with diffs, permission dialogs, a
-command palette (Ctrl-P) and a side panel for the plan, context use and touched files. It runs
-offline and never touches files. Start it with `scripts/agent.sh`; `--autoplay` starts the first
-scenario at once, and `--reduced-motion`, `--round` and `--square` work as in the showcase.
+harness in one centered column: a streaming transcript, expandable tool calls with diffs,
+permission dialogs that preview each change, a prompt box and a one-line status row with the
+phase, plan progress, context use and key hints. It plays nine scripted runs, from fixing a
+failing test to profiling an endpoint, reading a failed CI log and drafting release notes. The
+welcome screen numbers each prompt, and keys 1 to 9 run one while the prompt is empty. Ctrl+P
+opens the command palette, which has a `Run:` command for each scenario; Ctrl+O expands or
+collapses every tool call; Ctrl+B shows a side panel with the plan, context meter and touched
+files in terminals at least 110 columns wide. It runs offline and never touches files. Start it
+with `scripts/agent.sh`; `--autoplay` starts the first scenario at once, and `--reduced-motion`
+works as in the showcase.
+`scripts/agent.sh test` builds the agent and runs `tools/agent/pty_test.py`, which drives every
+scenario, dialog, palette command, transcript key and resize in a pseudo-terminal on Linux and
+macOS. `-k NAME` picks cases, `--list` lists them and `-v` prints each final screen.
 
 `nimble docs` builds browsable API documentation under `build/docs`. [Migration](migration.md), [input](input.md), [parity](parity.md), and [reference regeneration](reference.md) provide additional details.
 ## Optional animation

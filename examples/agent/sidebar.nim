@@ -1,11 +1,11 @@
-## The side panel: the agent's plan, context use, token rate, touched files and session stats.
+## The side panel: the agent's plan, context use and touched files. Hidden until asked for.
 import std/strutils
 
 import canopy
 import canopy/ui/animation/index as animation
 import style, session
 
-const width* = 34
+const width* = 32
 
 proc planRows(s: Session): seq[seq[Span]] =
   if s.plan.len == 0:
@@ -40,7 +40,7 @@ proc renderBar(frame: var Frame, area: Rect, ratio: float) =
     frame.buffer[].setStringn(area.x + x, area.y, "━", 1, style)
 
 proc heading(frame: var Frame, x, y, width: int, title: string, detail = "") =
-  var spans = @[initSpan(title.toUpperAscii, muted().bold())]
+  var spans = @[initSpan(title, muted().bold())]
   if detail.len > 0: spans.add(initSpan(" " & detail, faintStyle()))
   frame.buffer[].setLine(x, y, initLine(spans), width)
 
@@ -67,23 +67,14 @@ proc render*(frame: var Frame, area: Rect, s: Session, contextRatio: float) =
     y += shown
 
   section("Context", ""):
-    if inner.bottom - y >= 3:
+    if inner.bottom - y >= 2:
       let used = s.contextUsed
       frame.renderLines(initRect(inner.x, y, inner.width, 1), @[rightAligned(
-        @[initSpan(formatCount(used), fg(scheme.text).bold()), initSpan(" / " &
+        @[initSpan(formatCount(used), fg(scheme.text)), initSpan(" / " &
           formatCount(contextLimit), faintStyle())],
-        @[initSpan($int(contextRatio * 100 + 0.5) & "%", accent())], inner.width)])
+        @[initSpan($int(contextRatio * 100 + 0.5) & "%", muted())], inner.width)])
       frame.renderBar(initRect(inner.x, y + 1, inner.width, 1), contextRatio)
-      let rate = @[initSpan("tokens/s ", faintStyle()),
-        initSpan(align($(s.tokenSamples[^1] * 1000 div 400), 3), muted())]
-      let sparkWidth = max(0, inner.width - spansWidth(rate) - 2)
-      var peak = 1
-      for v in s.tokenSamples: peak = max(peak, v)
-      frame.renderWidget(initSparkline(s.tokenSamples).withStyle(fg(accentColor()).dim())
-        .withMax(uint64(max(peak, 30))), initRect(inner.x, y + 2, sparkWidth, 1))
-      frame.renderLines(initRect(inner.right - spansWidth(rate), y + 2, spansWidth(rate), 1),
-        @[rate])
-      y += 3
+      y += 2
 
   var fileLines: seq[seq[Span]]
   for file in s.files:
@@ -98,18 +89,3 @@ proc render*(frame: var Frame, area: Rect, s: Session, contextRatio: float) =
     let shown = min(min(fileLines.len, 6), max(0, inner.bottom - y))
     frame.renderLines(initRect(inner.x, y, inner.width, shown), fileLines)
     y += shown
-
-  let approve = if s.autoApprove: @[initSpan("on", fg(scheme.warning).bold())]
-    else: @[initSpan("ask", muted())]
-  section("Session", ""):
-    let info = initRect(inner.x, y, inner.width, max(0, inner.bottom - y))
-    frame.renderLines(info, @[
-      rightAligned(@[initSpan("Model", faintStyle())],
-        @[initSpan(models[s.model][0], fg(scheme.text))], info.width),
-      rightAligned(@[initSpan("Tools run", faintStyle())], @[initSpan($s.toolsRun, fg(scheme.text))],
-        info.width),
-      rightAligned(@[initSpan("Tokens", faintStyle())], @[initSpan(formatCount(s.tokensIn) &
-        " in · " & formatCount(s.tokensOut) & " out", fg(scheme.text))], info.width),
-      rightAligned(@[initSpan("Cost", faintStyle())], @[initSpan("$" &
-        formatFloat(s.cost, ffDecimal, 3), fg(scheme.text))], info.width),
-      rightAligned(@[initSpan("Auto-approve", faintStyle())], approve, info.width)])

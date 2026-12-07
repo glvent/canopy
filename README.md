@@ -82,7 +82,8 @@ beyond two thread-local tables, the layout cache and the hyperlink URLs. Focused
   `nimble docs` builds the API documentation.
 - `nim r examples/showcase/showcase.nim`, in a terminal of at least 80×24, tours every widget,
   style, layout, animation, input and control. `scripts/agent.sh` runs Canopy Agent, a scripted
-  coding-agent harness built with Canopy.
+  coding-agent harness built with Canopy, and `scripts/agent.sh test` drives it through every UI
+  path in a pseudo-terminal.
 - `nimble test` runs the tests, `nimble examples` compiles the examples, and `nimble bench` runs
   the recorded benchmark workloads.
 - [CHANGELOG](CHANGELOG.md), [milestones](docs/planning/milestones.md),

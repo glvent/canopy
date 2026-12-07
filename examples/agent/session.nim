@@ -12,7 +12,6 @@ const
   streamRate = 180.0 ## Characters per second while the reply streams.
   thoughtRate = 140.0
   stepGapMs = 260 ## Pause between steps, so a run reads as work rather than a dump.
-  sampleMs = 400 ## Width of one bar in the token-rate sparkline.
   models* = [("canopy-large", 15.0), ("canopy-swift", 3.0), ("canopy-mini", 0.8)]
     ## Made-up model names with a price per million output tokens.
 
@@ -45,9 +44,6 @@ type
     model*: int
     files*: seq[FileChange]
     tokensIn*, tokensOut*: int
-    tokenSamples*: seq[int] ## Output tokens per sample window, newest last.
-    sampleStart: MonoTime
-    sampleTokens: float
     pendingTokens: float
     started*: MonoTime ## Start of the session, for the header clock.
     runStarted: MonoTime
@@ -61,8 +57,7 @@ func cost*(s: Session): float =
   float(s.tokensOut) * models[s.model][1] / 1e6 + float(s.tokensIn) * models[s.model][1] / 5e6
 
 proc initSession*(now: MonoTime): Session =
-  Session(title: "New session", started: now, sampleStart: now,
-    tokenSamples: newSeq[int](32))
+  Session(title: "New session", started: now)
 
 func lastEntry(s: var Session): var Entry = s.entries[^1]
 
@@ -78,16 +73,7 @@ proc countTokens(s: var Session, output: float, input = 0) =
   s.pendingTokens -= float(whole)
   s.tokensOut += whole
   s.runTokens += whole + input
-  s.sampleTokens += float(whole)
   s.tokensIn += input
-
-proc sample(s: var Session, now: MonoTime) =
-  ## Rolls the sparkline forward one bar per elapsed sample window.
-  while (now - s.sampleStart).inMilliseconds >= sampleMs:
-    s.tokenSamples.delete(0)
-    s.tokenSamples.add(int(s.sampleTokens))
-    s.sampleTokens = 0
-    s.sampleStart = s.sampleStart + initDuration(milliseconds = sampleMs)
 
 func utf8Boundary(text: string, index: int): int =
   ## Moves `index` forward to the start of a UTF-8 sequence, so a reveal never splits one.
@@ -228,7 +214,6 @@ proc awaiting*(s: Session): Option[Step] =
 
 proc update*(s: var Session, now: MonoTime): int =
   ## Advances the run to `now`. Returns milliseconds until the next change, or -1 when idle.
-  s.sample(now)
   if not s.running:
     return -1
   let elapsed = int((now - s.phaseStart).inMilliseconds)

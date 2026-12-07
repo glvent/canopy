@@ -23,7 +23,10 @@ type
     entries: seq[seq[Row]] ## Each entry's rows, after the blank row that separates it.
     heights: seq[int] ## Row count of each entry.
 
-const outputLimit = 12 ## Output lines shown before "… N more lines".
+const
+  outputLimit = 12 ## Output lines shown before "… N more lines".
+  gutter = "  ⎿ " ## Leads the first line of a tool's or thought's body.
+  indent = "    " ## Leads the lines after it.
 
 func initTranscript*(): Transcript = Transcript(scroll: initScrollState(follow = true),
   selected: -1)
@@ -98,12 +101,6 @@ func toolName(kind: ToolKind): string =
   of ToolKind.Edit: "Edit"
   of ToolKind.Write: "Write"
 
-proc toolColor(kind: ToolKind): Color =
-  case kind
-  of ToolKind.Read, ToolKind.Search, ToolKind.List: scheme.info
-  of ToolKind.Shell: scheme.warning
-  of ToolKind.Edit, ToolKind.Write: accentColor()
-
 func expandable(entry: Entry): bool =
   case entry.kind
   of EntryKind.Tool: entry.status in {ToolStatus.Done, ToolStatus.Failed} and
@@ -138,8 +135,8 @@ proc toolRows(rows: var seq[Row], entry: Entry, width: int, selected: bool) =
     right.add(initSpan(if entry.expanded: "  ▾" else: "  ▸", faintStyle()))
   let name = toolName(step.tool)
   var left = @[initSpan(glyph & " ", fg(glyphColor).bold()),
-    initSpan(name, (if entry.status == ToolStatus.Denied: faintStyle()
-      else: fg(toolColor(step.tool))).bold()), initSpan("  ")]
+    initSpan(name, (if entry.status == ToolStatus.Denied: faintStyle() else: muted()).bold()),
+    initSpan("  ")]
   let room = width - spansWidth(left) - spansWidth(right) - 1
   let targetStyle = if entry.status == ToolStatus.Denied: faintStyle().crossedOut()
     else: fg(scheme.text)
@@ -150,21 +147,20 @@ proc toolRows(rows: var seq[Row], entry: Entry, width: int, selected: bool) =
   let fill = if selected: some(scheme.raisedSurface) else: none(Color)
   rows.add(left, header = true, fill = fill)
 
-  let rule = initSpan("  │ ", faintStyle())
+  let elbow = initSpan(gutter, faintStyle())
   case entry.status
   of ToolStatus.Awaiting:
-    rows.add(@[initSpan("  ╰ ", faintStyle()), initSpan("Waiting for your approval",
-      fg(scheme.warning))])
+    rows.add(@[elbow, initSpan("Waiting for your approval", fg(scheme.warning))])
     return
   of ToolStatus.Running, ToolStatus.Pending:
-    rows.add(@[initSpan("  ╰ ", faintStyle())] &
+    rows.add(@[elbow] &
       shimmer(if step.tool == ToolKind.Shell: "Running…" else: "Working…", scheme.muted))
     return
   of ToolStatus.Denied:
-    rows.add(@[initSpan("  ╰ ", faintStyle()), initSpan("Denied", faintStyle())])
+    rows.add(@[elbow, initSpan("Denied", faintStyle())])
     return
   of ToolStatus.Interrupted:
-    rows.add(@[initSpan("  ╰ ", faintStyle()), initSpan("Interrupted", fg(scheme.warning))])
+    rows.add(@[elbow, initSpan("Interrupted", fg(scheme.warning))])
     return
   else: discard
   if not entry.expanded: return
@@ -172,31 +168,31 @@ proc toolRows(rows: var seq[Row], entry: Entry, width: int, selected: bool) =
     let numberWidth = 4
     for line in step.diff:
       if line.sign == '@':
-        rows.add(@[initSpan("  ", faintStyle()), initSpan(clip(line.text, width - 2),
-          fg(scheme.info).dim())])
+        rows.add(@[initSpan(indent), initSpan(clip(line.text, width - 4), fg(scheme.info).dim())])
         continue
       let number = if line.number > 0: align($line.number, numberWidth) else: repeat(' ', numberWidth)
       let (fill, style) = case line.sign
         of '+': (some(addBg), fg(addFg))
         of '-': (some(delBg), fg(delFg))
         else: (none(Color), muted())
-      let text = clip(line.text, max(1, width - numberWidth - 6))
-      rows.add(@[initSpan("  "), initSpan(number, faintStyle()),
+      let text = clip(line.text, max(1, width - numberWidth - 8))
+      rows.add(@[initSpan(indent), initSpan(number, faintStyle()),
         initSpan(" " & $line.sign & " ", style.bold()), initSpan(text, style)],
-        fill = fill, fillFrom = 2)
+        fill = fill, fillFrom = 4)
   else:
     for i, line in step.output:
+      let lead = initSpan(if i == 0: gutter else: indent, faintStyle())
       if i == outputLimit:
-        rows.add(@[rule, initSpan("… " & $(step.output.len - outputLimit) & " more lines",
+        rows.add(@[lead, initSpan("… " & $(step.output.len - outputLimit) & " more lines",
           faintStyle().italic())])
         break
-      rows.add(@[rule, initSpan(clip(line, max(1, width - 4)), outputStyle(line))])
+      rows.add(@[lead, initSpan(clip(line, max(1, width - 4)), outputStyle(line))])
 
 proc entryRows(rows: var seq[Row], entry: Entry, width: int, selected: bool) =
   case entry.kind
   of EntryKind.User:
     let bar = initSpan("▌ ", accent().withBg(scheme.surface))
-    rows.paragraph(entry.text, width - 3, fg(scheme.text).withBg(scheme.surface).bold(),
+    rows.paragraph(entry.text, width - 3, fg(scheme.text).withBg(scheme.surface),
       @[bar], @[bar], fill = some(scheme.surface))
   of EntryKind.Thinking:
     let fill = if selected: some(scheme.raisedSurface) else: none(Color)
@@ -208,8 +204,8 @@ proc entryRows(rows: var seq[Row], entry: Entry, width: int, selected: bool) =
         formatDuration(entry.elapsed), muted().italic()),
         initSpan(if entry.expanded: "  ▾" else: "  ▸", faintStyle())], header = true, fill = fill)
     if not entry.done or entry.expanded:
-      let rule = initSpan("  │ ", faintStyle())
-      rows.paragraph(entry.text[0..<entry.shown], width, muted().italic(), @[rule], @[rule])
+      rows.paragraph(entry.text[0..<entry.shown], width, muted().italic(),
+        @[initSpan(gutter, faintStyle())], @[initSpan(indent)])
   of EntryKind.Assistant:
     var text = entry.text[0..<entry.shown]
     rows.paragraph(text, width, fg(scheme.text), @[initSpan("◆ ", accent().bold())],
@@ -270,6 +266,12 @@ proc toggle*(s: var Session, entry: int): bool =
   s.entries[entry].expanded = not s.entries[entry].expanded
   true
 
+proc anyCollapsed*(s: Session): bool =
+  ## True when some tool call or thought could be expanded, so Ctrl+O expands rather than
+  ## collapses.
+  for entry in s.entries:
+    if entry.expandable and not entry.expanded: return true
+
 proc entryAt*(t: Transcript, position: Position): Option[int] =
   ## The entry whose header row is under `position`.
   if not t.area.contains(position): return
@@ -278,6 +280,7 @@ proc entryAt*(t: Transcript, position: Position): Option[int] =
   else: none(int)
 
 proc chipAt*(t: Transcript, position: Position): Option[string] =
+  ## The scenario prompt on the welcome row under `position`.
   for chip in t.chips:
     if chip.area.contains(position): return some(chip.prompt)
 
@@ -286,35 +289,48 @@ proc chipAt*(t: Transcript, position: Position): Option[string] =
 const logo = [" ▗▄▟██▙▄▖ ", "▟████████▙", " ▀▀▜██▛▀▀ ", "    ▐▌    "]
 
 proc renderWelcome(t: var Transcript, frame: var Frame, area: Rect) =
+  ## The logo, a short introduction and a numbered list of scenarios. A short area drops the
+  ## logo first, then the disclaimer, then the scenarios that do not fit.
   t.chips.setLen(0)
-  var lines: seq[tuple[spans: seq[Span], chip: string]]
-  for i, row in logo:
-    let shade = interpolate(accentColor(), glowColor(), float(i) / float(logo.len) * 0.6)
-    lines.add((@[initSpan(row, fg(if i == logo.high: scheme.muted else: shade))], ""))
-  lines.add((@[], ""))
-  lines.add((shimmer("Canopy Agent", accentColor(), bold = true), ""))
-  lines.add((@[initSpan("A scripted coding agent, drawn with Canopy.", muted())], ""))
-  lines.add((@[initSpan("Nothing here touches your files or the network.", faintStyle())], ""))
-  lines.add((@[], ""))
-  lines.add((@[initSpan("Try one of these", faintStyle())], ""))
-  for i in 0..2:
-    lines.add((@[], ""))
-    lines.add((@[], library[i].prompt))
+  var lines: seq[tuple[spans: seq[Span], scenario: int]]
+  let listRows = library.len
+  let showLogo = area.height >= logo.len + 1 + 6 + listRows
+  let showNote = area.height >= 6 + listRows
+  if showLogo:
+    for i, row in logo:
+      let shade = interpolate(accentColor(), glowColor(), float(i) / float(logo.len) * 0.6)
+      lines.add((@[initSpan(row, fg(if i == logo.high: scheme.muted else: shade))], -1))
+    lines.add((@[], -1))
+  lines.add((shimmer("Canopy Agent", accentColor(), bold = true), -1))
+  lines.add((@[initSpan("A scripted coding agent, drawn with Canopy.", muted())], -1))
+  if showNote:
+    lines.add((@[initSpan("Nothing here touches your files or the network.", faintStyle())], -1))
+  lines.add((@[], -1))
+  var shown = min(library.len, max(0, area.height - lines.len))
+  if shown < library.len: shown = max(0, shown - 1) # Leave a row for the "more" line.
+  for i in 0 ..< shown: lines.add((@[], i))
+  if shown < library.len:
+    lines.add((@[initSpan("+" & $(library.len - shown) & " more · ctrl+p", faintStyle())], -1))
+  # Every scenario row has the same width, so the list lines up as one centered column.
+  var widest = 0
+  for scenario in library: widest = max(widest, displayWidth(scenario.prompt))
+  let listWidth = min(widest + 5, area.width)
   let top = area.y + max(0, (area.height - lines.len) div 2)
-  for i, (spans, prompt) in lines:
+  for i, (spans, scenario) in lines:
     let y = top + i
     if y >= area.bottom: break
-    var row = spans
-    if prompt.len > 0:
-      let width = displayWidth(prompt) + 4
-      let x = area.x + max(0, (area.width - width) div 2)
-      let chip = initRect(x, y, min(width, area.width), 1)
-      let hot = chip.hovered
-      let (fore, back) = if hot: (scheme.surface, accentColor()) else: (scheme.text, scheme.raisedSurface)
-      row = pill("› " & prompt, fore, back, bold = hot)
-      t.chips.add((chip, prompt))
-    let width = spansWidth(row)
-    frame.renderWidget(initLine(row), initRect(area.x + max(0, (area.width - width) div 2), y,
+    if scenario >= 0:
+      let row = initRect(area.x + max(0, (area.width - listWidth) div 2), y, listWidth, 1)
+      let hot = row.hovered
+      let prompt = library[scenario].prompt
+      if hot: frame.buffer[].setStyle(row, initStyle().withBg(scheme.raisedSurface))
+      frame.buffer[].setLine(row.x, y, initLine(@[
+        initSpan(" " & $(scenario + 1) & "  ", if hot: accent() else: faintStyle()),
+        initSpan(prompt, if hot: accent() else: muted())]), row.width)
+      t.chips.add((row, prompt))
+      continue
+    let width = spansWidth(spans)
+    frame.renderWidget(initLine(spans), initRect(area.x + max(0, (area.width - width) div 2), y,
       min(width, area.width), 1))
 
 proc render*(t: var Transcript, frame: var Frame, area: Rect, s: Session, focused: bool) =

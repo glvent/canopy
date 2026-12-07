@@ -1,12 +1,13 @@
 ## Canopy Agent: a coding-agent harness TUI driven by scripted runs. It shows how Canopy's
-## widgets, interaction layer and animation fit together in one polished app: a streaming
-## transcript with expandable tool calls, a plan and context side panel, a multi-line prompt,
-## permission dialogs and a command palette. Nothing runs for real; there is no network access.
+## widgets, interaction layer and animation fit together in one app: a streaming transcript with
+## expandable tool calls, a multi-line prompt, a status line, permission dialogs, a command
+## palette and a plan and context panel on demand. Nothing runs for real; there is no network
+## access.
 ##
 ##   scripts/agent.sh                   # or: nim r examples/agent/agent.nim
 ##   scripts/agent.sh --autoplay        # start the first scenario at once
 ##   scripts/agent.sh --reduced-motion  # no spinners, shimmer or eased meters
-##   scripts/agent.sh --square          # square pill ends if rounded ones show boxes
+##   scripts/agent.sh test              # drive every UI path in a pseudo-terminal
 import std/[os, monotimes, options, strutils, times]
 
 import canopy
@@ -14,7 +15,6 @@ import canopy/runtime/terminal/input
 import canopy/ui/animation/index as animation
 import canopy/ui/controls/index as controls
 import style, session, transcript, sidebar
-import ../shared/kitty_corners as corners
 
 let
   cmdPalette = actionId("agent.palette")
@@ -23,7 +23,6 @@ let
   cmdAuto = actionId("agent.auto-approve")
   cmdModel = actionId("agent.model")
   cmdExpand = actionId("agent.expand")
-  cmdCollapse = actionId("agent.collapse")
   cmdSidebar = actionId("agent.sidebar")
   cmdAccent = actionId("agent.accent")
   cmdMotion = actionId("agent.motion")
@@ -36,13 +35,17 @@ let
   quitChord = parseChord("ctrl+c")
 
 const
-  sidebarMinWidth = 90 ## Narrower terminals hide the side panel.
+  sidebarMinWidth = 110 ## Narrower terminals hide the side panel.
+  columnWidth = 100 ## The transcript and prompt column never grows wider.
+  panelGap = 3 ## Cells between the column and the side panel; the scrollbar takes the first.
   workspace = "~/timer-service"
 
 var
   keys = block:
     var k = defaultKeymap()
     k.bindKey(GlobalContext, "ctrl+p", cmdPalette)
+    k.bindKey(GlobalContext, "ctrl+o", cmdExpand)
+    k.bindKey(GlobalContext, "ctrl+b", cmdSidebar)
     # Chat convention: Enter sends, Alt+Enter (or Shift+Enter where the terminal reports it)
     # starts a new line.
     k.bindKey(TextAreaContext, "enter", TextSubmit, replace = true)
@@ -58,12 +61,13 @@ var
   dialogFor = -1 ## Entry the permission dialog was opened for.
   agent = initSession(getMonoTime())
   view = initTranscript()
-  showSidebar = true
+  showSidebar = false
   shownContext = 0
   contextMeter = initTween(0.0, 0.0, DurationZero)
   dialogReveal = initTween(1.0, 1.0, DurationZero)
   toast = ""
   toastUntil: MonoTime
+  screen: Rect ## The terminal area of the last frame.
   quitting = false
 
 proc theme(): ControlTheme =
@@ -86,9 +90,8 @@ proc buildRegistry() =
     command("auto", "Toggle auto-approve", cmdAuto,
       description = if agent.autoApprove: "on" else: "off"),
     command("model", "Switch model", cmdModel, description = models[agent.model][0]),
-    command("expand", "Expand all tool calls", cmdExpand),
-    command("collapse", "Collapse all tool calls", cmdCollapse),
-    command("sidebar", "Toggle side panel", cmdSidebar),
+    command("expand", "Expand or collapse tool calls", cmdExpand, shortcut = "ctrl+o"),
+    command("sidebar", "Toggle side panel", cmdSidebar, shortcut = "ctrl+b"),
     command("accent", "Cycle accent color", cmdAccent, description = accentNames[accentIndex]),
     command("motion", "Toggle reduced motion", cmdMotion,
       description = if animator.reducedMotion: "on" else: "off"),
@@ -121,16 +124,38 @@ proc openPermission(index: int) =
   let shown = if step.tool == ToolKind.Shell: "$ " & step.target else: step.target
   var lines = @[initLine(initSpan("The agent wants to " & what & ":", fg(scheme.text))), initLine(""),
     initLine([initSpan("  "), initSpan(shown, fg(scheme.info).bold())])]
+  if step.tool == ToolKind.Shell:
+    lines.add(initLine([initSpan("  "), initSpan("in " & workspace, faintStyle())]))
   if step.diff.len > 0:
-    lines.add(initLine([initSpan("  "), initSpan(step.summary & " lines", faintStyle())]))
+    let counted = if step.summary.endsWith("lines"): step.summary else: step.summary & " lines"
+    lines.add(initLine([initSpan("  "), initSpan(counted, faintStyle())]))
+    # A preview of the first changed lines, in the transcript's diff colors.
+    const previewRows = 4
+    const previewWidth = 50
+    var changed = 0
+    for line in step.diff:
+      if line.sign notin {'+', '-'}: continue
+      if changed == previewRows: break
+      inc changed
+      let (fore, back) = if line.sign == '+': (addFg, addBg) else: (delFg, delBg)
+      var text = $line.sign & " " & line.text
+      if displayWidth(text) > previewWidth: text = truncateWidth(text, previewWidth - 1) & "…"
+      text.add(spaces(previewWidth - displayWidth(text)))
+      lines.add(initLine([initSpan("  "), initSpan(text, initStyle().withFg(fore).withBg(back))]))
+    var rest = 0
+    for line in step.diff:
+      if line.sign in {'+', '-'}: inc rest
+    if rest > changed:
+      lines.add(initLine([initSpan("  "), initSpan("… " & $(rest - changed) & " more changed lines",
+        faintStyle())]))
   lines.add(initLine(""))
   lines.add(initLine(initSpan("Always allow turns on auto-approve for this session.",
     faintStyle())))
-  dialogTitle = "Allow " & (case step.tool
-    of ToolKind.Shell: "Shell"
-    of ToolKind.Edit: "Edit"
-    of ToolKind.Write: "Write"
-    else: "tool") & "?"
+  dialogTitle = case step.tool
+    of ToolKind.Shell: "Allow shell command?"
+    of ToolKind.Edit: "Allow edit?"
+    of ToolKind.Write: "Allow new file?"
+    else: "Allow tool?"
   dialogBody = initText(lines)
   dialog = initDialogState(controlId("permission"), [dialogButton("allow", "Allow", allowOnce),
     dialogButton("always", "Always allow", allowAlways), dialogButton("deny", "Deny", denyTool)])
@@ -153,144 +178,163 @@ proc syncContext() =
 
 # Rendering.
 
-proc sidebarShown(area: Rect): bool = showSidebar and area.width >= sidebarMinWidth
+type Layout = object
+  header, status, bars: Rect ## `bars` is the row width the header and status line share.
+  transcript, prompt: Rect
+  panel: Rect ## Empty when the side panel is hidden.
 
-proc barArea(full: Rect): Rect =
-  ## The header and status bar row inset so their ends line up with the side panel's content, or
-  ## with the transcript and prompt when the panel is hidden.
-  let inset = if full.sidebarShown: 2 else: 3
-  initRect(full.x + 1, full.y, max(0, full.width - inset), 1)
+proc panelShown(area: Rect): bool = showSidebar and area.width >= sidebarMinWidth
 
-proc header(frame: var Frame, full: Rect) =
-  let area = full.barArea
-  var left = pill("◆ Canopy Agent", scheme.surface, accentColor())
-  left.add(initSpan("  "))
-  left.add(initSpan(agent.title, fg(scheme.text).bold()))
-  let path = @[initSpan(" · " & workspace, faintStyle())]
-  # Segments in display order with a priority each; the least important drop first when the
-  # header is too narrow for all of them. The workspace path goes before any of them.
-  var segments: seq[tuple[spans: seq[Span], rank: int]]
-  if not full.sidebarShown:
-    var done = 0
-    for item in agent.plan:
-      if item.state == PlanState.Done: inc done
-    if agent.plan.len > 0:
-      segments.add((@[initSpan("plan " & $done & "/" & $agent.plan.len & "   ", muted())], 1))
-  if agent.entries.len > 0: # A fresh session has no time or tokens worth showing.
-    segments.add((@[initSpan(formatDuration(clock - agent.started) & "   ", faintStyle())], 3))
-    segments.add((@[initSpan(formatCount(agent.tokensIn + agent.tokensOut) & " tokens   ",
-      faintStyle())], 2))
-  segments.add((pill(models[agent.model][0], scheme.muted, scheme.raisedSurface, bold = false), 0))
-  var room = area.width - spansWidth(left) - 2
-  var keep = newSeq[bool](segments.len)
-  for rank in 0..3:
-    for i, segment in segments:
-      if segment.rank == rank and spansWidth(segment.spans) <= room:
-        keep[i] = true
-        room -= spansWidth(segment.spans)
-  if spansWidth(path) <= room: left.add(path)
+proc layout(area: Rect): Layout =
+  ## A centered group: the transcript and prompt column, capped at `columnWidth`, and the side
+  ## panel to its right when shown. The header and status line span the whole group.
+  let rows = vertical([length(1), length(1), fill(), length(1)]).split(area)
+  let margin = if area.width >= 24: 2 else: 0
+  let panel = area.panelShown
+  let groupWidth = min(area.width - 2 * margin,
+    columnWidth + (if panel: sidebar.width + panelGap else: 0))
+  let groupX = area.x + (area.width - groupWidth) div 2
+  var column = initRect(groupX, rows[2].y, groupWidth, rows[2].height)
+  if panel:
+    result.panel = initRect(groupX + groupWidth - sidebar.width, rows[2].y, sidebar.width,
+      rows[2].height)
+    column.width = result.panel.x - panelGap - groupX
+  result.bars = initRect(groupX, 0, groupWidth - (if panel: 1 else: 0), 1)
+  result.header = initRect(result.bars.x, rows[0].y, result.bars.width, rows[0].height)
+  result.status = initRect(result.bars.x, rows[3].y, result.bars.width, rows[3].height)
+  # The prompt grows with its wrapped rows; its text is 6 cells narrower than the column.
+  let promptRows = clamp(prompt.wrappedLineCount(max(1, column.width - 6)), 1, 6) + 2
+  let parts = vertical([fill(), length(1), length(promptRows)]).split(column)
+  # The transcript reaches one cell further on each side: its rows have a one-cell left inset
+  # and its scrollbar sits just right of the column.
+  let left = max(area.x, column.x - 1)
+  let right = min(area.right, column.right + 1)
+  result.transcript = initRect(left, parts[0].y, max(0, right - left), parts[0].height)
+  result.prompt = parts[2]
+
+proc fitRight(frame: var Frame, area: Rect, spans: seq[Span]) =
+  let width = min(spansWidth(spans), area.width)
+  if width > 0: frame.buffer[].setLine(area.right - width, area.y, initLine(spans), width)
+
+proc header(frame: var Frame, area: Rect) =
+  var left = @[initSpan("◆ canopy", accent().bold()), initSpan("  "),
+    initSpan(agent.title, fg(scheme.text).bold())]
+  let model = @[initSpan(models[agent.model][0], muted())]
+  let path = @[initSpan("  " & workspace, faintStyle())]
+  if spansWidth(left) + spansWidth(path) + spansWidth(model) + 2 <= area.width: left.add(path)
   frame.buffer[].setLine(area.x, area.y, initLine(left), area.width)
-  var right: seq[Span]
-  for i, segment in segments:
-    if keep[i]: right.add(segment.spans)
-  let width = spansWidth(right)
-  if width > 0:
-    frame.buffer[].setLine(area.right - width, area.y, initLine(right), width)
+  if spansWidth(left) + spansWidth(model) + 2 <= area.width: frame.fitRight(area, model)
 
-proc statusBar(frame: var Frame, full: Rect) =
-  let area = full.barArea
-  let (badge, fore, back) = case agent.phase
-    of Phase.Idle:
-      if agent.running: (spinner() & " Working", scheme.surface, accentColor())
-      else: ("● Ready", scheme.success, scheme.raisedSurface)
-    of Phase.Thinking: (spinner() & " Thinking", scheme.surface, accentColor())
-    of Phase.Streaming: (spinner() & " Responding", scheme.surface, accentColor())
-    of Phase.Running: (spinner() & " Running tool", scheme.surface, accentColor())
-    of Phase.Awaiting: ("? Awaiting approval", scheme.surface, scheme.warning)
-  var left = pill(badge, fore, back)
-  left.add(initSpan("  "))
-  let hints =
-    if fm.isFocused(transcriptId): "↑↓: select · enter: expand · esc: back"
-    elif agent.running: "esc: stop · tab: transcript · ctrl+p: commands"
-    elif agent.entries.len == 0: "enter: send · ctrl+p: commands"
-    else: "enter: send · tab: transcript · ctrl+p: commands"
-  var right: seq[Span]
+proc phaseSpans(): seq[Span] =
+  let busy = case agent.phase
+    of Phase.Idle: (if agent.running: "Working" else: "")
+    of Phase.Thinking: "Thinking"
+    of Phase.Streaming: "Responding"
+    of Phase.Running: "Running tool"
+    of Phase.Awaiting: ""
+  if agent.phase == Phase.Awaiting:
+    @[initSpan("? Awaiting approval", fg(scheme.warning).bold())]
+  elif busy.len > 0: @[initSpan(spinner() & " ", accent()), initSpan(busy, fg(scheme.text))]
+  else: @[initSpan("● ", fg(scheme.success)), initSpan("Ready", muted())]
+
+proc statusBar(frame: var Frame, area: Rect) =
+  ## The phase on the left, then session facts; key hints, or a passing message, on the right.
+  ## Every item has a rank, and the least important drop first when the row is too narrow.
+  let phase = phaseSpans()
+  type Item = tuple[spans: seq[Span], rank: int, right: bool]
+  var items: seq[Item]
+  if agent.autoApprove: items.add((@[initSpan("auto-approve", fg(scheme.warning))], 0, false))
+  var done = 0
+  for item in agent.plan:
+    if item.state == PlanState.Done: inc done
+  if agent.plan.len > 0:
+    items.add((@[initSpan("plan " & $done & "/" & $agent.plan.len, faintStyle())], 2, false))
+  if agent.entries.len > 0: # A fresh session has no context, time or tokens worth showing.
+    let percent = int(agent.contextUsed / contextLimit * 100 + 0.5)
+    items.add((@[initSpan($percent & "% context", faintStyle())], 3, false))
+    items.add((@[initSpan(formatCount(agent.tokensIn + agent.tokensOut) & " tokens",
+      faintStyle())], 5, false))
+    items.add((@[initSpan(formatDuration(clock - agent.started), faintStyle())], 6, false))
   if toast.len > 0 and clock < toastUntil:
-    right.add(initSpan(toast, fg(scheme.warning)))
-  elif agent.autoApprove:
-    right.add(pill("auto-approve", scheme.surface, scheme.warning))
-  let room = area.width - spansWidth(left) - spansWidth(right) - 2
-  var used = 0
-  for i, hint in pairs(hints.split(" · ")):
-    let spans = (if i > 0: @[initSpan("  ")] else: @[]) & keyHints(hint)
-    if used + spansWidth(spans) > room: break
-    left.add(spans)
-    used += spansWidth(spans)
+    items.add((@[initSpan(toast, fg(scheme.text))], 0, true))
+  else:
+    let hints =
+      if dialog.isOpen: "enter: allow · esc: deny · ←→: choose"
+      elif palette.isOpen: "↑↓: choose · enter: run · esc: close"
+      elif fm.isFocused(transcriptId): "↑↓: select · enter: expand · esc: back"
+      elif agent.running: "esc: stop · ctrl+p: commands · tab: transcript"
+      elif agent.entries.len == 0: "1-9: run a scenario · ctrl+p: commands"
+      else: "ctrl+p: commands · ctrl+o: " & (if agent.anyCollapsed: "expand" else: "collapse") &
+        " · tab: transcript"
+    for i, hint in keyHints(hints): items.add((hint, [1, 4, 7][min(i, 2)], true))
+  # Keep items by rank while they fit, each with room for its separator.
+  var room = area.width - spansWidth(phase)
+  var keep = newSeq[bool](items.len)
+  for rank in 0..7:
+    for i, item in items:
+      if item.rank == rank and spansWidth(item.spans) + 3 <= room:
+        keep[i] = true
+        room -= spansWidth(item.spans) + 3
+  var left = phase
+  var right: seq[Span]
+  for i, item in items:
+    if not keep[i]: continue
+    if item.right:
+      if right.len > 0: right.add(initSpan("   "))
+      right.add(item.spans)
+    else:
+      left.add(initSpan(if left.len == phase.len: "   " else: " · ", faintStyle()))
+      left.add(item.spans)
   frame.buffer[].setLine(area.x, area.y, initLine(left), area.width)
-  let width = min(spansWidth(right), area.width - spansWidth(left))
-  if width > 0:
-    frame.buffer[].setLine(area.right - width, area.y, initLine(right), width)
-
-const promptRadius = 1.0
-  ## Corner radius of the prompt box where the terminal shows images, as a fraction of the cell
-  ## width: 0 is square, 1 is the largest curve a corner cell can hold.
+  frame.fitRight(area, right)
 
 proc promptBox(frame: var Frame, area: Rect, t: ControlTheme) =
-  ## A raised band like the user messages in the transcript, with a bar on the left that lights
-  ## up with focus. Where the terminal shows images its corners are rounded tiles and a row is
-  ## left blank above and below it; elsewhere half-block top and bottom edges with blank corners
-  ## notch its corners and leave half a row of space instead. Hints sit at the right of its last
-  ## row.
-  let smooth = corners.available()
-  let band = if smooth: initRect(area.x + 1, area.y + 1, max(0, area.width - 3), area.height - 2)
-    else: initRect(area.x + 1, area.y, max(0, area.width - 3), area.height)
-  if band.width < 8 or band.height < (if smooth: 3 else: 5): return
-  let body = if smooth: band else: initRect(band.x, band.y + 1, band.width, band.height - 2)
+  ## A rounded box that lights up with focus, with a `›` before the text. While the agent runs,
+  ## its bottom edge says how to stop it.
+  if area.width < 8 or area.height < 3: return
   let focused = fm.isFocused(promptId)
-  let barColor = if focused: accentColor() else: scheme.border
-  if not smooth: frame.renderWidget(filledBlock(scheme.surface), band)
-  for y in body.y..<body.bottom:
-    frame.buffer[].setStringn(band.x, y, "▌", 1, fg(barColor).withBg(scheme.surface))
+  let border = if focused: accent() else: fg(scheme.border)
+  frame.renderWidget(borderedBlock().withBorderType(BorderType.Rounded).withBorderStyle(border),
+    area)
+  let inner = initRect(area.x + 2, area.y + 1, area.width - 4, area.height - 2)
+  frame.buffer[].setStringn(inner.x, inner.y, "›", 1, if focused: accent().bold() else: faintStyle())
   let hint =
-    if agent.running: "esc to stop"
-    elif focused and prompt.text.len > 0: "enter to send · alt+enter for newline"
+    if agent.running: " esc to stop "
+    elif focused and prompt.text.len > 0: " alt+enter for a new line "
     else: ""
-  if hint.len > 0 and displayWidth(hint) + 6 < band.width:
-    frame.buffer[].setStringn(band.right - displayWidth(hint) - 2, body.bottom - 1, hint,
+  if hint.len > 0 and displayWidth(hint) + 4 < area.width:
+    frame.buffer[].setStringn(area.right - displayWidth(hint) - 2, area.bottom - 1, hint,
       displayWidth(hint), faintStyle())
   let placeholder = if agent.running: "The agent is working. You can type your next message."
     else: "Ask the agent to fix, build or explain something"
   frame.renderControl(fm, initTextArea(placeholder, t).withWrap(),
-    initRect(band.x + 2, body.y + 1, band.width - 4, body.height - 2), prompt)
-  frame.tint(body, scheme.surface)
-  if smooth: frame.roundCorners(band, scheme.surface, some(barColor), promptRadius)
+    initRect(inner.x + 2, inner.y, max(1, inner.width - 2), inner.height), prompt)
+
+proc paintButtons(frame: var Frame) =
+  ## Restyles the dialog's buttons as solid labels: the focused one filled with the accent,
+  ## the others with the raised surface. Brackets and arrows go; the fill shows focus.
+  for i in 0..dialog.buttons.high:
+    let area = dialog.buttons[i].state.area
+    if area.isEmpty: continue
+    let id = dialog.buttonId(i)
+    let style = if fm.isFocused(id): fg(scheme.background).withBg(accentColor()).bold()
+      elif fm.hovered(id): fg(scheme.text).withBg(scheme.border)
+      else: fg(scheme.text).withBg(scheme.raisedSurface)
+    let label = "  " & dialog.buttons[i].label & "  "
+    frame.buffer[].setStringn(area.x, area.y, label, area.width, style)
 
 proc render(frame: var Frame) =
   let area = frame.area
+  screen = area
   let t = theme()
-  let rows = vertical([length(1), length(1), fill(), length(1)]).split(area)
-  frame.header(rows[0])
-  var main = rows[2]
+  let l = area.layout
+  frame.header(l.header)
   let focused = fm.isFocused(transcriptId)
-  let split = area.sidebarShown
-  # The main column, a gap, a divider and the side panel.
-  var divider = -1
-  if split:
-    let columns = horizontal([fill(), length(1), length(1), length(sidebar.width)]).split(rows[2])
-    main = columns[0]
-    divider = columns[2].x
-    frame.render(columns[3], agent, contextMeter.value)
-  # The prompt grows with its wrapped rows; its text is 7 cells narrower than the column.
-  let promptRows = clamp(prompt.wrappedLineCount(main.width - 7), 1, 6) + 4
-  let body = vertical([fill(), length(promptRows)]).split(main)
-  if split:
-    for y in rows[2].y..<rows[2].bottom:
-      let style = if focused and y < body[1].y: accent() else: fg(scheme.border)
-      frame.buffer[].setStringn(divider, y, "│", 1, style)
-  fm.register(transcriptId, body[0])
-  view.render(frame, body[0], agent, focused)
-  frame.promptBox(body[1], t)
-  frame.statusBar(rows[3])
+  if not l.panel.isEmpty: frame.render(l.panel, agent, contextMeter.value)
+  fm.register(transcriptId, l.transcript)
+  view.render(frame, l.transcript, agent, focused)
+  frame.promptBox(l.prompt, t)
+  frame.statusBar(l.status)
   let commands = initPalette(placeholder = "Search commands", theme = t)
   frame.renderControl(fm, commands, area, palette, registry)
   if palette.isOpen:
@@ -298,7 +342,9 @@ proc render(frame: var Frame) =
   let permission = initDialog(dialogTitle, dialogBody, t).withSize(62, 0)
     .withReveal(dialogReveal.value)
   frame.renderControl(fm, permission, area, dialog)
-  if dialog.isOpen: frame.tint(permission.dialogArea(dialog, area), scheme.surface)
+  if dialog.isOpen:
+    frame.paintButtons()
+    frame.tint(permission.dialogArea(dialog, area), scheme.surface)
   # Controls clear their own areas, so the app background goes in last, under everything.
   frame.tint(area, scheme.background)
 
@@ -328,9 +374,12 @@ proc perform(r: EventResult, now: MonoTime) =
   elif a == cmdModel:
     agent.model = (agent.model + 1) mod models.len
     notify("Model: " & models[agent.model][0], now)
-  elif a == cmdExpand: agent.setExpanded(true)
-  elif a == cmdCollapse: agent.setExpanded(false)
-  elif a == cmdSidebar: showSidebar = not showSidebar
+  elif a == cmdExpand:
+    if agent.entries.len > 0: agent.setExpanded(agent.anyCollapsed)
+  elif a == cmdSidebar:
+    showSidebar = not showSidebar
+    if showSidebar and not screen.panelShown:
+      notify("The side panel needs a terminal " & $sidebarMinWidth & " columns wide", now)
   elif a == cmdAccent: cycleAccent()
   elif a == cmdMotion:
     animator.reducedMotion = not animator.reducedMotion
@@ -382,16 +431,28 @@ proc handle(event: input.Event): bool =
   let route = fm.route(event)
   var r = palette.handle(registry, fm, route, keys)
   if not r.consumed: r = dialog.handle(fm, route, keys)
+  if not r.consumed and route.modal.isNone and agent.entries.len == 0 and
+      fm.isFocused(promptId) and prompt.text.len == 0 and event.isPress and
+      (event.key.modifiers * {KeyModifier.Control, KeyModifier.Alt}) == {} and
+      event.key.text.len == 1 and event.key.text[0] in {'1'..'9'}:
+    # On the welcome screen a digit runs the scenario with that number.
+    let index = ord(event.key.text[0]) - ord('1')
+    if index < library.len:
+      send(library[index].prompt, now, some(library[index]))
+      r = consumed()
   if not r.consumed and route.allowsApplication:
     r = prompt.handle(route, keys)
     if not r.consumed and route.targets(transcriptId): r = handleTranscript(route, now)
   if not r.consumed: r = fm.handleTraversal(route, keys)
-  if not r.consumed:
+  if not r.consumed and route.modal.isNone:
+    # App shortcuts wait while a dialog or the palette is open.
     let action = keys.resolveApplication(route)
     if action == some(cmdPalette):
       buildRegistry()
       palette.open(fm)
       r = consumed()
+    elif action.isSome and action.get in [cmdExpand, cmdSidebar]:
+      r = emitted(action.get, "")
   perform(r, now)
   if agent.entries.len == 0 and fm.isFocused(transcriptId): fm.focus(promptId) # Nothing to select.
   if fm.focused != wasFocused and fm.isFocused(transcriptId): view.selectLast(agent)
@@ -411,7 +472,6 @@ proc run() =
   capabilities.bracketedPaste = true
   buildRegistry()
   withTerminal(terminal, initAnsiBackend()):
-    defer: corners.release(terminal)
     withInput(events, initInput(capabilities = capabilities, rawMode = false)):
       fm.focus(promptId)
       discard events.enableResizeSignal()
@@ -426,10 +486,8 @@ proc run() =
         if not dialog.isOpen and agent.phase != Phase.Awaiting: dialogFor = -1
         syncContext()
         discard animator.advance(now)
-        corners.updateSize(terminal.windowSize())
         discard terminal.drawInteractive(fm, frame):
           render(frame)
-        corners.send(terminal)
         if motion() and (agent.running or agent.entries.len == 0):
           timeout = earliest(timeout, spinnerMs)
         if toast.len > 0:
@@ -443,7 +501,5 @@ proc run() =
           if not handle(event.get): break
 
 let params = commandLineParams()
-if "--round" in params: pillCaps = RoundCaps
-if "--square" in params: pillCaps = SquareCaps
 if "--reduced-motion" in params: animator.reducedMotion = true
 run()
