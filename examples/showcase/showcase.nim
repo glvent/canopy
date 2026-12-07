@@ -14,7 +14,7 @@ import canopy/runtime/terminal/[input, capabilities]
 import canopy/ui/animation/index as animation
 import canopy/ui/interaction/index as interaction
 import canopy/ui/app
-import common, recording, inline_demo
+import common, recording
 import ../shared/kitty_corners
 import widgets_page, charts_page, text_page, motion_page, jobs_page, input_page, controls_page
 
@@ -138,7 +138,7 @@ proc showPage(index: int) =
     TransitionEffect.Wipe, TransitionDirection.Left)
   animator.play(pageTransition)
 
-proc handle(event: input.Event): bool =
+proc handleEvent(event: input.Event): bool =
   ## Returns false when the app should exit.
   result = true
   fm.trackPointer(event)
@@ -178,7 +178,7 @@ proc runLoop*[B, S](app: var App[B, S]) =
     inc frames
     # A wake only means the jobs worker ticked; `next` returns none and the next pass picks it up.
     let event = app.next(timeout)
-    if event.isSome and not handle(event.get): break
+    if event.isSome and not handleEvent(event.get): break
 
 proc run() =
   var capabilities = defaultInputCapabilities()
@@ -204,6 +204,7 @@ proc run() =
       runLoop(app)
 
 when isMainModule:
+  import inline_demo
   if "--round" in commandLineParams(): pillCaps = RoundCaps
   if "--square" in commandLineParams(): pillCaps = SquareCaps
   if "--inline" in commandLineParams(): runInlineDemo()
