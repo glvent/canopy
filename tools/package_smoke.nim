@@ -6,6 +6,7 @@ import canopy/ui/controls/index as controls
 import canopy/runtime/terminal/[capabilities, graphics]
 import canopy/ui/app
 import canopy/runtime/terminal/scripted
+import canopy/ui/widgets/image
 doAssert displayWidth("👩‍🔬界") == 4
 doAssert colorFromU32(0x123456'u32) == rgbColor(18, 52, 86)
 var parser = initInputParser()
@@ -79,5 +80,14 @@ withTerminal(terminal, initTestBackend(2, 1)):
   doAssert terminal.backend.buffer.findText("ok") == some(initPosition(0, 0))
   doAssert app.next(0).get.key.text == "k"
   doAssert app.next(0).isNone and app.done
+# The opt-in Image widget, drawn as half blocks.
+withTerminal(terminal, initTestBackend(1, 1)):
+  var store = initImageStore(ImageProtocol.HalfBlock)
+  let dot = newRgbaImage(1, 1, 2, "\xff\0\0\xff\0\0\xff\xff")
+  discard terminal.draw(proc(frame: var Frame) =
+    initImage(dot).render(frame.area, frame.buffer[], store))
+  doAssert terminal.backend.buffer[0, 0].symbol == "▀"
+  store.send(terminal)
+  store.release(terminal, dot)
 
 echo "Installed package imports, animates, edits and renders successfully"

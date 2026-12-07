@@ -11,6 +11,8 @@ static:
   doAssert not declared(App)
   doAssert not declared(initApp)
   doAssert not declared(ScriptedInput)
+  doAssert not declared(RgbaImage)
+  doAssert not declared(ImageStore)
 
 suite "public construction and styling":
   test "style shortcuts compose on strings, text, styles and widgets":

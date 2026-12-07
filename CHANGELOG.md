@@ -34,6 +34,11 @@ All notable changes to Canopy are recorded here. The format follows
   than one row; `placeImage` re-places a transmitted image at a new size; `placeholderCell(row,
   column)` builds the placeholder symbol with Kitty's row and column diacritics
   (`PlaceholderDiacritics`, `MaxPlaceholderCells`).
+- `canopy/ui/widgets/image`, an opt-in import: `Image` draws raw RGBA pixels (`RgbaImage`)
+  fitted to its area, as Kitty Unicode placeholders where the terminal supports them on a
+  true-color backend and as `▀` half blocks elsewhere. `ImageStore` queues the Kitty uploads a
+  frame needs and `send` writes them after the draw. The showcase Widgets page shows a
+  generated gradient.
 
 ### Changed
 

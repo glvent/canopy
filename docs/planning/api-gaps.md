@@ -227,6 +227,13 @@ compatibility claims.
 queue of timed notices with a renderer. Ratatui leaves both to applications; these are
 extensions, not compatibility claims.
 
+## Canopy image widget
+
+`canopy/ui/widgets/image` draws raw RGBA pixels with Kitty Unicode placeholders or half
+blocks. Ratatui has no image widget; the third-party ratatui-image crate fills that role with
+its own decoders and protocols. This is an extension, not a compatibility claim, and it adds no
+image decoder or dependency.
+
 ## Canopy animation extension
 
 `canopy/ui/animation/index` adds native tweens, easing, timelines, analytical springs,

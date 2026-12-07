@@ -14,6 +14,7 @@ import canopy/runtime/terminal/[input, capabilities]
 import canopy/ui/animation/index as animation
 import canopy/ui/interaction/index as interaction
 import canopy/ui/app
+import canopy/ui/widgets/image
 import common, recording
 import ../shared/kitty_corners
 import widgets_page, charts_page, text_page, motion_page, jobs_page, input_page, controls_page
@@ -171,10 +172,12 @@ proc runLoop*[B, S](app: var App[B, S]) =
     let window = app.terminal.windowSize()
     screen = window.columnsRows
     kitty_corners.updateSize(window)
+    widgets_page.images.updateSize(window)
     app.terminal.backend.cellUpdates = 0
     lastFrame = app.draw(showcase).buffer
     cellUpdates = app.terminal.backend.cellUpdates
     kitty_corners.send(app.terminal)
+    widgets_page.images.send(app.terminal)
     inc frames
     # A wake only means the jobs worker ticked; `next` returns none and the next pass picks it up.
     let event = app.next(timeout)
@@ -187,7 +190,9 @@ proc run() =
   capabilities.keyEvents = "--key-events" in commandLineParams()
   # RecordingBackend is the custom-backend demo: it wraps the ANSI backend and counts cells.
   withTerminal(terminal, initRecordingBackend(initAnsiBackend())):
-    defer: kitty_corners.release(terminal)
+    defer:
+      kitty_corners.release(terminal)
+      widgets_page.images.release(terminal, widgets_page.gradient)
     withInput(events, initInput(capabilities = capabilities, rawMode = false)):
       var waker = initWaker()
       events.attach(waker)
@@ -195,6 +200,7 @@ proc run() =
       input_page.resizeSignal = events.enableResizeSignal()
       input_page.keyEvents = capabilities.keyEvents
       input_page.terminalCaps = events.queryCapabilities()
+      widgets_page.images.protocol = imageProtocol(input_page.terminalCaps, detectColorDepth())
       # Terminals with the Kitty keyboard protocol also draw curly and dotted underlines; others
       # may read `4:3` as underline plus italics, so they keep straight ones.
       terminal.backend.inner.underlineStyles = input_page.terminalCaps.kittyKeyboard.isSome

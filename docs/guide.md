@@ -112,6 +112,23 @@ terminal.write(transmitImage(1, rgbaPixels, 16, 32))
 discard frame.buffer[].setString(x, y, ImagePlaceholder, placeholderStyle(1))
 ```
 
+### Images
+
+`canopy/ui/widgets/image`, an opt-in import, draws raw RGBA pixels: `newRgbaImage(id, width, height, rgba)` takes four bytes per pixel, row by row, so decode PNG or JPEG files with a library of your choice. `Image` fits the picture into its area with the aspect ratio kept, at the top left. `imageProtocol(caps, detectColorDepth())` picks `Kitty` when the terminal answered the Kitty graphics query and the backend sends true color, because the placeholder foreground carries the image id; everywhere else it picks `HalfBlock`, which draws two pixels per cell as `▀` and treats alpha below 128 as transparent. Frames cannot write bytes, so an `ImageStore` queues Kitty uploads during the draw and `send` writes them after it. `updateSize` reads the cell size from the window's pixel size, and the image is re-placed when that changes. Call `release` for each image before the terminal is restored. Each image has one Kitty placement at a time, so one image drawn at two sizes in the same frame shows the last size in both. The showcase Widgets page draws a generated gradient this way.
+
+```nim
+import canopy/ui/widgets/image
+
+var store = initImageStore(imageProtocol(events.queryCapabilities(), detectColorDepth()))
+let logo = newRgbaImage(1, 64, 32, pixels)
+while running:
+  store.updateSize(terminal.backend.windowSize())
+  discard terminal.draw(proc(frame: var Frame) =
+    initImage(logo).render(frame.area, frame.buffer[], store))
+  store.send(terminal)
+store.release(terminal, logo)
+```
+
 ## JSON themes
 
 Colors encode as named strings (`"Red"`, `"Reset"`), `{"indexed":240}`, or `{"rgb":[12,34,56]}`. Styles are objects with optional `fg`, `bg`, `underlineColor`, `addModifiers` and `subModifiers`. Modifier arrays contain exact names such as `"Bold"` and `"Underlined"`. Omitted colors inherit; a reset color is explicit. Unknown keys, names and out-of-range components raise `ValueError`.
