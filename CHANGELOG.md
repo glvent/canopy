@@ -30,6 +30,10 @@ All notable changes to Canopy are recorded here. The format follows
   keyboard-movable divider between two panes with the `split` keymap context and the
   `split.shrink` and `split.grow` actions, and timed notices whose `msLeft` feeds the poll
   deadline. The showcase Controls page and Canopy Agent use them.
+- `canopy/runtime/terminal/graphics`: `transmitImage` gains `rows = 1` for placements taller
+  than one row; `placeImage` re-places a transmitted image at a new size; `placeholderCell(row,
+  column)` builds the placeholder symbol with Kitty's row and column diacritics
+  (`PlaceholderDiacritics`, `MaxPlaceholderCells`).
 
 ### Changed
 
