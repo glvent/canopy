@@ -14,6 +14,7 @@ import canopy
 import canopy/runtime/terminal/input
 import canopy/ui/animation/index as animation
 import canopy/ui/controls/index as controls
+import canopy/ui/app
 import style, session, transcript, sidebar
 
 let
@@ -401,8 +402,7 @@ proc handleTranscript(route: Route, now: MonoTime): EventResult =
 
 proc handle(event: input.Event): bool =
   ## Returns false to quit.
-  let now = getMonoTime()
-  clock = now
+  let now = clock
   if event.isPress and chordOf(event.key) == quitChord: return false
   let wasFocused = fm.focused
   let route = fm.route(event)
@@ -443,40 +443,49 @@ proc handle(event: input.Event): bool =
     return false
   true
 
+proc prepare*() =
+  ## Builds the palette and focuses the prompt; call once before `runLoop`.
+  buildRegistry()
+  fm.focus(promptId)
+
+proc autoplay*(now: MonoTime) =
+  ## Starts the first scenario.
+  send(library[0].prompt, now, some(library[0]))
+
+proc runLoop*[B, S](app: var App[B, S]) =
+  ## Runs until the user quits or input ends. `App` owns the clock and every animator advance.
+  while not app.done:
+    clock = app.now
+    var timeout = agent.update(clock)
+    if agent.awaiting.isSome and not dialog.isOpen and dialogFor != agent.entries.high:
+      openPermission(agent.entries.high)
+    if not dialog.isOpen and agent.phase != Phase.Awaiting: dialogFor = -1
+    syncContext()
+    discard app.drawInteractive(fm, f): # Not `frame`: a generic binds that to the spinner func.
+      render(f)
+    if motion() and (agent.running or agent.entries.len == 0):
+      timeout = earliest(timeout, spinnerMs)
+    if toast.len > 0:
+      if clock < toastUntil:
+        timeout = earliest(timeout, int((toastUntil - clock).inMilliseconds) + 1)
+      else: toast = ""
+    let event = app.next(timeout)
+    if event.isSome:
+      clock = app.now
+      if not handle(event.get): break
+
 proc run() =
   var capabilities = defaultInputCapabilities()
   capabilities.mouseCapture = true
   capabilities.bracketedPaste = true
-  buildRegistry()
+  prepare()
   withTerminal(terminal, initAnsiBackend()):
     withInput(events, initInput(capabilities = capabilities, rawMode = false)):
-      fm.focus(promptId)
       discard events.enableResizeSignal()
-      if "--autoplay" in commandLineParams():
-        send(library[0].prompt, getMonoTime(), some(library[0]))
-      while true:
-        let now = getMonoTime()
-        clock = now
-        var timeout = agent.update(now)
-        if agent.awaiting.isSome and not dialog.isOpen and dialogFor != agent.entries.high:
-          openPermission(agent.entries.high)
-        if not dialog.isOpen and agent.phase != Phase.Awaiting: dialogFor = -1
-        syncContext()
-        discard animator.advance(now)
-        discard terminal.drawInteractive(fm, frame):
-          render(frame)
-        if motion() and (agent.running or agent.entries.len == 0):
-          timeout = earliest(timeout, spinnerMs)
-        if toast.len > 0:
-          if clock < toastUntil:
-            timeout = earliest(timeout, int((toastUntil - clock).inMilliseconds) + 1)
-          else: toast = ""
-        let event = events.poll(animator.pollTimeout(getMonoTime(), timeout))
-        if events.eof: break
-        if event.isSome:
-          discard animator.advance(getMonoTime())
-          if not handle(event.get): break
+      var app = initApp(terminal, events, animator)
+      if "--autoplay" in commandLineParams(): autoplay(app.now)
+      runLoop(app)
 
-let params = commandLineParams()
-if "--reduced-motion" in params: animator.reducedMotion = true
-run()
+when isMainModule:
+  if "--reduced-motion" in commandLineParams(): animator.reducedMotion = true
+  run()

@@ -70,6 +70,8 @@ proc draw*[B, S](app: var App[B, S], render: proc(frame: var Frame) {.closure.})
 template drawInteractive*[B, S](app: var App[B, S], fm: var FocusManager,
     frame, body: untyped): CompletedFrame =
   ## Renders one frame with `Terminal.drawInteractive`, so `body` can use `var` state.
+  ## Inside a generic proc, name the frame something no visible routine is called (not
+  ## `frame` when `frame` funcs are in scope): generics bind such names before the template runs.
   drawInteractive(terminal(app), fm, frame, body)
 
 proc next*[B, S](app: var App[B, S], deadline = -1): Option[Event] =

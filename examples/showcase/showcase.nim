@@ -13,6 +13,7 @@ import canopy
 import canopy/runtime/terminal/[input, capabilities]
 import canopy/ui/animation/index as animation
 import canopy/ui/interaction/index as interaction
+import canopy/ui/app
 import common, recording, inline_demo
 import ../shared/kitty_corners
 import widgets_page, charts_page, text_page, motion_page, jobs_page, input_page, controls_page
@@ -163,6 +164,22 @@ proc handle(event: input.Event): bool =
     of "m": animator.reducedMotion = not animator.reducedMotion
     else: discard
 
+proc runLoop*[B, S](app: var App[B, S]) =
+  ## Runs until the user quits or input ends. `App` owns every animator advance.
+  while not app.done:
+    let timeout = updatePages(app.now)
+    let window = app.terminal.windowSize()
+    screen = window.columnsRows
+    kitty_corners.updateSize(window)
+    app.terminal.backend.cellUpdates = 0
+    lastFrame = app.draw(showcase).buffer
+    cellUpdates = app.terminal.backend.cellUpdates
+    kitty_corners.send(app.terminal)
+    inc frames
+    # A wake only means the jobs worker ticked; `next` returns none and the next pass picks it up.
+    let event = app.next(timeout)
+    if event.isSome and not handle(event.get): break
+
 proc run() =
   var capabilities = defaultInputCapabilities()
   capabilities.mouseCapture = true
@@ -183,26 +200,11 @@ proc run() =
       jobs_page.startWorker(waker)
       defer:
         jobs_page.stopWorker(); events.detach(); waker.close()
-      discard animator.advance(getMonoTime())
-      while true:
-        let timeout = updatePages(getMonoTime())
-        discard animator.advance(getMonoTime())
-        let window = terminal.windowSize()
-        screen = window.columnsRows
-        kitty_corners.updateSize(window)
-        terminal.backend.cellUpdates = 0
-        lastFrame = terminal.draw(showcase).buffer
-        cellUpdates = terminal.backend.cellUpdates
-        kitty_corners.send(terminal)
-        inc frames
-        let event = events.poll(animator.pollTimeout(getMonoTime(), timeout))
-        if events.eof: break
-        # A wake only means the jobs worker ticked; the next pass picks it up.
-        if event.isSome and event.get.kind != input.EventKind.Wake:
-          discard animator.advance(getMonoTime())
-          if not handle(event.get): break
+      var app = initApp(terminal, events, animator)
+      runLoop(app)
 
-if "--round" in commandLineParams(): pillCaps = RoundCaps
-if "--square" in commandLineParams(): pillCaps = SquareCaps
-if "--inline" in commandLineParams(): runInlineDemo()
-else: run()
+when isMainModule:
+  if "--round" in commandLineParams(): pillCaps = RoundCaps
+  if "--square" in commandLineParams(): pillCaps = SquareCaps
+  if "--inline" in commandLineParams(): runInlineDemo()
+  else: run()
