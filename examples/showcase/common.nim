@@ -29,9 +29,14 @@ var
     ## Rounded pill ends use Powerline glyphs. These terminals draw them without a Nerd
     ## Font; `--round` and `--square` override the guess.
 
-proc cycleTheme*() =
-  themeIndex = (themeIndex + 1) mod themeNames.len
+proc setTheme*(index: int) =
+  themeIndex = index mod themeNames.len
   scheme.accent = accentColors[themeIndex]
+
+proc cycleTheme*() = setTheme(themeIndex + 1)
+
+var panelBorder* = BorderType.Rounded
+  ## The frame of every `panel`; the Controls page's Options panel changes it.
 
 proc accentColor*(): Color = scheme.accent
 proc accent*(): Style = initStyle().withFg(scheme.accent)
@@ -40,7 +45,7 @@ proc highlight*(): Style = initStyle().withFg(scheme.surface).withBg(scheme.acce
 
 proc panel*(title: string): Block =
   ## Quiet rounded frame: gray lines, an accent title and one column of side padding.
-  result = borderedBlock().withBorderType(BorderType.Rounded).withBorderStyle(muted())
+  result = borderedBlock().withBorderType(panelBorder).withBorderStyle(muted())
     .withPadding(horizontalPadding(1))
   if title.len > 0:
     result = result.withTitle(initLine([initSpan("─", muted()),

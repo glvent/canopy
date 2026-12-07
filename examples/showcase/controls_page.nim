@@ -1,13 +1,16 @@
-## Interactive controls: a validated form, a tree, a command palette and a dialog, all driven by
-## the opt-in interaction layer. The page routes every event itself through the shared focus manager.
+## Interactive controls: a validated form, a tree with a context menu, a command palette, a
+## dialog, and an Options panel with a checkbox, radio group and select behind a split pane, all
+## driven by the opt-in interaction layer. Actions show toasts. The page routes every event
+## itself through the shared focus manager.
 import std/[monotimes, options, strutils]
 
 import canopy
 import canopy/runtime/terminal/input
 import canopy/ui/controls/index as controls
+import canopy/ui/animation/index as animation
 import common
 
-const help* = "Enter: start · Esc: leave · Ctrl+P: commands"
+const help* = "Enter: start · Esc: leave · Ctrl+P: commands · right-click: menu"
 
 let
   openPalette = actionId("showcase.palette")
@@ -19,6 +22,9 @@ let
   cmdAbout = actionId("showcase.about")
   confirmReset = actionId("showcase.confirm-reset")
   closeDialog = actionId("showcase.close-dialog")
+  cmdOpenFile = actionId("showcase.open-file")
+  cmdCopyName = actionId("showcase.copy-name")
+  borderTypes = [BorderType.Rounded, BorderType.Plain, BorderType.Double]
 
 var
   keys = block:
@@ -55,6 +61,16 @@ var
     command("about", "About the interaction layer", cmdAbout)])
   dialog = initDialogState(controlId("dialog"), [dialogButton("ok", "OK", closeDialog)])
   dialogTitle, dialogBody: string
+  split = initSplitPaneState(controlId("split"), position = high(int), minFirst = 40,
+    minSecond = 24)
+  motionBox = initCheckboxState(controlId("motion"))
+  borders = initRadioGroupState(controlId("borders"))
+  borderGroup = initRadioGroup(["Rounded", "Square", "Double"])
+  accentSelect = initSelectState(controlId("accent"))
+  menu = initMenuState(controlId("file-menu"))
+  menuTarget = ""
+  toasts = initToastQueue()
+  clock = getMonoTime()
   status = "Nothing yet"
   redraw = false
 
@@ -78,12 +94,32 @@ proc expandAll(list: openArray[TreeItem]) =
       tree.expand(item.id)
       expandAll(item.children)
 
+proc notify(text: string) =
+  status = text
+  toasts.push(text, clock)
+
+proc renderOptions(frame: var Frame, area: Rect, t: ControlTheme) =
+  let options = panel("Options")
+  frame.renderWidget(options, area)
+  let inner = options.inner(area)
+  let rows = vertical([length(1), length(1), length(1), length(3), length(1), length(1),
+    length(1), fill()]).split(inner)
+  motionBox.checked = animator.reducedMotion
+  frame.renderControl(fm, initCheckbox("Reduced motion", t), rows[0], motionBox)
+  frame.renderWidget(initParagraph("Borders").withStyle(muted()), rows[2])
+  frame.renderControl(fm, initRadioGroup(borderGroup.options, theme = t), rows[3], borders)
+  frame.renderWidget(initParagraph("Accent").withStyle(muted()), rows[5])
+  accentSelect.selected = themeIndex
+  frame.renderControl(fm, initSelect(themeNames, t), rows[6], accentSelect)
+
 proc render*(frame: var Frame, area: Rect) =
   ## Registration runs inside the showcase's normal draw; a focus change found while committing
   ## the frame asks for one more redraw through `update`.
   let t = theme()
   fm.beginFrame()
-  let columns = horizontal([fill(), length(34)]).split(area)
+  let halves = frame.renderControl(fm, initSplitPane(t), area, split)
+  renderOptions(frame, halves[1], t)
+  let columns = horizontal([fill(), length(34)]).split(halves[0])
   let formBlock = panel("Profile")
   frame.renderWidget(formBlock, columns[0])
   frame.renderControl(fm, initForm(t, submitLabel = "Save"), formBlock.inner(columns[0]), form)
@@ -95,11 +131,16 @@ proc render*(frame: var Frame, area: Rect) =
     initLine(initSpan(if fm.focused.isSome: "Focus: " & $fm.focused.get else:
     "Press Enter or click a field", muted()))])).withWrap(true).withBlock(panel("Last action")),
     side[1])
+  frame.renderDropdown(fm, initSelect(themeNames, t), area, accentSelect)
+  frame.renderControl(fm, initMenu(t), area, menu)
   frame.renderControl(fm, initPalette(theme = t), area, palette, registry)
   frame.renderControl(fm, initDialog(dialogTitle, dialogBody, t), area, dialog)
+  # Inside the panels' bottom-right border, so toasts do not cover the frame lines.
+  initToastView(t).render(initRect(area.x, area.y, max(0, area.width - 2), max(0, area.height - 1)),
+    frame.buffer[], toasts)
   if fm.endFrame(): redraw = true
-  if not palette.isOpen and not dialog.isOpen:
-    for box in [columns[0], side[0], side[1]]: frame.hoverPanel(box)
+  if not palette.isOpen and not dialog.isOpen and not menu.isOpen and not accentSelect.isOpen:
+    for box in [columns[0], side[0], side[1], halves[1]]: frame.hoverPanel(box)
   if fm.pointer.isSome:
     let hit = fm.hitTest(fm.pointer.get)
     if hit.isSome and hit.get.enabled:
@@ -109,19 +150,30 @@ proc perform(r: EventResult) =
   if r.action.isNone: return
   let a = r.action.get
   if a == FormSubmit:
-    status = "Saved " & form.value(controlId("name"))
+    notify("Saved " & form.value(controlId("name")))
     showDialog("Saved", "Profile for " & form.value(controlId("name")) & " saved.",
       [dialogButton("ok", "OK", closeDialog)])
-  elif a == FormReset: status = "Form reset"
-  elif a == ListActivate: status = "Opened " & r.subject
+  elif a == FormReset: notify("Form reset")
+  elif a == ListActivate: notify("Opened " & r.subject)
+  elif a == cmdOpenFile: notify("Opened " & menuTarget)
+  elif a == cmdCopyName: notify("Copied " & menuTarget)
+  elif a == CheckboxToggle:
+    animator.reducedMotion = motionBox.checked
+    notify("Reduced motion " & (if motionBox.checked: "on" else: "off"))
+  elif a == RadioSelect:
+    panelBorder = borderTypes[borders.selected]
+    notify(borderGroup.options[borders.selected] & " borders")
+  elif a == SelectChoose:
+    setTheme(accentSelect.selected)
+    notify(themeNames[themeIndex] & " accent")
   elif a == cmdFocusForm: fm.focus(form.fields[0].id); status = "Focused the form"
   elif a == cmdFocusTree: fm.focus(tree.id); status = "Focused the tree"
-  elif a == cmdExpand: expandAll(items); status = "Expanded all folders"
-  elif a == cmdCollapse: tree.expanded.clear(); status = "Collapsed all folders"
+  elif a == cmdExpand: expandAll(items); notify("Expanded all folders")
+  elif a == cmdCollapse: tree.expanded.clear(); notify("Collapsed all folders")
   elif a == cmdReset:
     showDialog("Reset form?", "All fields return to their initial values.",
       [dialogButton("reset", "Reset", confirmReset), dialogButton("keep", "Keep", closeDialog)])
-  elif a == confirmReset: form.resetForm(); status = "Form reset"
+  elif a == confirmReset: form.resetForm(); notify("Form reset")
   elif a == cmdAbout:
     showDialog("Interaction layer", "Focus, keymaps, text editing, forms, palette, tree and " &
       "dialogs are opt-in: import canopy/ui/controls/index. The app owns every state value.",
@@ -134,9 +186,25 @@ proc handle*(event: input.Event): bool =
   let route = fm.route(event)
   var r = palette.handle(registry, fm, route, keys)
   if not r.consumed: r = dialog.handle(fm, route, keys)
+  if not r.consumed: r = menu.handle(fm, route, keys)
+  if not r.consumed: r = accentSelect.handle(initSelect(themeNames), fm, route, keys)
   if not r.consumed and route.allowsApplication:
+    if event.kind == input.EventKind.Mouse and event.mouse.kind == MouseEventKind.Down and
+        event.mouse.button == some(MouseButton.Right) and route.targets(tree.id):
+      # Right-click a file row for its context menu.
+      let i = tree.offset + event.mouse.row - tree.area.y
+      if i in 0..<tree.rows.len:
+        menuTarget = tree.rows[i].label
+        menu.items = @[command("open", "Open " & menuTarget, cmdOpenFile),
+          command("copy", "Copy name", cmdCopyName),
+          command("collapse", "Collapse all folders", cmdCollapse)]
+        menu.openAt(fm, event.mousePosition)
+        return true
     r = form.handle(fm, route, keys)
     if not r.consumed: r = tree.handle(items, route, keys)
+    if not r.consumed: r = split.handle(route, keys)
+    if not r.consumed: r = motionBox.handle(route, keys)
+    if not r.consumed: r = borders.handle(borderGroup, route, keys)
   if not r.consumed: r = fm.handleTraversal(route, keys)
   if not r.consumed:
     let action = keys.resolveApplication(route)
@@ -159,7 +227,10 @@ proc handle*(event: input.Event): bool =
     (event.key.modifiers * {KeyModifier.Control, KeyModifier.Alt}) == {}
 
 proc update*(now: MonoTime, active: bool): int =
-  if active and redraw:
+  ## Asks for a redraw after a focus change or when a toast expires, and wakes for the next one.
+  clock = now
+  if not active: return -1
+  if toasts.prune(now) or redraw:
     redraw = false
     return 0
-  -1
+  toasts.msLeft(now)

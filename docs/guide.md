@@ -199,12 +199,14 @@ input. The loop stays yours:
 import canopy/ui/app
 
 let animator = initAnimator()
+var toasts = initToastQueue() # canopy/ui/controls/toast; push notices from handle
 withTerminal(terminal, initAnsiBackend()):
   withInput(events, initInput(rawMode = false)):
     var app = initApp(terminal, events, animator)
     while not app.done:
       app.draw(render)
-      let event = app.next(jobs.msLeft(app.now)) # your own deadline; -1 when none
+      toasts.prune(app.now)
+      let event = app.next(toasts.msLeft(app.now)) # your own deadline; -1 when none
       if event.isSome and not handle(event.get): break
 ```
 

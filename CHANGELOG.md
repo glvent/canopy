@@ -26,6 +26,10 @@ All notable changes to Canopy are recorded here. The format follows
   context menu of palette commands, placed below or above its anchor, and a dropdown select
   built on it, with the `menu` and `select` keymap contexts and the `menu.dismiss`,
   `select.open` and `select.choose` actions.
+- `SplitPane` and `ToastQueue` in `canopy/ui/controls/splitpane` and `toast`: a draggable,
+  keyboard-movable divider between two panes with the `split` keymap context and the
+  `split.shrink` and `split.grow` actions, and timed notices whose `msLeft` feeds the poll
+  deadline. The showcase Controls page and Canopy Agent use them.
 
 ### Changed
 

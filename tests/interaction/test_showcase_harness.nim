@@ -1,18 +1,22 @@
 ## The showcase in-process: its loop runs on a RecordingBackend around a TestBackend and a
 ## ScriptedInput in virtual time. Each digit shows its page; `q` ends the loop. Square pill caps
 ## keep the Kitty corner images off, and no jobs worker runs.
-import std/[unittest, options, strutils]
+import std/[unittest, options, strutils, monotimes]
 
 import canopy
 import canopy/runtime/terminal/events
 import canopy/runtime/terminal/scripted
 import canopy/ui/app
+import canopy/ui/animation/index as animation
 import ../../examples/showcase/showcase
 import ../../examples/showcase/[common, recording]
 
 const pages = [("1", "List + Scrollbar"), ("2", "Chart · line + scatter"),
   ("3", "Unicode widths"), ("4", "Outgoing canopy"), ("5", "Compile"),
   ("6", "Event log · newest first"), ("7", "Profile")]
+
+var resume = getMonoTime()
+  ## Where the last test's virtual clock stopped: the shared animator cannot go back in time.
 
 suite "showcase harness":
   test "digits switch pages and q quits":
@@ -34,3 +38,60 @@ suite "showcase harness":
       events.wait(1000)
       runLoop(app)
       check events.pending == 1 # q ended the loop before the last wait.
+      resume = events.inputClock
+
+  test "the Controls page options, context menu, split pane and toasts":
+    pillCaps = SquareCaps
+    var events = initScriptedInput(resume)
+    withTerminal(terminal, initRecordingBackend(initTestBackend(100, 32))):
+      var app = initApp(terminal, events, animator)
+      proc step(app: var typeof(app), events: var ScriptedInput) =
+        events.wait(300)
+        runLoop(app)
+        app.done = false
+      template screen(): Buffer = terminal.backend.inner.buffer
+      template shown(text: string): int =
+        ## Rows showing `text`: the status panel and, while it lasts, the toast.
+        var n = 0
+        for row in screen.rows: n += row.count(text)
+        n
+      template expectText(text: string) =
+        if screen.findText(text).isNone:
+          checkpoint "missing " & text & ":\n" & screen.rows.join("\n")
+          fail()
+      events.typeText("7")
+      step(app, events)
+      expectText("[ ] Reduced motion")
+      let box = screen.findText("[ ] Reduced motion").get
+      events.click(box.x, box.y)
+      step(app, events)
+      expectText("[x] Reduced motion")
+      check shown("Reduced motion on") == 2
+      check animator.reducedMotion
+      let accent = screen.findText("Blue   ").get
+      events.click(accent.x, accent.y)
+      step(app, events)
+      let green = screen.findText("Green").get
+      events.click(green.x, green.y)
+      step(app, events)
+      check shown("Green accent") == 2
+      check themeIndex == 2
+      let docs = screen.findText("▸ docs").get
+      events.click(docs.x + 2, docs.y, MouseButton.Right)
+      step(app, events)
+      expectText("Open docs")
+      let open = screen.findText("Open docs").get
+      events.click(open.x, open.y)
+      step(app, events)
+      check shown("Opened docs") == 2
+      let divider = screen.findText("╮│╭─ Options").get.x + 1
+      events.push(mouseEvent(MouseEventKind.Down, divider, 10))
+      events.push(mouseEvent(MouseEventKind.Drag, divider - 10, 10))
+      events.push(mouseEvent(MouseEventKind.Up, divider - 10, 10))
+      step(app, events)
+      check screen[divider - 10, 10].symbol in ["│", "┃"]
+      events.wait(4000)
+      step(app, events)
+      check shown("Opened docs") == 1
+      animator.reducedMotion = false
+      setTheme(0)

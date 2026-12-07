@@ -408,6 +408,24 @@ always byte offsets on grapheme boundaries.
   select ID as subject, `changed` when the value differs. Call
   `renderDropdown` after everything the dropdown covers.
 
+## Layout and feedback controls
+
+- **SplitPane** (`SplitPaneState`, `SplitPane`): divides an area into two
+  panes side by side (`Horizontal`) or stacked (`Vertical`) with a one-cell
+  divider at `position`, clamped so the panes keep `minFirst` and `minSecond`
+  cells. `panes(state, area)` gives the two pane rectangles without drawing;
+  `renderControl` draws and registers the divider and returns them. The
+  divider is `│` or `─`, and `┃` or `━` in `focusedBorder` while focused or
+  dragged. Left/Up and Right/Down move it by `step` cells, and a left drag
+  moves it with the pointer; both return a consumed, `changed` result with no
+  action.
+- **Toast** (`ToastQueue`, `ToastView`): short timed notices. `push(text,
+  now, durationMs)` adds one and drops the oldest beyond `limit`;
+  `prune(now)` removes expired ones and reports whether any went;
+  `msLeft(now)` is the milliseconds until the next expiry, -1 when empty, to
+  merge into the poll deadline. `ToastView.render` stacks them at the bottom
+  right of the area, newest lowest. Toasts take no input and no focus.
+
 ## Limitations
 
 - No IME composition events: the parser delivers committed text only.

@@ -69,7 +69,8 @@ opt-in `App` in `canopy/ui/app` merges animation and application deadlines into 
 - **Animation** (`canopy/ui/animation/index`): typed tweens, easing, timelines, springs,
   spinners, buffer transitions and shared reduced motion. See [animation](docs/animation.md).
 - **Interaction** (`canopy/ui/controls/index`): focus, hover, keymaps, text inputs and text
-  areas with soft wrap, forms, a command palette, a tree and dialogs. See
+  areas with soft wrap, forms, a command palette, a tree, dialogs, checkboxes, radio groups,
+  menus, selects, split panes and toasts. See
   [interaction](docs/interaction.md).
 
 ## More

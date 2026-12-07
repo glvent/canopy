@@ -66,8 +66,7 @@ var
   shownContext = 0
   contextMeter = initTween(0.0, 0.0, DurationZero)
   dialogReveal = initTween(1.0, 1.0, DurationZero)
-  toast = ""
-  toastUntil: MonoTime
+  toasts = initToastQueue(limit = 1)
   screen: Rect ## The terminal area of the last frame.
   quitting = false
 
@@ -100,8 +99,7 @@ proc buildRegistry() =
   registry = initCommandRegistry(commands)
 
 proc notify(message: string, now: MonoTime) =
-  toast = message
-  toastUntil = now + initDuration(seconds = 3)
+  toasts.push(message, now)
 
 proc send(text: string, now: MonoTime, scenario = none(Scenario)) =
   let text = text.strip
@@ -242,8 +240,8 @@ proc statusBar(frame: var Frame, area: Rect) =
   if agent.entries.len > 0: # A fresh session has no context, time or tokens worth showing.
     let percent = int(agent.contextUsed / contextLimit * 100 + 0.5)
     items.add((@[initSpan($percent & "% context", faintStyle())], 3, false))
-  if toast.len > 0 and clock < toastUntil:
-    items.add((@[initSpan(toast, fg(scheme.text))], 0, true))
+  if toasts.len > 0 and clock < toasts.items[^1].until:
+    items.add((@[initSpan(toasts.items[^1].text, fg(scheme.text))], 0, true))
   else:
     let hints =
       if dialog.isOpen: "enter: allow · esc: deny"
@@ -465,10 +463,8 @@ proc runLoop*[B, S](app: var App[B, S]) =
       render(f)
     if motion() and (agent.running or agent.entries.len == 0):
       timeout = earliest(timeout, spinnerMs)
-    if toast.len > 0:
-      if clock < toastUntil:
-        timeout = earliest(timeout, int((toastUntil - clock).inMilliseconds) + 1)
-      else: toast = ""
+    toasts.prune(clock)
+    timeout = earliest(timeout, toasts.msLeft(clock))
     let event = app.next(timeout)
     if event.isSome:
       clock = app.now
