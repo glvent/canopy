@@ -36,6 +36,15 @@ func keyEvent*(code: KeyCode, text = "", modifiers: KeyModifiers = {}, kind = Ke
   Event(kind: EventKind.Key, key: KeyEvent(code: code, text: text, modifiers: modifiers, kind: kind, functionKey: functionKey))
 
 func unsupportedEvent*(raw: string): Event = Event(kind: EventKind.Unsupported, raw: raw)
+func mouseEvent*(kind: MouseEventKind, column, row: int, button = MouseButton.Left,
+    modifiers: KeyModifiers = {}): Event =
+  ## A mouse event at a cell. `button` is kept for `Down`, `Up` and `Drag`; moves and wheel
+  ## turns carry no button, as the parser reports them.
+  let pressed = kind in {MouseEventKind.Down, MouseEventKind.Up, MouseEventKind.Drag}
+  Event(kind: EventKind.Mouse, mouse: MouseEvent(kind: kind, column: column, row: row,
+    button: (if pressed: some(button) else: none(MouseButton)), modifiers: modifiers))
+
+func pasteEvent*(text: string): Event = Event(kind: EventKind.Paste, text: text)
 func wakeEvent*(): Event = Event(kind: EventKind.Wake)
 func resizeEvent*(width, height: int): Event = Event(kind: EventKind.Resize, width: max(0, width), height: max(0, height))
 

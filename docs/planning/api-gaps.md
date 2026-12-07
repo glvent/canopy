@@ -202,6 +202,13 @@ the application's deadline with the animator's next frame, polls, advances the a
 `Wake` and records end of input. It is not exported by `canopy`. Ratatui has no counterpart; this
 is an extension, not a compatibility claim.
 
+## Canopy scripted input
+
+`canopy/runtime/terminal/scripted` adds `ScriptedInput`, an event source on a virtual clock for
+in-process application tests, with `App`. `test` gains `rowText`, `rows` and `findText` for
+reading a buffer, and `events` gains `mouseEvent` and `pasteEvent`. Ratatui has no input source;
+these are extensions, not compatibility claims.
+
 ## Canopy animation extension
 
 `canopy/ui/animation/index` adds native tweens, easing, timelines, analytical springs,

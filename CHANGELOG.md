@@ -13,6 +13,11 @@ All notable changes to Canopy are recorded here. The format follows
   animator's next frame, advances the animator to the poll time, returns `none` for `Wake` and
   sets `done` at end of input; `draw` and `drawInteractive` render through it. A source with
   `inputClock` supplies the clock, so tests run on a fake one.
+- `canopy/runtime/terminal/scripted`, an opt-in import: `ScriptedInput` replays scripted keys,
+  text, clicks, pastes and waits on a virtual clock, so an application loop runs in-process
+  against a `TestBackend`.
+- `mouseEvent` and `pasteEvent` construct events; `rowText`, `rows` and `findText` read a
+  `Buffer` as the terminal shows it.
 
 ## [0.2.0] - 2026-12-03
 

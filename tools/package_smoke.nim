@@ -5,6 +5,7 @@ import canopy/ui/animation/index as animation
 import canopy/ui/controls/index as controls
 import canopy/runtime/terminal/[capabilities, graphics]
 import canopy/ui/app
+import canopy/runtime/terminal/scripted
 doAssert displayWidth("👩‍🔬界") == 4
 doAssert colorFromU32(0x123456'u32) == rgbColor(18, 52, 86)
 var parser = initInputParser()
@@ -70,14 +71,13 @@ withTerminal(terminal, initTestBackend(4, 1)):
   doAssert cell.underlineStyle == UnderlineStyle.Curly and cell.link.url == "https://example.com"
   doAssert terminal.backend.title == "smoke" and terminal.backend.written == "raw"
 # The opt-in App step object over a scripted source.
-type SmokeSource = object
-  eof: bool
-proc poll(source: var SmokeSource, timeoutMs: int): Option[input.Event] =
-  source.eof = true
 withTerminal(terminal, initTestBackend(2, 1)):
-  var source = SmokeSource()
+  var source = initScriptedInput()
+  source.typeText("k")
   var app = initApp(terminal, source, initAnimator())
   app.draw(proc(frame: var Frame) = frame.renderWidget(initParagraph("ok"), frame.area))
+  doAssert terminal.backend.buffer.findText("ok") == some(initPosition(0, 0))
+  doAssert app.next(0).get.key.text == "k"
   doAssert app.next(0).isNone and app.done
 
 echo "Installed package imports, animates, edits and renders successfully"

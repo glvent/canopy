@@ -217,3 +217,30 @@ animator: `advance` raises when time goes backwards. Without `App`, the same loo
 next wake up to whole milliseconds. `BrailleSpinner.frame(elapsed, reducedMotion)` and
 `frameAt(frames, elapsed, interval)` pick a spinner glyph for a time you pass in, with a still
 glyph under reduced motion. See [animation contracts and examples](animation.md).
+
+## Testing an application
+
+An application whose loop takes an `App` runs in-process against a `TestBackend` and a
+`ScriptedInput` from `canopy/runtime/terminal/scripted` (opt-in, not exported by `canopy`).
+`ScriptedInput` replays keys, text, clicks and waits on a virtual clock: each event is due a
+number of milliseconds after the one before it, and `poll` moves the clock to the next event or
+by the timeout, whichever comes first, so animations and deadlines run without real waiting. The
+first poll after the last event sets `eof`, which ends the loop.
+
+```nim
+import canopy, canopy/ui/app, canopy/runtime/terminal/scripted
+
+var events = initScriptedInput()
+events.typeText("hello")
+events.press(KeyCode.Enter, afterMs = 100)
+events.wait(2000)                      # let the reply stream for two seconds
+withTerminal(terminal, initTestBackend(80, 24)):
+  var app = initApp(terminal, events, animator)
+  runLoop(app)
+  doAssert terminal.backend.buffer.findText("hello").isSome
+```
+
+`buffer.rowText(y)`, `buffer.rows` and `buffer.findText(text)` read a `TestBackend` buffer as
+the terminal shows it, and `mouseEvent` and `pasteEvent` build the events the parser would.
+`poll` raises after 1000 zero-timeout polls in a row with no event due, so a loop that spins
+fails instead of hanging.
