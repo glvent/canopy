@@ -94,5 +94,6 @@ See [interaction contracts](../interaction.md) and the [executed validation reco
 
 ## Canopy waker follow-up
 
-- [ ] Wake Windows polls at once: wait on the console handle and an event object with
-  `WaitForMultipleObjects` instead of checking the waker's flag every 50 ms.
+- [x] Wake Windows polls at once: wait on the console handle and an event object with
+  `WaitForMultipleObjects` instead of checking the waker's flag every 50 ms. CI run
+  47929205387 passed on `windows-latest`.

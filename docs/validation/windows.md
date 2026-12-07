@@ -47,6 +47,10 @@ All four `windows-latest` jobs passed at commit `a9c356d` with Nim 2.2.0 and
 2.2.10 under ARC and ORC. Each job ran the native suite, including the
 console lifecycle and injected-key tests, and compiled the showcase. See [CI run 43135158348](https://github.com/glvent/canopy/actions/runs/43135158348).
 
+The waker, record-filtering, Ctrl+Space and quick-edit tests above also passed in all four
+`windows-latest` jobs at commit `86487bd`. See
+[CI run 47929205387](https://github.com/glvent/canopy/actions/runs/47929205387).
+
 From another host, semantic analysis and C generation can catch Nim errors and
 expose the emitted imported field accesses for inspection without making a
 Windows compile or runtime claim:
