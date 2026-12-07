@@ -77,6 +77,49 @@ suite "ScriptedInput":
     for _ in 1..999: check s.poll(0).isNone
     expect ValueError: discard s.poll(0)
 
+  test "an empty script with no time limit sets eof at once":
+    var s = initScriptedInput()
+    check s.poll(-1).isNone
+    check s.eof
+
+  test "an event due exactly at the timeout is returned":
+    let start = getMonoTime()
+    var s = initScriptedInput(start)
+    s.press(KeyCode.Enter, afterMs = 50)
+    check s.poll(50).isSome
+    check s.ms(start) == 50
+
+  test "a poll that moves the clock resets the stall count":
+    var s = initScriptedInput()
+    s.press(KeyCode.Enter, afterMs = 1_000_000)
+    for _ in 1..3:
+      for _ in 1..999: check s.poll(0).isNone
+      check s.poll(1).isNone
+
+  test "pushing after the end clears eof":
+    var s = initScriptedInput()
+    check s.poll(0).isNone and s.eof
+    s.press(KeyCode.Enter)
+    check not s.eof
+    check s.poll(0).isSome
+
+  test "huge timeouts and delays saturate instead of overflowing":
+    var s = initScriptedInput()
+    s.press(KeyCode.Enter, afterMs = high(int))
+    check s.poll(high(int)).isSome
+    check s.inputClock == MonoTime.high
+    var t = initScriptedInput()
+    t.press(KeyCode.Enter, afterMs = 10)
+    check t.poll(high(int)).isSome
+
+  test "typeText presses Enter for line breaks and Tab for tabs":
+    var s = initScriptedInput()
+    s.typeText("a\r\nb\nc\td")
+    var codes: seq[KeyCode]
+    while s.pending > 0: codes.add s.poll(0).get.key.code
+    check codes == @[KeyCode.Character, KeyCode.Enter, KeyCode.Character, KeyCode.Enter,
+      KeyCode.Character, KeyCode.Tab, KeyCode.Character]
+
   test "negative delays are rejected":
     var s = initScriptedInput()
     expect ValueError: s.press(KeyCode.Enter, afterMs = -1)
@@ -106,3 +149,9 @@ suite "buffer text":
     check buf.findText("hi") == some(initPosition(2, 1))
     check buf.findText("zz").isNone
     check buf.findText("").isNone
+
+  test "findText matches whole cells only":
+    var buf = initBuffer(initRect(0, 0, 6, 1))
+    buf.setString(0, 0, "xe\u0301e", initStyle())
+    check buf.findText("e") == some(initPosition(2, 0))
+    check buf.findText("e\u0301") == some(initPosition(1, 0))

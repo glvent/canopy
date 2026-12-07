@@ -164,7 +164,8 @@ proc rows*(buf: Buffer): seq[string] =
 
 proc findText*(buf: Buffer, text: string): Option[Position] =
   ## The cell where `text` first starts, reading rows top to bottom and left to right, or none.
-  ## Matches within one row only.
+  ## Matches within one row only, and only whole cells: a match must start and end on a cell
+  ## boundary, so `"e"` does not match inside `"é"` written as `e` plus a combining accent.
   if text.len == 0: return
   for y in buf.area.y..<buf.area.bottom:
     var line = ""
@@ -178,5 +179,10 @@ proc findText*(buf: Buffer, text: string): Option[Position] =
       for _ in 0..<s.len: starts.add cx
       line.add s
       skip = max(0, cellWidth(s) - 1)
-    let at = line.find(text)
-    if at >= 0: return some(initPosition(starts[at], y))
+    var at = line.find(text)
+    while at >= 0:
+      let stop = at + text.len
+      if (at == 0 or starts[at - 1] != starts[at]) and
+          (stop == line.len or starts[stop - 1] != starts[stop]):
+        return some(initPosition(starts[at], y))
+      at = line.find(text, at + 1)

@@ -39,7 +39,8 @@ func unsupportedEvent*(raw: string): Event = Event(kind: EventKind.Unsupported, 
 func mouseEvent*(kind: MouseEventKind, column, row: int, button = MouseButton.Left,
     modifiers: KeyModifiers = {}): Event =
   ## A mouse event at a cell. `button` is kept for `Down`, `Up` and `Drag`; moves and wheel
-  ## turns carry no button, as the parser reports them.
+  ## turns get none. (The parser reports no button for moves, but fills one in from the low
+  ## bits for wheel turns; controls should not read the button of a wheel event.)
   let pressed = kind in {MouseEventKind.Down, MouseEventKind.Up, MouseEventKind.Drag}
   Event(kind: EventKind.Mouse, mouse: MouseEvent(kind: kind, column: column, row: row,
     button: (if pressed: some(button) else: none(MouseButton)), modifiers: modifiers))

@@ -17,7 +17,8 @@ All notable changes to Canopy are recorded here. The format follows
   text, clicks, pastes and waits on a virtual clock, so an application loop runs in-process
   against a `TestBackend`.
 - `mouseEvent` and `pasteEvent` construct events; `rowText`, `rows` and `findText` read a
-  `Buffer` as the terminal shows it.
+  `Buffer` as the terminal shows it. `import canopy` exports these three names, so a project
+  helper with the same name and signature becomes ambiguous: rename it or qualify the call.
 
 ## [0.2.0] - 2026-12-03
 
