@@ -6,6 +6,14 @@ All notable changes to Canopy are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `canopy/ui/app`, an opt-in import: `App` borrows the terminal and event source inside the loop
+  the application writes. `next(deadline)` polls until the earlier of that deadline and the
+  animator's next frame, advances the animator to the poll time, returns `none` for `Wake` and
+  sets `done` at end of input; `draw` and `drawInteractive` render through it. A source with
+  `inputClock` supplies the clock, so tests run on a fake one.
+
 ## [0.2.0] - 2026-12-03
 
 0.2.0 declares stable parity with Ratatui 0.30.2's audited stable API. It has five API breaks,

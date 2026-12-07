@@ -18,7 +18,7 @@ withTerminal(terminal, initAnsiBackend()):
 
 `event.isPress`, `event.clickPosition` and `event.wheel(area)` answer the usual questions about an event: a key press that is not a release, where the left button went down, and which way the wheel turned over an area. See [input](input.md). With the interaction layer, `fm.route(event)` also records the pointer, so `fm.hovered(id)` and `fm.hovered(area)` drive hover feedback without a global of your own; see [interaction](interaction.md). For background work, attach a `Waker` to the input: `wake(waker)` from any thread makes the loop's `poll` return a `Wake` event so it can redraw; see [waking a poll](input.md#waking-a-poll).
 
-`withTerminal` initializes the backend and restores its modes in `finally`. `withInput` does the same for event capabilities. Here the terminal owns raw mode, so input uses `rawMode=false`. Ctrl-C is a key event in raw mode; applications decide how to handle it. Examples explicitly handle exit keys. No library-owned event loop is installed, and no signal handler unless an application asks for one with `enableResizeSignal`. The library's only global state is two thread-local tables: the layout cache and the hyperlink URLs that `link` interns. Interrupt handlers that unwind through the scoped helpers get the same cleanup as exceptions.
+`withTerminal` initializes the backend and restores its modes in `finally`. `withInput` does the same for event capabilities. Here the terminal owns raw mode, so input uses `rawMode=false`. Ctrl-C is a key event in raw mode; applications decide how to handle it. Examples explicitly handle exit keys. No library-owned event loop is installed (the opt-in `App` step object in `canopy/ui/app` only does one step of a loop you write), and no signal handler unless an application asks for one with `enableResizeSignal`. The library's only global state is two thread-local tables: the layout cache and the hyperlink URLs that `link` interns. Interrupt handlers that unwind through the scoped helpers get the same cleanup as exceptions.
 
 Each `draw` starts with a clean current buffer. Render the complete UI every time. Canopy sends cell differences to the backend, then applies the frame cursor and flushes output. It commits the frame only after those operations succeed. Failed output invalidates the display for a full repaint on retry; the frame count does not advance. A `CompletedFrame` reads the terminal's committed buffer in place: it shows the latest committed frame, so copy `completed.buffer` to keep one. A `Frame` contains a pointer into the terminal and must stay inside its render scope; do not retain it across draws or move the terminal while it is borrowed.
 
@@ -190,21 +190,28 @@ macOS. `-k NAME` picks cases, `--list` lists them and `-v` prints each final scr
 
 Import `canopy/ui/animation/index` explicitly for tweens, timelines, springs and buffer
 transitions. Applications supply monotonic timestamps and combine animation
-deadlines with input polling. A loop that animates, keeps its own deadline and blocks otherwise:
+deadlines with input polling. `canopy/ui/app` (opt-in, not exported by `canopy`) does that
+bookkeeping: `App.next(deadline)` polls until the earlier of your deadline and the animator's next
+frame, advances the animator to the poll time, drops `Wake` events and sets `done` at end of
+input. The loop stays yours:
 
 ```nim
+import canopy/ui/app
+
 let animator = initAnimator()
 withTerminal(terminal, initAnsiBackend()):
   withInput(events, initInput(rawMode = false)):
-    while true:
-      let now = getMonoTime()
-      discard animator.advance(now)
-      let appDeadline = earliest(jobs.update(now), toast.msLeft(now)) # -1 when none
-      discard terminal.draw(proc(frame: var Frame) = render(frame))
-      let event = events.poll(animator.pollTimeout(getMonoTime(), appDeadline))
-      if events.eof: break
+    var app = initApp(terminal, events, animator)
+    while not app.done:
+      app.draw(render)
+      let event = app.next(jobs.msLeft(app.now)) # your own deadline; -1 when none
       if event.isSome and not handle(event.get): break
 ```
+
+Draw and update with `app.now`, the time of the last poll, and let only `next` advance the
+animator: `advance` raises when time goes backwards. Without `App`, the same loop calls
+`animator.advance(now)`, `terminal.draw`, then
+`events.poll(animator.pollTimeout(getMonoTime(), appDeadline))` and checks `events.eof`.
 
 `earliest` treats a negative timeout as "no deadline", and `pollTimeout` rounds the animator's
 next wake up to whole milliseconds. `BrailleSpinner.frame(elapsed, reducedMotion)` and

@@ -49,7 +49,8 @@ withTerminal(terminal, initAnsiBackend()):
 
 Each `draw` renders the whole UI; Canopy sends only the changed cells. `withTerminal` and
 `withInput` restore the terminal on exit, including on exceptions. The application owns the
-event loop, and the library installs no threads, timers or signal handlers unless asked.
+event loop, and the library installs no threads, timers or signal handlers unless asked; the
+opt-in `App` in `canopy/ui/app` merges animation and application deadlines into one poll.
 
 ## Features
 

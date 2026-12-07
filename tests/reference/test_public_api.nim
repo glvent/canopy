@@ -8,6 +8,8 @@ static:
   doAssert not declared(InputParser)
   doAssert not declared(Animator)
   doAssert not declared(initTween)
+  doAssert not declared(App)
+  doAssert not declared(initApp)
 
 suite "public construction and styling":
   test "style shortcuts compose on strings, text, styles and widgets":

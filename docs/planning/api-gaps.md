@@ -195,6 +195,13 @@ row is a byte range of its line (`VisualRow`, from `visualRows`). The editor mov
 `moveRows`, and `columnOf` and `colAtColumn` measure from a row's start. Ratatui has no text
 area; this is not a compatibility claim.
 
+## Canopy App
+
+`canopy/ui/app` is an opt-in step object for the loop an application writes: `App.next` merges
+the application's deadline with the animator's next frame, polls, advances the animator, drops
+`Wake` and records end of input. It is not exported by `canopy`. Ratatui has no counterpart; this
+is an extension, not a compatibility claim.
+
 ## Canopy animation extension
 
 `canopy/ui/animation/index` adds native tweens, easing, timelines, analytical springs,
