@@ -116,10 +116,12 @@ handle and the waker together with `WaitForMultipleObjects`, then reads with
 `ReadFile`. Before it reads, it removes console records that carry no character,
 such as focus, key-up and modifier records, so they neither block the read nor
 end a timed poll early; a window buffer-size record among them ends the wait and
-`poll` compares the console size at once. A classic console sends no record when
+`poll` compares the console size at once. Ctrl+Space, which the console queues as
+a key press without a character, is still delivered. A classic console sends no record when
 only its height changes, so a blocking poll still checks the size every 50 ms.
 While `mouseCapture` is on, `init` turns the console's quick-edit mode off, so
 clicks reach the application instead of starting a text selection, and `restore`
-turns it back on. Windows terminals must support virtual-terminal input for
+turns it back on. A console that does not report its quick-edit setting gets the
+default, on. Windows terminals must support virtual-terminal input for
 encoded enhanced events. Basic redirected byte input remains decodable, while dimensions fall
 back to 80 by 24 when the output is not attached to a console.

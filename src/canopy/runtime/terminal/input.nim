@@ -89,9 +89,9 @@ proc enableResizeSignal*(source: var Input): bool =
   ## blocking `poll(-1)` no longer wakes every 50 ms to check the size. The handler saves the
   ## previous action, calls it after its own single pipe write, and `disableResizeSignal` or
   ## `restore` puts it back. Returns false when another input already owns the signal, and on
-  ## Windows: there `poll` reports a console buffer-size record at once but still checks the size
-  ## every 50 ms, because a classic console sends no record when only its height changes. Raises
-  ## OSError when the pipe or handler cannot be set up.
+  ## Windows: there `poll` compares the size as soon as a console buffer-size record arrives, and
+  ## still every 50 ms, because a classic console sends no record when only its height changes.
+  ## Raises OSError when the pipe or handler cannot be set up.
   when defined(windows): false
   else:
     if source.resizeSignal: return true

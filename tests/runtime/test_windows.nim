@@ -37,13 +37,16 @@ when defined(windows):
     EnableLineInput = 0x0002'u32
     EnableEchoInput = 0x0004'u32
     EnableWindowInput = 0x0008'u32
+    EnableInsertMode = 0x0020'u32
     EnableQuickEditMode = 0x0040'u32
     EnableExtendedFlags = 0x0080'u32
+    EnableAutoPosition = 0x0100'u32
     EnableVirtualTerminalInput = 0x0200'u32
     EnableVirtualTerminalProcessing = 0x0004'u32
     KeyEventRecord = 0x0001'u16
     BufferSizeEventRecord = 0x0004'u16
     FocusEventRecord = 0x0010'u16
+    LeftCtrlPressed = 0x0008'u32
 
   proc allocConsole(): WINBOOL
     {.stdcall, dynlib: "kernel32", importc: "AllocConsole".}
@@ -104,12 +107,14 @@ when defined(windows):
     (original and not (EnableProcessedInput or EnableLineInput or
       EnableEchoInput)) or EnableWindowInput or EnableVirtualTerminalInput
 
-  func keyRecord(character: char, keyDown = true, virtualKey = uint16(0)): NativeInputRecord =
+  func keyRecord(character: char, keyDown = true, virtualKey = uint16(0),
+      controlKeys = 0'u32): NativeInputRecord =
     result.eventType = KeyEventRecord
     result.keyEvent.keyDown = WINBOOL(keyDown)
     result.keyEvent.repeatCount = 1
     result.keyEvent.virtualKeyCode = virtualKey
     result.keyEvent.unicodeChar = uint16(ord(character))
+    result.keyEvent.controlKeyState = controlKeys
 
   func focusRecord(): NativeInputRecord =
     result.eventType = FocusEventRecord
@@ -188,13 +193,18 @@ when defined(windows):
           require flushConsoleInputBuffer(console.input.osHandle) != 0
           # ReadFile would block on any of these, waiting for a character.
           console.input.inject([focusRecord(), keyRecord('a', keyDown = false,
-            virtualKey = uint16(ord('A'))), keyRecord('\0', virtualKey = 0x10)])
+            virtualKey = uint16(ord('A'))), keyRecord('\0', virtualKey = 0x10),
+            keyRecord('\0', virtualKey = 0x11, controlKeys = LeftCtrlPressed)])
           let started = getMonoTime()
           check source.poll(100).isNone
           check getMonoTime() - started < initDuration(seconds = 2)
           check console.input.queued == 0
           console.input.inject([focusRecord(), bufferSizeRecord(80, 25)])
           check waitReadable(console.input, 500, Handle(0)) == WaitResult.Resized
+          check console.input.queued == 0
+          # The size did not change, so poll takes the record and reports nothing.
+          console.input.inject([bufferSizeRecord(80, 25)])
+          check source.poll(100).isNone
           check console.input.queued == 0
           console.input.inject([focusRecord(), keyRecord('x', virtualKey = uint16(ord('X')))])
           check waitReadable(console.input, 500, Handle(0)) == WaitResult.Ready
@@ -203,6 +213,44 @@ when defined(windows):
           check event.isSome and event.get.kind == EventKind.Key and event.get.key.text == "x"
         finally:
           source.restore()
+
+    test "Ctrl+Space arrives although its record carries no character":
+      withConsole:
+        var source = initInput(console.input, console.output, InputCapabilities(),
+          rawMode = true)
+        source.init()
+        try:
+          require flushConsoleInputBuffer(console.input.osHandle) != 0
+          console.input.inject([focusRecord(),
+            keyRecord('\0', virtualKey = 0x20, controlKeys = LeftCtrlPressed),
+            keyRecord('x', virtualKey = uint16(ord('X')))])
+          let space = source.poll(500)
+          check space.isSome and space.get.kind == EventKind.Key and
+            space.get.key.code == KeyCode.Character and space.get.key.text == " " and
+            space.get.key.modifiers == {KeyModifier.Control}
+          let next = source.poll(500)
+          check next.isSome and next.get.kind == EventKind.Key and next.get.key.text == "x"
+          check source.poll(50).isNone
+        finally:
+          source.restore()
+
+    test "mouse capture keeps a console's hidden edit modes on":
+      withConsole:
+        let original = console.input.mode
+        const private = EnableExtendedFlags or EnableQuickEditMode or EnableInsertMode or
+          EnableAutoPosition
+        # A mode without any of these bits makes the console stop reporting them.
+        require setConsoleMode(console.input.osHandle, original and not private) != 0
+        try:
+          let before = console.input.mode
+          require (before and private) == 0
+          withInput(source, initInput(console.input, console.output,
+              InputCapabilities(mouseCapture: true), rawMode = true)):
+            check (console.input.mode and private) ==
+              (EnableExtendedFlags or EnableInsertMode or EnableAutoPosition)
+          check console.input.mode == before
+        finally:
+          discard setConsoleMode(console.input.osHandle, original or EnableExtendedFlags)
 
     test "mouse capture turns quick-edit off and restores it":
       withConsole:

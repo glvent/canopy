@@ -20,10 +20,15 @@ The test records both console modes with `GetConsoleMode` and checks:
   20 ms over five runs.
 - injected focus, key-up and modifier key-down records neither block `poll(100)`
   nor end it early, and are removed from the queue; a buffer-size record among
-  them makes the console wait report a resize, and a character after them is
-  left queued and read.
+  them makes the console wait report a resize and leaves `poll(100)` returning
+  nothing, and a character after them is left queued and read.
+- an injected Ctrl+Space record, a key press without a character while Ctrl is
+  held, reaches `poll` as Ctrl+Space, ahead of the character after it; a Ctrl
+  key press alone does not.
 - mouse capture clears `ENABLE_QUICK_EDIT_MODE` inside `withInput` and restores
   the original mode afterwards; without mouse capture quick-edit is untouched.
+  From a mode without `ENABLE_EXTENDED_FLAGS`, insert mode and auto-position
+  stay on inside `withInput`, and the reported mode is the same afterwards.
 
 The native input declarations deliberately bind C field names, including
 `INPUT_RECORD.Event.KeyEvent` and

@@ -36,6 +36,7 @@ when defined(windows):
       keyDown {.importc: "bKeyDown".}: WINBOOL
       virtualKeyCode {.importc: "wVirtualKeyCode".}: uint16
       unicodeChar {.importc: "uChar.UnicodeChar".}: uint16
+      controlKeyState {.importc: "dwControlKeyState".}: uint32
     InputRecord {.importc: "INPUT_RECORD", header: "<windows.h>".} = object
       eventType {.importc: "EventType".}: uint16
       keyEvent {.importc: "Event.KeyEvent".}: KeyEventRecord
@@ -51,13 +52,21 @@ when defined(windows):
     EnableLineInput = 0x0002'u32
     EnableEchoInput = 0x0004'u32
     EnableWindowInput = 0x0008'u32
+    EnableInsertMode = 0x0020'u32
     EnableQuickEditMode = 0x0040'u32
     EnableExtendedFlags = 0x0080'u32
+    EnableAutoPosition = 0x0100'u32
     EnableVirtualTerminalInput = 0x0200'u32
     EnableVirtualTerminalProcessing = 0x0004'u32
     KeyEvent = 0x0001'u16
     WindowBufferSizeEvent = 0x0004'u16
     VkMenu = 0x12'u16
+    RightCtrlPressed = 0x0004'u32
+    LeftCtrlPressed = 0x0008'u32
+    # Shift, Ctrl, Alt, Caps Lock, both Windows keys, Num Lock, Scroll Lock and the left and right
+    # variants of Shift, Ctrl and Alt.
+    ModifierKeys = {0x10'u16, 0x11, 0x12, 0x14, 0x5B, 0x5C, 0x90, 0x91, 0xA0, 0xA1, 0xA2, 0xA3,
+      0xA4, 0xA5}
 
   proc getOsHandle(fd: cint): Handle {.importc: "_get_osfhandle", header: "<io.h>".}
   proc getConsoleMode(h: Handle, mode: ptr uint32): WINBOOL {.stdcall, dynlib: "kernel32",
@@ -95,7 +104,11 @@ when defined(windows):
           mode = (mode and not (EnableProcessedInput or EnableLineInput or EnableEchoInput)) or
             EnableWindowInput or EnableVirtualTerminalInput
         if disableQuickEdit:
-          # The quick-edit bit only takes effect together with the extended-flags bit.
+          # The quick-edit bit only takes effect together with the extended-flags bit, and a mode
+          # with that bit also sets insert mode and auto-position. A console that does not report
+          # the bit hides all three, so the other two are kept at their default, on.
+          if (mode and EnableExtendedFlags) == 0:
+            mode = mode or EnableInsertMode or EnableAutoPosition
           mode = (mode and not EnableQuickEditMode) or EnableExtendedFlags
           result.quickEditChanged = true
         if setConsoleMode(result.inputHandle, mode) == 0:
@@ -106,10 +119,13 @@ when defined(windows):
   proc restoreTerminal*(state: var PlatformTerminalState) =
     if not state.configured: return
     var failed = false
-    # Without the extended-flags bit the saved quick-edit bit would be ignored.
-    let inputMode = if state.quickEditChanged: state.inputMode or EnableExtendedFlags
-      else: state.inputMode
-    if state.inputModeSaved and setConsoleMode(state.inputHandle, inputMode) == 0: failed = true
+    if state.inputModeSaved:
+      if state.quickEditChanged and (state.inputMode and EnableExtendedFlags) == 0:
+        # The saved mode did not report quick-edit, insert mode or auto-position, so they go back
+        # to their default, on. The saved mode written next makes the console hide them again.
+        if setConsoleMode(state.inputHandle, state.inputMode or EnableExtendedFlags or
+            EnableQuickEditMode or EnableInsertMode or EnableAutoPosition) == 0: failed = true
+      if setConsoleMode(state.inputHandle, state.inputMode) == 0: failed = true
     if state.outputModeSaved and setConsoleMode(state.outputHandle, state.outputMode) ==
         0: failed = true
     state.configured = false
@@ -146,22 +162,42 @@ when defined(windows):
     record.eventType == KeyEvent and record.keyEvent.unicodeChar != 0 and
       (record.keyEvent.keyDown != 0 or record.keyEvent.virtualKeyCode == VkMenu)
 
+  # NUL bytes that `readAvailable` still owes for Ctrl+Space records already removed from the
+  # console queue. A process has one console, so one count per thread is enough.
+  var pendingNul {.threadvar.}: int
+
+  func isNul(record: InputRecord): bool =
+    ## Ctrl+Space and Ctrl+@: the console queues the NUL character as a key press without a
+    ## character while Ctrl is held. A modifier key pressed while Ctrl is held is not one.
+    record.eventType == KeyEvent and record.keyEvent.keyDown != 0 and
+      record.keyEvent.unicodeChar == 0 and
+      (record.keyEvent.controlKeyState and (LeftCtrlPressed or RightCtrlPressed)) != 0 and
+      record.keyEvent.virtualKeyCode notin ModifierKeys
+
   proc skipNonCharacters(handle: Handle): tuple[character, resized: bool] =
     ## Removes the console records ahead of the first character, because `ReadFile` blocks on
     ## them, and reports whether a character is left and whether a buffer-size record was removed.
+    ## A NUL record is removed too and counted in `pendingNul`, so reading it never depends on
+    ## how `ReadFile` matches it against the keyboard layout.
     var records: array[16, InputRecord]
     while true:
       var count: uint32
       if peekConsoleInput(handle, addr records[0], uint32(records.len), addr count) == 0:
         raise newException(IOError, "PeekConsoleInput failed: " & $getLastError())
       var skip = 0
-      while skip < int(count) and not records[skip].isCharacter:
+      var nul = false
+      while skip < int(count) and not nul and not records[skip].isCharacter:
         if records[skip].eventType == WindowBufferSizeEvent: result.resized = true
+        nul = records[skip].isNul
         inc skip
       if skip > 0:
         var removed: uint32
         if readConsoleInput(handle, addr records[0], uint32(skip), addr removed) == 0:
           raise newException(IOError, "ReadConsoleInput failed: " & $getLastError())
+      if nul:
+        inc pendingNul
+        result.character = true
+        return
       if skip < int(count):
         result.character = true
         return
@@ -172,7 +208,7 @@ when defined(windows):
     ## without blocking, for `wakeHandle` (ignored when 0) to be signalled, or for a console
     ## resize. A wake takes precedence over input. On a console, records that carry no character,
     ## such as focus changes and key releases, are consumed while waiting; a buffer-size record
-    ## among them returns `Resized`.
+    ## among them returns `Resized`. A Ctrl+Space record counts as input.
     let handle = getOsHandle(cint(input.getFileHandle))
     var mode: uint32
     let console = getConsoleMode(handle, addr mode) != 0
@@ -181,6 +217,10 @@ when defined(windows):
     if wakeHandle != 0:
       handles[0] = wakeHandle; count = 1
     handles[count] = handle; inc count
+    if console and pendingNul > 0:
+      if wakeHandle != 0 and waitForSingleObject(wakeHandle, 0) == WAIT_OBJECT_0:
+        return WaitResult.Woken
+      return WaitResult.Ready
     let started = getMonoTime()
     while true:
       let left = if timeoutMs < 0: INFINITE
@@ -211,6 +251,10 @@ when defined(windows):
   proc readAvailable*(input: File, maxBytes = 4096): string =
     ## Blocks until at least one byte is available; an empty result means end of input.
     if maxBytes <= 0: return ""
+    if pendingNul > 0:
+      result = newString(min(maxBytes, pendingNul))
+      pendingNul -= result.len
+      return
     result = newString(maxBytes); var count: int32
     let handle = getOsHandle(cint(input.getFileHandle))
     if readFile(handle, addr result[0], int32(maxBytes), addr count, nil) == 0:

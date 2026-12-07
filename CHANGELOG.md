@@ -47,8 +47,8 @@ All notable changes to Canopy are recorded here. The format follows
 
 - On Windows, `poll` waits on the console and an attached waker together, so a wake ends the
   wait at once instead of within 50 ms. Console records without a character, such as focus,
-  key-up and modifier records, no longer block a poll or end a timed one early, and a
-  buffer-size record reports a `Resize` at once. While `mouseCapture` is on, the console's
+  key-up and modifier records, no longer block a poll or end a timed one early, and `poll`
+  compares the console size as soon as a buffer-size record arrives. While `mouseCapture` is on, the console's
   quick-edit mode is off, so clicks reach the application; `restore` turns it back on.
 - `standardKeymap` gains the `checkbox`, `radio`, `select`, `menu` and `split` contexts. A custom
   keymap that reuses those context names should check them with `conflicts`.
