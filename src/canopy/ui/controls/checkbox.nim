@@ -36,7 +36,7 @@ func initCheckbox*(label: string, theme = defaultTheme()): Checkbox =
   Checkbox(label: label, theme: theme)
 
 func width*(c: Checkbox): int =
-  ## Cells the checkbox needs: marker, `[x] ` and the label.
+  ## Cells the checkbox needs: the marker, `[x]` and a space, and the label.
   displayWidth(c.theme.marker)+4+displayWidth(c.label)
 
 proc render*(c: Checkbox, area: Rect, buf: var Buffer, state: var CheckboxState,

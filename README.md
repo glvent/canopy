@@ -81,7 +81,8 @@ beyond two thread-local tables, the layout cache and the hyperlink URLs. Focused
 `canopy/core/layout/index` and `canopy/core/rendering/buffer` are supported.
 
 - Start with the [usage guide](docs/guide.md) and the [Ratatui migration guide](docs/migration.md).
-  `nimble docs` builds the API documentation.
+  The [API documentation](https://glvent.github.io/Canopy/) is published from `main`;
+  `nimble docs` builds it locally under `build/docs`.
 - `nim r examples/showcase/showcase.nim`, in a terminal of at least 80×24, tours every widget,
   style, layout, animation, input and control. `scripts/agent.sh` runs Canopy Agent, a scripted
   coding-agent harness built with Canopy, and `scripts/agent.sh test` drives it through every UI

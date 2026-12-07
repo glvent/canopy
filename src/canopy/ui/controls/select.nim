@@ -27,7 +27,7 @@ func initSelect*(options: openArray[string], theme = defaultTheme()): Select =
   Select(options: @options, theme: theme)
 
 func width*(w: Select): int =
-  ## Cells the closed select needs for its longest option: marker, label and ` ▾`.
+  ## Cells the closed select needs for its longest option: the marker, the label, a space and `▾`.
   for o in w.options: result = max(result, displayWidth(o))
   result += displayWidth(w.theme.marker)+2
 

@@ -17,13 +17,21 @@ task bench, "Run native benchmarks":
   exec "nim c -r -d:release --path:src --out:build/animation_benchmarks benchmarks/animation_benchmarks.nim"
   exec "nim c -r -d:release --path:src --out:build/interaction_benchmarks benchmarks/interaction_benchmarks.nim"
 
-task docs, "Generate API documentation":
-  exec "nim doc --project --index:on --path:src --outdir:build/docs src/canopy.nim"
-  exec "nim doc --index:on --path:src --outdir:build/docs src/canopy/runtime/terminal/input.nim"
-  exec "nim doc --index:on --path:src --outdir:build/docs src/canopy/runtime/terminal/parser.nim"
-  exec "nim doc --index:on --path:src --outdir:build/docs src/canopy/runtime/terminal/events.nim"
-  exec "nim doc --index:on --path:src --outdir:build/docs src/canopy/runtime/terminal/scripted.nim"
-  exec "nim doc --index:on --path:src --outdir:build/docs src/canopy/ui/app.nim"
-  exec "nim doc --index:on --path:src --outdir:build/docs src/canopy/ui/widgets/image.nim"
-  exec "nim doc --project --index:on --path:src --outdir:build/docs/animation src/canopy/ui/animation/index.nim"
-  exec "nim doc --project --index:on --path:src --outdir:build/docs/controls src/canopy/ui/controls/index.nim"
+task docs, "Generate API documentation into build/docs":
+  # One tree rooted at src, so each module has one page and theindex.html covers all of them.
+  # Documentation warnings, such as a broken link, fail the build.
+  var flags = "--index:on --path:src --outdir:build/docs --docRoot:\"" & thisDir() & "/src\""
+  for warning in ["AmbiguousLink", "BrokenLink", "LanguageXNotSupported", "FieldXNotSupported",
+      "UnusedImportdoc", "CommentXIgnored", "warnRstStyle"]:
+    flags.add " --warningAsError:" & warning & ":on"
+  rmDir "build/docs"
+  for project in ["src/canopy.nim", "src/canopy/ui/animation/index.nim",
+      "src/canopy/ui/controls/index.nim"]:
+    exec "nim doc --project " & flags & " " & project
+  # Opt-in modules that `import canopy` does not reach.
+  for module in ["runtime/terminal/input", "runtime/terminal/parser", "runtime/terminal/events",
+      "runtime/terminal/capabilities", "runtime/terminal/graphics", "runtime/terminal/waker",
+      "runtime/terminal/scripted", "ui/app", "ui/widgets/image"]:
+    exec "nim doc " & flags & " src/canopy/" & module & ".nim"
+  exec "nim buildIndex -o:build/docs/theindex.html build/docs"
+  cpFile "docs/api-index.html", "build/docs/index.html"

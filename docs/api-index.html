@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<!-- The landing page of the API docs. `nimble docs` copies it to build/docs/index.html. -->
+<html lang="en" data-theme="auto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Canopy API</title>
+<link rel="stylesheet" type="text/css" href="nimdoc.out.css">
+<script type="text/javascript" src="dochack.js"></script>
+</head>
+<body>
+<div class="document" id="documentId">
+<div class="container">
+<h1 class="title">Canopy API</h1>
+<p>Canopy is a native Nim immediate-mode terminal UI library. These pages are generated from
+its source by <code>nimble docs</code>. Every symbol is also listed in the
+<a href="theindex.html">index</a>.</p>
+
+<h2>import canopy</h2>
+<ul>
+<li><a href="canopy.html">canopy</a>: layout, styles, text, buffers, widgets, terminal
+management, and the ANSI and test backends.</li>
+</ul>
+
+<h2>Opt-in imports</h2>
+<ul>
+<li><a href="canopy/runtime/terminal/input.html">canopy/runtime/terminal/input</a>: keyboard,
+mouse, paste, focus and resize input.</li>
+<li><a href="canopy/runtime/terminal/events.html">canopy/runtime/terminal/events</a>: the event
+types that input produces.</li>
+<li><a href="canopy/runtime/terminal/parser.html">canopy/runtime/terminal/parser</a>: the
+incremental input decoder, for other byte sources.</li>
+<li><a href="canopy/runtime/terminal/waker.html">canopy/runtime/terminal/waker</a>: ending a
+blocked poll from another thread.</li>
+<li><a href="canopy/runtime/terminal/capabilities.html">canopy/runtime/terminal/capabilities</a>:
+asking the terminal what it supports.</li>
+<li><a href="canopy/runtime/terminal/graphics.html">canopy/runtime/terminal/graphics</a>: Kitty
+graphics protocol commands.</li>
+<li><a href="canopy/runtime/terminal/scripted.html">canopy/runtime/terminal/scripted</a>: a
+scripted event source for testing an application in-process.</li>
+<li><a href="canopy/ui/app.html">canopy/ui/app</a>: the step object for an application
+loop.</li>
+<li><a href="canopy/ui/widgets/image.html">canopy/ui/widgets/image</a>: RGBA images as Kitty
+placeholders or half blocks.</li>
+<li><a href="canopy/ui/interaction/index.html">canopy/ui/interaction/index</a>: focus, keymaps
+and event routing.</li>
+<li><a href="canopy/ui/controls/index.html">canopy/ui/controls/index</a>: text inputs, buttons,
+forms, dialogs, menus and the other controls.</li>
+<li><a href="canopy/ui/animation/index.html">canopy/ui/animation/index</a>: tweens, springs,
+spinners and transitions.</li>
+</ul>
+
+<h2>Guides</h2>
+<ul>
+<li><a href="https://github.com/Glvent/Canopy/blob/main/docs/guide.md">Usage guide</a></li>
+<li><a href="https://github.com/Glvent/Canopy/blob/main/docs/migration.md">Ratatui migration
+guide</a></li>
+<li><a href="https://github.com/Glvent/Canopy/blob/main/docs/input.md">Input</a>,
+<a href="https://github.com/Glvent/Canopy/blob/main/docs/interaction.md">interaction</a> and
+<a href="https://github.com/Glvent/Canopy/blob/main/docs/animation.md">animation</a></li>
+</ul>
+</div>
+</div>
+</body>
+</html>

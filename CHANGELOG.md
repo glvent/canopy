@@ -50,6 +50,9 @@ All notable changes to Canopy are recorded here. The format follows
   key-up and modifier records, no longer block a poll or end a timed one early, and `poll`
   compares the console size as soon as a buffer-size record arrives. While `mouseCapture` is on, the console's
   quick-edit mode is off, so clicks reach the application; `restore` turns it back on.
+- `nimble docs` builds one tree under `build/docs` with a landing page, every opt-in module
+  and an index of all of them, and fails on any documentation warning. The API documentation
+  is published to https://glvent.github.io/Canopy/ from `main` and version tags.
 - `standardKeymap` gains the `checkbox`, `radio`, `select`, `menu` and `split` contexts. A custom
   keymap that reuses those context names should check them with `conflicts`.
 

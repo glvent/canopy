@@ -3,7 +3,7 @@
 ## Terminal replies are kept apart from events. CSI sequences with a private prefix (`?`, `>`,
 ## `=`), such as a DA1 or mode report, always go to the reply queue. DCS (`ESC P`), APC (`ESC _`)
 ## and OSC (`ESC ]`) strings are framed as replies only while `awaitReplies(true)` is in effect;
-## otherwise those bytes stay Alt+P, Alt+_ and Alt+], as typed keys produce them.
+## otherwise those bytes stay `Alt+P`, `Alt+_` and `Alt+]`, as typed keys produce them.
 import std/[options, parseutils, strutils]
 
 import ./events
