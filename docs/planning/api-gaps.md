@@ -118,7 +118,8 @@ checks to each application; they are conveniences, not compatibility claims.
 `canopy/runtime/terminal/waker` adds `Waker` (`initWaker`, `wake`, `drain`, `close`, and
 `wakeFd` on POSIX) and `Input.attach`/`detach`, which make `poll` return the new
 `EventKind.Wake`. Crossterm offers no way to interrupt its `poll` from another thread; this is
-an extension, and on Windows the wake is checked every 50 ms rather than waited on.
+an extension. On Windows the waker is an event object that `poll` waits on together with the
+console, and `wakeHandle` returns it for loops that wait on other handles.
 
 ## Canopy key events and resize signal
 

@@ -133,6 +133,26 @@ when defined(windows):
       check not dialog.isOpen and fm.focused == some(other.id)
       draw()
 
+    test "mouse and paste sequences in key records decode":
+      var console = openConsole()
+      defer: console.close()
+      var source = initInput(console.input, console.output,
+        InputCapabilities(mouseCapture: true, bracketedPaste: true), rawMode = true)
+      source.init()
+      defer: source.restore()
+      # Windows Terminal and conhost deliver both as VT sequences in key records.
+      console.inject("\e[<0;5;3M\e[<0;5;3m\e[200~hi\e[201~")
+      var events: seq[input.Event]
+      var quiet = 0
+      while events.len < 3 and quiet < 10:
+        let e = source.poll(100)
+        if e.isNone: inc quiet
+        elif e.get.kind != EventKind.Resize: events.add e.get
+      require events.len == 3
+      check events[0] == mouseEvent(MouseEventKind.Down, 4, 2)
+      check events[1] == mouseEvent(MouseEventKind.Up, 4, 2)
+      check events[2] == pasteEvent("hi")
+
 else:
   suite "interaction over the Windows console":
     test "not applicable": check true

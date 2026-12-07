@@ -7,7 +7,7 @@ type WaitResult* {.pure.} = enum
   Timeout, Ready, Woken, Resized
 
 when defined(windows):
-  import std/winlean
+  import std/[monotimes, times, winlean]
 
   type
     Coord {.importc: "COORD", header: "<windows.h>".} = object
@@ -32,19 +32,32 @@ when defined(windows):
       fontFamily {.importc: "FontFamily".}: uint32
       fontWeight {.importc: "FontWeight".}: uint32
       faceName {.importc: "FaceName".}: array[32, uint16]
+    KeyEventRecord {.importc: "KEY_EVENT_RECORD", header: "<windows.h>".} = object
+      keyDown {.importc: "bKeyDown".}: WINBOOL
+      virtualKeyCode {.importc: "wVirtualKeyCode".}: uint16
+      unicodeChar {.importc: "uChar.UnicodeChar".}: uint16
+    InputRecord {.importc: "INPUT_RECORD", header: "<windows.h>".} = object
+      eventType {.importc: "EventType".}: uint16
+      keyEvent {.importc: "Event.KeyEvent".}: KeyEventRecord
     PlatformTerminalState* = object
       ## Console modes captured at configure time; `restoreTerminal` puts back only what was saved.
       inputHandle, outputHandle: Handle
       inputMode, outputMode: uint32
       inputModeSaved, outputModeSaved, configured*: bool
+      quickEditChanged: bool
 
   const
     EnableProcessedInput = 0x0001'u32
     EnableLineInput = 0x0002'u32
     EnableEchoInput = 0x0004'u32
     EnableWindowInput = 0x0008'u32
+    EnableQuickEditMode = 0x0040'u32
+    EnableExtendedFlags = 0x0080'u32
     EnableVirtualTerminalInput = 0x0200'u32
     EnableVirtualTerminalProcessing = 0x0004'u32
+    KeyEvent = 0x0001'u16
+    WindowBufferSizeEvent = 0x0004'u16
+    VkMenu = 0x12'u16
 
   proc getOsHandle(fd: cint): Handle {.importc: "_get_osfhandle", header: "<io.h>".}
   proc getConsoleMode(h: Handle, mode: ptr uint32): WINBOOL {.stdcall, dynlib: "kernel32",
@@ -56,10 +69,17 @@ when defined(windows):
   proc getCurrentConsoleFontEx(h: Handle, maximumWindow: WINBOOL,
       info: ptr ConsoleFontInfoEx): WINBOOL {.stdcall, dynlib: "kernel32",
       importc: "GetCurrentConsoleFontEx".}
+  proc peekConsoleInput(h: Handle, buffer: ptr InputRecord, length: uint32,
+      read: ptr uint32): WINBOOL {.stdcall, dynlib: "kernel32", importc: "PeekConsoleInputW".}
+  proc readConsoleInput(h: Handle, buffer: ptr InputRecord, length: uint32,
+      read: ptr uint32): WINBOOL {.stdcall, dynlib: "kernel32", importc: "ReadConsoleInputW".}
 
-  proc configureTerminal*(input, output: File, rawMode: bool): PlatformTerminalState =
-    ## Enables VT processing and, with `rawMode`, unbuffered input. A failed input change rolls the
-    ## output mode back before raising, so the console is never left half-configured.
+  proc configureTerminal*(input, output: File, rawMode: bool,
+      disableQuickEdit = false): PlatformTerminalState =
+    ## Enables VT processing and, with `rawMode`, unbuffered input. `disableQuickEdit` turns off
+    ## quick-edit selection, which would otherwise take mouse input from the application. A failed
+    ## input change rolls the output mode back before raising, so the console is never left
+    ## half-configured.
     result.inputHandle = getOsHandle(cint(input.getFileHandle)); result.outputHandle = getOsHandle(
         cint(output.getFileHandle))
     if getConsoleMode(result.outputHandle, addr result.outputMode) != 0:
@@ -69,9 +89,15 @@ when defined(windows):
         raise newException(IOError, "SetConsoleMode(output) failed: " & $getLastError())
     if getConsoleMode(result.inputHandle, addr result.inputMode) != 0:
       result.inputModeSaved = true
-      if rawMode:
-        let mode = (result.inputMode and not (EnableProcessedInput or EnableLineInput or
-            EnableEchoInput)) or EnableWindowInput or EnableVirtualTerminalInput
+      if rawMode or disableQuickEdit:
+        var mode = result.inputMode
+        if rawMode:
+          mode = (mode and not (EnableProcessedInput or EnableLineInput or EnableEchoInput)) or
+            EnableWindowInput or EnableVirtualTerminalInput
+        if disableQuickEdit:
+          # The quick-edit bit only takes effect together with the extended-flags bit.
+          mode = (mode and not EnableQuickEditMode) or EnableExtendedFlags
+          result.quickEditChanged = true
         if setConsoleMode(result.inputHandle, mode) == 0:
           if result.outputModeSaved: discard setConsoleMode(result.outputHandle, result.outputMode)
           raise newException(IOError, "SetConsoleMode(input) failed: " & $getLastError())
@@ -80,8 +106,10 @@ when defined(windows):
   proc restoreTerminal*(state: var PlatformTerminalState) =
     if not state.configured: return
     var failed = false
-    if state.inputModeSaved and setConsoleMode(state.inputHandle, state.inputMode) ==
-        0: failed = true
+    # Without the extended-flags bit the saved quick-edit bit would be ignored.
+    let inputMode = if state.quickEditChanged: state.inputMode or EnableExtendedFlags
+      else: state.inputMode
+    if state.inputModeSaved and setConsoleMode(state.inputHandle, inputMode) == 0: failed = true
     if state.outputModeSaved and setConsoleMode(state.outputHandle, state.outputMode) ==
         0: failed = true
     state.configured = false
@@ -112,13 +140,73 @@ when defined(windows):
       return initPosition(max(0, int(info.cursorPosition.x-info.window.left)), max(0, int(
           info.cursorPosition.y-info.window.top)))
 
-  proc waitReadable*(input: File, timeoutMs: int): bool =
+  func isCharacter(record: InputRecord): bool =
+    ## Whether `ReadFile` returns characters for the record: a key press that carries one, or the
+    ## Alt release that ends an Alt+numpad code.
+    record.eventType == KeyEvent and record.keyEvent.unicodeChar != 0 and
+      (record.keyEvent.keyDown != 0 or record.keyEvent.virtualKeyCode == VkMenu)
+
+  proc skipNonCharacters(handle: Handle): tuple[character, resized: bool] =
+    ## Removes the console records ahead of the first character, because `ReadFile` blocks on
+    ## them, and reports whether a character is left and whether a buffer-size record was removed.
+    var records: array[16, InputRecord]
+    while true:
+      var count: uint32
+      if peekConsoleInput(handle, addr records[0], uint32(records.len), addr count) == 0:
+        raise newException(IOError, "PeekConsoleInput failed: " & $getLastError())
+      var skip = 0
+      while skip < int(count) and not records[skip].isCharacter:
+        if records[skip].eventType == WindowBufferSizeEvent: result.resized = true
+        inc skip
+      if skip > 0:
+        var removed: uint32
+        if readConsoleInput(handle, addr records[0], uint32(skip), addr removed) == 0:
+          raise newException(IOError, "ReadConsoleInput failed: " & $getLastError())
+      if skip < int(count):
+        result.character = true
+        return
+      if int(count) < records.len: return
+
+  proc waitReadable*(input: File, timeoutMs: int, wakeHandle: Handle): WaitResult =
+    ## Waits up to `timeoutMs` (negative: indefinitely) for input that `readAvailable` returns
+    ## without blocking, for `wakeHandle` (ignored when 0) to be signalled, or for a console
+    ## resize. A wake takes precedence over input. On a console, records that carry no character,
+    ## such as focus changes and key releases, are consumed while waiting; a buffer-size record
+    ## among them returns `Resized`.
     let handle = getOsHandle(cint(input.getFileHandle))
-    let timeout = if timeoutMs < 0: INFINITE else: int32(timeoutMs)
-    let wait = waitForSingleObject(handle, timeout)
-    if wait == WAIT_OBJECT_0: return true
-    if wait == WAIT_TIMEOUT: return false
-    raise newException(IOError, "WaitForSingleObject failed: " & $getLastError())
+    var mode: uint32
+    let console = getConsoleMode(handle, addr mode) != 0
+    var handles: WOHandleArray
+    var count = 0'i32
+    if wakeHandle != 0:
+      handles[0] = wakeHandle; count = 1
+    handles[count] = handle; inc count
+    let started = getMonoTime()
+    while true:
+      let left = if timeoutMs < 0: INFINITE
+        else: int32(max(0, timeoutMs-int((getMonoTime()-started).inMilliseconds)))
+      # The lowest signalled index is returned, so the waker in slot 0 wins.
+      let wait = waitForMultipleObjects(count, addr handles, 0, left)
+      if wait == WAIT_TIMEOUT: return WaitResult.Timeout
+      if wait < WAIT_OBJECT_0 or wait >= WAIT_OBJECT_0+count:
+        raise newException(IOError, "WaitForMultipleObjects failed: " & $getLastError())
+      if wakeHandle != 0 and wait == WAIT_OBJECT_0: return WaitResult.Woken
+      if not console: return WaitResult.Ready
+      let (character, resized) = skipNonCharacters(handle)
+      if resized: return WaitResult.Resized
+      if character: return WaitResult.Ready
+
+  proc waitReadable*(input: File, timeoutMs: int): bool =
+    ## Waits up to `timeoutMs` (negative: indefinitely) for input that `readAvailable` returns
+    ## without blocking.
+    let started = getMonoTime()
+    while true:
+      let left = if timeoutMs < 0: -1
+        else: max(0, timeoutMs-int((getMonoTime()-started).inMilliseconds))
+      case waitReadable(input, left, 0)
+      of WaitResult.Ready: return true
+      of WaitResult.Resized: continue
+      of WaitResult.Timeout, WaitResult.Woken: return false
 
   proc readAvailable*(input: File, maxBytes = 4096): string =
     ## Blocks until at least one byte is available; an empty result means end of input.
@@ -142,10 +230,12 @@ else:
     original*: Termios
     modeSaved*, configured*: bool
 
-  proc configureTerminal*(input, output: File, rawMode: bool): PlatformTerminalState =
+  proc configureTerminal*(input, output: File, rawMode: bool,
+      disableQuickEdit = false): PlatformTerminalState =
     ## Switches the input terminal to raw mode, saving the original attributes for restoration.
     ## A non-tty input is left untouched, which keeps piped and test input working.
-    discard output
+    ## `disableQuickEdit` applies to Windows consoles only.
+    discard output; discard disableQuickEdit
     result.inputFd = cint(input.getFileHandle)
     if rawMode and isatty(result.inputFd) != 0:
       if tcGetAttr(result.inputFd, addr result.original) != 0: raiseOSError(osLastError())

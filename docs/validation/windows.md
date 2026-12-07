@@ -15,6 +15,15 @@ The test records both console modes with `GetConsoleMode` and checks:
 - fragmented VT and UTF-8 input remains incremental.
 - a `KEY_EVENT_RECORD` injected with `WriteConsoleInputW` reaches `Input.poll`
   within a bounded one-second polling budget.
+- the waker is an event object: `wake` signals it and `drain` resets it, and a
+  wake from another thread ends a blocking `poll(-1)` with a median delay under
+  20 ms over five runs.
+- injected focus, key-up and modifier key-down records neither block `poll(100)`
+  nor end it early, and are removed from the queue; a buffer-size record among
+  them makes the console wait report a resize, and a character after them is
+  left queued and read.
+- mouse capture clears `ENABLE_QUICK_EDIT_MODE` inside `withInput` and restores
+  the original mode afterwards; without mouse capture quick-edit is untouched.
 
 The native input declarations deliberately bind C field names, including
 `INPUT_RECORD.Event.KeyEvent` and

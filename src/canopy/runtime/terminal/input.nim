@@ -58,7 +58,8 @@ proc init*(source: var Input) =
   ## propagates.
   if source.initialized: return
   source.eof = false
-  source.platformState = configureTerminal(source.inputFile, source.outputFile, source.rawMode)
+  source.platformState = configureTerminal(source.inputFile, source.outputFile, source.rawMode,
+    disableQuickEdit = source.capabilities.mouseCapture)
   try:
     source.outputFile.writeAll(enableSequence(source.capabilities)); source.outputFile.flushFile()
     source.lastSize = terminalSize(source.outputFile); source.initialized = true
@@ -87,8 +88,10 @@ proc enableResizeSignal*(source: var Input): bool =
   ## Opt-in. Installs a SIGWINCH handler so `poll` reports a resize the moment it happens and a
   ## blocking `poll(-1)` no longer wakes every 50 ms to check the size. The handler saves the
   ## previous action, calls it after its own single pipe write, and `disableResizeSignal` or
-  ## `restore` puts it back. Returns false on Windows, where resizes stay polled, or when another
-  ## input already owns the signal. Raises OSError when the pipe or handler cannot be set up.
+  ## `restore` puts it back. Returns false when another input already owns the signal, and on
+  ## Windows: there `poll` reports a console buffer-size record at once but still checks the size
+  ## every 50 ms, because a classic console sends no record when only its height changes. Raises
+  ## OSError when the pipe or handler cannot be set up.
   when defined(windows): false
   else:
     if source.resizeSignal: return true
@@ -182,21 +185,16 @@ proc poll*(source: var Input, timeoutMs: int): Option[Event] =
       wait = if wait < 0: left else: min(wait, left)
     firstWait = false
     when defined(windows):
-      # The console wait cannot watch the waker's flag, so poll it in slices.
-      let sliced = source.waker.isOpen and (timeoutMs < 0 or wait > 50)
-      if source.waker.isOpen: wait = min(wait, 50)
-      let ready = if waitReadable(source.inputFile, wait): WaitResult.Ready else: WaitResult.Timeout
+      let ready = waitReadable(source.inputFile, wait, source.waker.wakeHandle)
     else:
-      const sliced = false
       let ready = waitReadable(source.inputFile, wait,
         if source.waker.isOpen: source.waker.wakeFd else: -1,
         if source.resizeSignal: resizePipe.wakeFd else: -1)
-    when not defined(windows):
-      if ready == WaitResult.Resized:
-        discard resizePipe.drain()
-        result = source.changedSize()
-        if result.isSome: return
-        continue
+    if ready == WaitResult.Resized:
+      when not defined(windows): discard resizePipe.drain()
+      result = source.changedSize()
+      if result.isSome: return
+      continue
     if ready == WaitResult.Woken:
       if source.waker.drain(): return some(wakeEvent())
       continue
@@ -205,7 +203,7 @@ proc poll*(source: var Input, timeoutMs: int): Option[Event] =
         source.parser.finishEscape(); source.escapeWaiting = false
         return source.parser.nextEvent()
       if source.waker.drain(): return some(wakeEvent())
-      if timeoutMs < 0 or sliced: continue
+      if timeoutMs < 0: continue
       return none(Event)
     let data = readAvailable(source.inputFile)
     if data.len == 0:

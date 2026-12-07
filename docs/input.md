@@ -95,10 +95,10 @@ the next poll coalesce into one event. A `Waker` is a small value: pass a copy t
 the thread, and close it once, after every thread has stopped using it and it is
 detached. On POSIX it is a non-blocking self-pipe watched alongside the input
 descriptor, and `wake` is async-signal-safe; `wakeFd` and `drain` serve loops
-that also wait on other descriptors. On Windows it is an atomic flag that `poll`
-checks between console waits of at most 50 ms, so a wake can take up to 50 ms to
-arrive and a poll with an attached waker never sleeps longer than that between
-checks. The showcase Jobs page advances its jobs from a worker thread this way.
+that also wait on other descriptors. On Windows it is a manual-reset event object
+that `poll` waits on together with the console handle, so a wake also ends a wait
+at once; `wakeHandle` and `drain` serve loops that wait on other handles. The
+showcase Jobs page advances its jobs from a worker thread this way.
 
 Small helpers read the common cases from an `Event`: `isPress` is true for a key
 press or repeat and false for a release, `mousePosition` is the cell under the
@@ -111,8 +111,15 @@ with a string or bytes, then use `nextEvent` or `drain`. It retains incomplete
 UTF-8, escape, mouse, and paste sequences between calls. Invalid UTF-8 yields a
 replacement-character key event instead of discarding following bytes.
 
-POSIX polling uses `poll(2)` and raw reads. Windows polling uses the console
-handle wait and `ReadFile`; resize detection uses the current console window.
-Windows terminals must support virtual-terminal input for encoded enhanced
-events. Basic redirected byte input remains decodable, while dimensions fall
+POSIX polling uses `poll(2)` and raw reads. Windows polling waits on the console
+handle and the waker together with `WaitForMultipleObjects`, then reads with
+`ReadFile`. Before it reads, it removes console records that carry no character,
+such as focus, key-up and modifier records, so they neither block the read nor
+end a timed poll early; a window buffer-size record among them ends the wait and
+`poll` compares the console size at once. A classic console sends no record when
+only its height changes, so a blocking poll still checks the size every 50 ms.
+While `mouseCapture` is on, `init` turns the console's quick-edit mode off, so
+clicks reach the application instead of starting a text selection, and `restore`
+turns it back on. Windows terminals must support virtual-terminal input for
+encoded enhanced events. Basic redirected byte input remains decodable, while dimensions fall
 back to 80 by 24 when the output is not attached to a console.

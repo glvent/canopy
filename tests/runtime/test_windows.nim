@@ -2,7 +2,8 @@
 import std/unittest
 
 when defined(windows):
-  import std/[options, winlean]
+  import std/[algorithm, monotimes, options, os, times, winlean]
+  import canopy/internal/terminal/platform
   import canopy/runtime/backends/ansi
   import canopy/runtime/terminal/input
 
@@ -14,9 +15,19 @@ when defined(windows):
       virtualScanCode {.importc: "wVirtualScanCode".}: uint16
       unicodeChar {.importc: "uChar.UnicodeChar".}: uint16
       controlKeyState {.importc: "dwControlKeyState".}: uint32
+    NativeFocusEvent {.importc: "FOCUS_EVENT_RECORD", header: "<windows.h>".} = object
+      setFocus {.importc: "bSetFocus".}: WINBOOL
+    NativeCoord {.importc: "COORD", header: "<windows.h>".} = object
+      x {.importc: "X".}: int16
+      y {.importc: "Y".}: int16
+    NativeBufferSizeEvent {.importc: "WINDOW_BUFFER_SIZE_RECORD",
+        header: "<windows.h>".} = object
+      size {.importc: "dwSize".}: NativeCoord
     NativeInputRecord {.importc: "INPUT_RECORD", header: "<windows.h>".} = object
       eventType {.importc: "EventType".}: uint16
       keyEvent {.importc: "Event.KeyEvent".}: NativeKeyEvent
+      focusEvent {.importc: "Event.FocusEvent".}: NativeFocusEvent
+      bufferSizeEvent {.importc: "Event.WindowBufferSizeEvent".}: NativeBufferSizeEvent
     ConsoleFixture = object
       input, output: File
       allocated: bool
@@ -26,9 +37,13 @@ when defined(windows):
     EnableLineInput = 0x0002'u32
     EnableEchoInput = 0x0004'u32
     EnableWindowInput = 0x0008'u32
+    EnableQuickEditMode = 0x0040'u32
+    EnableExtendedFlags = 0x0080'u32
     EnableVirtualTerminalInput = 0x0200'u32
     EnableVirtualTerminalProcessing = 0x0004'u32
     KeyEventRecord = 0x0001'u16
+    BufferSizeEventRecord = 0x0004'u16
+    FocusEventRecord = 0x0010'u16
 
   proc allocConsole(): WINBOOL
     {.stdcall, dynlib: "kernel32", importc: "AllocConsole".}
@@ -38,9 +53,15 @@ when defined(windows):
     {.importc: "_get_osfhandle", header: "<io.h>".}
   proc getConsoleMode(handle: Handle, mode: ptr uint32): WINBOOL
     {.stdcall, dynlib: "kernel32", importc: "GetConsoleMode".}
+  proc setConsoleMode(handle: Handle, mode: uint32): WINBOOL
+    {.stdcall, dynlib: "kernel32", importc: "SetConsoleMode".}
   proc writeConsoleInput(handle: Handle, records: ptr NativeInputRecord,
                          count: uint32, written: ptr uint32): WINBOOL
     {.stdcall, dynlib: "kernel32", importc: "WriteConsoleInputW".}
+  proc flushConsoleInputBuffer(handle: Handle): WINBOOL
+    {.stdcall, dynlib: "kernel32", importc: "FlushConsoleInputBuffer".}
+  proc getNumberOfConsoleInputEvents(handle: Handle, count: ptr uint32): WINBOOL
+    {.stdcall, dynlib: "kernel32", importc: "GetNumberOfConsoleInputEvents".}
 
   proc osHandle(file: File): Handle =
     getOsHandle(cint(file.getFileHandle))
@@ -83,6 +104,38 @@ when defined(windows):
     (original and not (EnableProcessedInput or EnableLineInput or
       EnableEchoInput)) or EnableWindowInput or EnableVirtualTerminalInput
 
+  func keyRecord(character: char, keyDown = true, virtualKey = uint16(0)): NativeInputRecord =
+    result.eventType = KeyEventRecord
+    result.keyEvent.keyDown = WINBOOL(keyDown)
+    result.keyEvent.repeatCount = 1
+    result.keyEvent.virtualKeyCode = virtualKey
+    result.keyEvent.unicodeChar = uint16(ord(character))
+
+  func focusRecord(): NativeInputRecord =
+    result.eventType = FocusEventRecord
+    result.focusEvent.setFocus = 1
+
+  func bufferSizeRecord(columns, rows: int16): NativeInputRecord =
+    result.eventType = BufferSizeEventRecord
+    result.bufferSizeEvent.size.x = columns
+    result.bufferSizeEvent.size.y = rows
+
+  proc inject(file: File, records: openArray[NativeInputRecord]) =
+    var written: uint32
+    require writeConsoleInput(file.osHandle, unsafeAddr records[0], uint32(records.len),
+      addr written) != 0
+    require written == uint32(records.len)
+
+  proc queued(file: File): uint32 =
+    require getNumberOfConsoleInputEvents(file.osHandle, addr result) != 0
+
+  var wokeAt: MonoTime
+
+  proc wakeLater(waker: Waker) {.thread.} =
+    sleep(30)
+    wokeAt = getMonoTime()
+    waker.wake()
+
   suite "Windows console integration":
     test "the waker is an event object that wake signals and drain resets":
       var waker = initWaker()
@@ -99,6 +152,78 @@ when defined(windows):
         waker.close()
       check not waker.isOpen and waker.wakeHandle == 0 and not waker.drain()
       check Waker().wakeHandle == 0
+
+    test "a wake from another thread ends a blocking poll at once":
+      withConsole:
+        var waker = initWaker()
+        var source = initInput(console.input, console.output, InputCapabilities(),
+          rawMode = true)
+        source.init()
+        source.attach(waker)
+        try:
+          require flushConsoleInputBuffer(console.input.osHandle) != 0
+          var delays: seq[int64]
+          for _ in 0 ..< 5:
+            var thread: Thread[Waker]
+            createThread(thread, wakeLater, waker)
+            let event = source.poll(-1)
+            let returned = getMonoTime()
+            joinThread(thread)
+            check event.isSome and event.get.kind == EventKind.Wake
+            delays.add (returned - wokeAt).inMilliseconds
+          # The old waker was checked every 50 ms, a median delay near 25 ms.
+          delays.sort()
+          check delays[2] < 20
+        finally:
+          source.detach()
+          source.restore()
+          waker.close()
+
+    test "records without a character neither block a poll nor end it early":
+      withConsole:
+        var source = initInput(console.input, console.output, InputCapabilities(),
+          rawMode = true)
+        source.init()
+        try:
+          require flushConsoleInputBuffer(console.input.osHandle) != 0
+          # ReadFile would block on any of these, waiting for a character.
+          console.input.inject([focusRecord(), keyRecord('a', keyDown = false,
+            virtualKey = uint16(ord('A'))), keyRecord('\0', virtualKey = 0x10)])
+          let started = getMonoTime()
+          check source.poll(100).isNone
+          check getMonoTime() - started < initDuration(seconds = 2)
+          check console.input.queued == 0
+          console.input.inject([focusRecord(), bufferSizeRecord(80, 25)])
+          check waitReadable(console.input, 500, Handle(0)) == WaitResult.Resized
+          check console.input.queued == 0
+          console.input.inject([focusRecord(), keyRecord('x', virtualKey = uint16(ord('X')))])
+          check waitReadable(console.input, 500, Handle(0)) == WaitResult.Ready
+          check console.input.queued == 1
+          let event = source.poll(500)
+          check event.isSome and event.get.kind == EventKind.Key and event.get.key.text == "x"
+        finally:
+          source.restore()
+
+    test "mouse capture turns quick-edit off and restores it":
+      withConsole:
+        let original = console.input.mode
+        require setConsoleMode(console.input.osHandle,
+          original or EnableQuickEditMode or EnableExtendedFlags) != 0
+        try:
+          let before = console.input.mode
+          check (before and EnableQuickEditMode) != 0
+          withInput(source, initInput(console.input, console.output,
+              InputCapabilities(mouseCapture: true), rawMode = true)):
+            check (console.input.mode and EnableQuickEditMode) == 0
+            check (console.input.mode and EnableVirtualTerminalInput) != 0
+          check console.input.mode == before
+          # Without mouse capture quick-edit stays as it was.
+          withInput(source, initInput(console.input, console.output, InputCapabilities(),
+              rawMode = true)):
+            check (console.input.mode and EnableQuickEditMode) != 0
+          check console.input.mode == before
+        finally:
+          discard setConsoleMode(console.input.osHandle, original or EnableExtendedFlags)
 
     test "ANSI raw mode changes native modes and restores them exactly":
       withConsole:
