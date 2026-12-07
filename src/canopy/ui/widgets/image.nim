@@ -17,15 +17,17 @@
 ## let logo = newRgbaImage(1, 64, 32, pixels)
 ## while running:
 ##   store.updateSize(terminal.backend.windowSize())
-##   terminal.draw(proc(frame: var Frame) =
+##   discard terminal.draw(proc(frame: var Frame) =
 ##     initImage(logo).render(frame.area, frame.buffer[], store))
 ##   store.send(terminal)
 ## store.release(terminal, logo)
 ## ```
 ##
 ## The image is fitted into the area with its aspect ratio kept, at the top left. Each image has
-## one Kitty placement at a time: rendering one image in two areas of different sizes in the same
-## frame shows it at the last size in both.
+## one Kitty placement at a time, so draw an image in one area per frame: drawn at two sizes, it
+## is re-placed on every frame and the smaller area shows only part of it. Give each size its own
+## image and id instead. Treat an image as immutable once drawn, because the store tracks it by
+## id: to change its pixels, `release` it and draw a new `RgbaImage`.
 import std/tables
 
 import ../../core/layout/geometry
@@ -103,10 +105,11 @@ proc pixel(image: RgbaImage, x, y: int): (Color, bool) =
 proc renderHalfBlock(image: RgbaImage, area: Rect, buf: var Buffer) =
   # Each cell holds one pixel across and two down, so square pixels fit cells twice as tall.
   let size = fit(image.width, image.height, 1, 2, area)
-  let pixelRows = max(1, min(size.height * 2,
-    int(image.height.float * size.width.float / image.width.float + 0.5)))
+  let scale = min(area.width / image.width, area.height * 2 / image.height)
+  let pixelRows = clamp(int(image.height.float * scale + 0.5), 1, size.height * 2)
   let clip = buf.area.intersection(area)
-  for row in 0..<size.height:
+  # Rounding can leave fewer pixel rows than the cell rows hold; stop at the last one.
+  for row in 0..<min(size.height, (pixelRows + 1) div 2):
     for column in 0..<size.width:
       let (x, y) = (area.x + column, area.y + row)
       if not clip.contains(initPosition(x, y)): continue

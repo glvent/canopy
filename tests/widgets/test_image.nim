@@ -61,6 +61,24 @@ suite "Image":
     check buf[0, 0].fg == rgbColor(0, 0, 0) and buf[1, 0].fg == rgbColor(20, 0, 0)
     check buf[0, 0].bg == rgbColor(80, 0, 0)
 
+  test "half blocks stay inside the pixels for every image and area size":
+    # Rounding the fitted width and height separately once sampled past the last pixel row.
+    for width in 1..12:
+      for height in 1..30:
+        let img = solid(1, width, height, newSeq[(int, int, int, int)](width * height))
+        for columns in 1..8:
+          for rows in 1..8:
+            var buf = initBuffer(initRect(0, 0, columns, rows))
+            var store = initImageStore(ImageProtocol.HalfBlock)
+            initImage(img).render(buf.area, buf, store)
+    # A 2×27 image in 10×10 cells is one column of 20 pixel rows: every row is filled.
+    var opaque: seq[(int, int, int, int)]
+    for _ in 0..<54: opaque.add (200, 100, 0, 255)
+    var buf = initBuffer(initRect(0, 0, 10, 10))
+    var store = initImageStore(ImageProtocol.HalfBlock)
+    initImage(solid(1, 2, 27, opaque)).render(buf.area, buf, store)
+    check buf[0, 0].symbol == "▀" and buf[0, 9].symbol == "▀" and buf[1, 0].symbol == " "
+
   test "Kitty cells hold placeholders, uploads once and re-places on resize":
     let img = solid(0x1234, 20, 40, newSeq[(int, int, int, int)](800))
     var store = initImageStore(ImageProtocol.Kitty)
