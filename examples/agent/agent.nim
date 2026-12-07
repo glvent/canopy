@@ -116,19 +116,13 @@ proc send(text: string, now: MonoTime, scenario = none(Scenario)) =
 
 proc openPermission(index: int) =
   let step = agent.entries[index].step
-  let what = case step.tool
-    of ToolKind.Shell: "run a shell command"
-    of ToolKind.Edit: "edit a file"
-    of ToolKind.Write: "create a file"
-    else: "use a tool"
   let shown = if step.tool == ToolKind.Shell: "$ " & step.target else: step.target
-  var lines = @[initLine(initSpan("The agent wants to " & what & ":", fg(scheme.text))), initLine(""),
-    initLine([initSpan("  "), initSpan(shown, fg(scheme.info).bold())])]
+  var lines = @[initLine(initSpan(shown, fg(scheme.info).bold()))]
   if step.tool == ToolKind.Shell:
-    lines.add(initLine([initSpan("  "), initSpan("in " & workspace, faintStyle())]))
+    lines.add(initLine(initSpan("in " & workspace, faintStyle())))
   if step.diff.len > 0:
     let counted = if step.summary.endsWith("lines"): step.summary else: step.summary & " lines"
-    lines.add(initLine([initSpan("  "), initSpan(counted, faintStyle())]))
+    lines.add(initLine(initSpan(counted, faintStyle())))
     # A preview of the first changed lines, in the transcript's diff colors.
     const previewRows = 4
     const previewWidth = 50
@@ -141,16 +135,13 @@ proc openPermission(index: int) =
       var text = $line.sign & " " & line.text
       if displayWidth(text) > previewWidth: text = truncateWidth(text, previewWidth - 1) & "…"
       text.add(spaces(previewWidth - displayWidth(text)))
-      lines.add(initLine([initSpan("  "), initSpan(text, initStyle().withFg(fore).withBg(back))]))
+      lines.add(initLine(initSpan(text, initStyle().withFg(fore).withBg(back))))
     var rest = 0
     for line in step.diff:
       if line.sign in {'+', '-'}: inc rest
     if rest > changed:
-      lines.add(initLine([initSpan("  "), initSpan("… " & $(rest - changed) & " more changed lines",
-        faintStyle())]))
-  lines.add(initLine(""))
-  lines.add(initLine(initSpan("Always allow turns on auto-approve for this session.",
-    faintStyle())))
+      lines.add(initLine(initSpan("… " & $(rest - changed) & " more changed lines",
+        faintStyle())))
   dialogTitle = case step.tool
     of ToolKind.Shell: "Allow shell command?"
     of ToolKind.Edit: "Allow edit?"
@@ -217,11 +208,9 @@ proc fitRight(frame: var Frame, area: Rect, spans: seq[Span]) =
   if width > 0: frame.buffer[].setLine(area.right - width, area.y, initLine(spans), width)
 
 proc header(frame: var Frame, area: Rect) =
-  var left = @[initSpan("◆ canopy", accent().bold()), initSpan("  "),
-    initSpan(agent.title, fg(scheme.text).bold())]
-  let model = @[initSpan(models[agent.model][0], muted())]
-  let path = @[initSpan("  " & workspace, faintStyle())]
-  if spansWidth(left) + spansWidth(path) + spansWidth(model) + 2 <= area.width: left.add(path)
+  let left = @[initSpan("◆ canopy", accent().bold()), initSpan("  "),
+    initSpan(agent.title, muted())]
+  let model = @[initSpan(models[agent.model][0], faintStyle())]
   frame.buffer[].setLine(area.x, area.y, initLine(left), area.width)
   if spansWidth(left) + spansWidth(model) + 2 <= area.width: frame.fitRight(area, model)
 
@@ -252,21 +241,17 @@ proc statusBar(frame: var Frame, area: Rect) =
   if agent.entries.len > 0: # A fresh session has no context, time or tokens worth showing.
     let percent = int(agent.contextUsed / contextLimit * 100 + 0.5)
     items.add((@[initSpan($percent & "% context", faintStyle())], 3, false))
-    items.add((@[initSpan(formatCount(agent.tokensIn + agent.tokensOut) & " tokens",
-      faintStyle())], 5, false))
-    items.add((@[initSpan(formatDuration(clock - agent.started), faintStyle())], 6, false))
   if toast.len > 0 and clock < toastUntil:
     items.add((@[initSpan(toast, fg(scheme.text))], 0, true))
   else:
     let hints =
-      if dialog.isOpen: "enter: allow · esc: deny · ←→: choose"
-      elif palette.isOpen: "↑↓: choose · enter: run · esc: close"
-      elif fm.isFocused(transcriptId): "↑↓: select · enter: expand · esc: back"
-      elif agent.running: "esc: stop · ctrl+p: commands · tab: transcript"
-      elif agent.entries.len == 0: "1-9: run a scenario · ctrl+p: commands"
-      else: "ctrl+p: commands · ctrl+o: " & (if agent.anyCollapsed: "expand" else: "collapse") &
-        " · tab: transcript"
-    for i, hint in keyHints(hints): items.add((hint, [1, 4, 7][min(i, 2)], true))
+      if dialog.isOpen: "enter: allow · esc: deny"
+      elif palette.isOpen: "enter: run · esc: close"
+      elif fm.isFocused(transcriptId): "enter: expand · esc: back"
+      elif agent.running: "esc: stop"
+      elif fm.isFocused(promptId) and prompt.text.len > 0: "alt+enter: new line"
+      else: "ctrl+p: commands"
+    for i, hint in keyHints(hints): items.add((hint, [1, 4][min(i, 1)], true))
   # Keep items by rank while they fit, each with room for its separator.
   var room = area.width - spansWidth(phase)
   var keep = newSeq[bool](items.len)
@@ -289,8 +274,7 @@ proc statusBar(frame: var Frame, area: Rect) =
   frame.fitRight(area, right)
 
 proc promptBox(frame: var Frame, area: Rect, t: ControlTheme) =
-  ## A rounded box that lights up with focus, with a `›` before the text. While the agent runs,
-  ## its bottom edge says how to stop it.
+  ## A rounded box that lights up with focus, with a `›` before the text.
   if area.width < 8 or area.height < 3: return
   let focused = fm.isFocused(promptId)
   let border = if focused: accent() else: fg(scheme.border)
@@ -298,14 +282,7 @@ proc promptBox(frame: var Frame, area: Rect, t: ControlTheme) =
     area)
   let inner = initRect(area.x + 2, area.y + 1, area.width - 4, area.height - 2)
   frame.buffer[].setStringn(inner.x, inner.y, "›", 1, if focused: accent().bold() else: faintStyle())
-  let hint =
-    if agent.running: " esc to stop "
-    elif focused and prompt.text.len > 0: " alt+enter for a new line "
-    else: ""
-  if hint.len > 0 and displayWidth(hint) + 4 < area.width:
-    frame.buffer[].setStringn(area.right - displayWidth(hint) - 2, area.bottom - 1, hint,
-      displayWidth(hint), faintStyle())
-  let placeholder = if agent.running: "The agent is working. You can type your next message."
+  let placeholder = if agent.running: "Type your next message"
     else: "Ask the agent to fix, build or explain something"
   frame.renderControl(fm, initTextArea(placeholder, t).withWrap(),
     initRect(inner.x + 2, inner.y, max(1, inner.width - 2), inner.height), prompt)

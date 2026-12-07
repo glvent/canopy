@@ -128,9 +128,6 @@ proc toolRows(rows: var seq[Row], entry: Entry, width: int, selected: bool) =
   var right: seq[Span]
   if entry.done and step.summary.len > 0 and entry.status in {ToolStatus.Done, ToolStatus.Failed}:
     right.add(initSpan(step.summary, if entry.status == ToolStatus.Failed: fg(scheme.error) else: muted()))
-    right.add(initSpan("  "))
-  if entry.status in {ToolStatus.Running, ToolStatus.Done, ToolStatus.Failed}:
-    right.add(initSpan(formatDuration(entry.elapsed), faintStyle()))
   if entry.expandable:
     right.add(initSpan(if entry.expanded: "  ▾" else: "  ▸", faintStyle()))
   let name = toolName(step.tool)
@@ -217,10 +214,7 @@ proc entryRows(rows: var seq[Row], entry: Entry, width: int, selected: bool) =
   of EntryKind.Notice:
     rows.add(@[initSpan("■ ", fg(scheme.warning)), initSpan(entry.text, fg(scheme.warning))])
   of EntryKind.Summary:
-    let label = " " & entry.text & " "
-    let side = max(2, (width - displayWidth(label)) div 2)
-    rows.add(@[initSpan(repeat("─", side), fg(scheme.border)), initSpan(label, faintStyle()),
-      initSpan(repeat("─", max(0, width - side - displayWidth(label))), fg(scheme.border))])
+    rows.add(@[initSpan("  " & entry.text, faintStyle())])
 
 proc build(t: var Transcript, s: Session, width: int, focused: bool): int =
   ## Rebuilds every entry's rows and returns the total row count.
@@ -286,25 +280,11 @@ proc chipAt*(t: Transcript, position: Position): Option[string] =
 
 # Rendering.
 
-const logo = [" ▗▄▟██▙▄▖ ", "▟████████▙", " ▀▀▜██▛▀▀ ", "    ▐▌    "]
-
 proc renderWelcome(t: var Transcript, frame: var Frame, area: Rect) =
-  ## The logo, a short introduction and a numbered list of scenarios. A short area drops the
-  ## logo first, then the disclaimer, then the scenarios that do not fit.
+  ## A title and a numbered list of scenarios. A short area drops the scenarios that do not fit.
   t.chips.setLen(0)
   var lines: seq[tuple[spans: seq[Span], scenario: int]]
-  let listRows = library.len
-  let showLogo = area.height >= logo.len + 1 + 6 + listRows
-  let showNote = area.height >= 6 + listRows
-  if showLogo:
-    for i, row in logo:
-      let shade = interpolate(accentColor(), glowColor(), float(i) / float(logo.len) * 0.6)
-      lines.add((@[initSpan(row, fg(if i == logo.high: scheme.muted else: shade))], -1))
-    lines.add((@[], -1))
-  lines.add((shimmer("Canopy Agent", accentColor(), bold = true), -1))
-  lines.add((@[initSpan("A scripted coding agent, drawn with Canopy.", muted())], -1))
-  if showNote:
-    lines.add((@[initSpan("Nothing here touches your files or the network.", faintStyle())], -1))
+  lines.add((@[initSpan("Canopy Agent", fg(scheme.text).bold())], -1))
   lines.add((@[], -1))
   var shown = min(library.len, max(0, area.height - lines.len))
   if shown < library.len: shown = max(0, shown - 1) # Leave a row for the "more" line.
@@ -359,6 +339,6 @@ proc render*(t: var Transcript, frame: var Frame, area: Rect, s: Session, focuse
   if t.scroll.contentLength > content.height:
     var state = t.scroll.toScrollbarState
     frame.renderStatefulWidget(initScrollbar(ScrollbarOrientation.VerticalRight)
-      .withThumbSymbol("┃").withTrackSymbol("│").withBeginSymbol(none(string))
-      .withEndSymbol(none(string)).withThumbStyle(accent()).withTrackStyle(fg(scheme.border)),
+      .withThumbSymbol("│").withTrackSymbol(" ").withBeginSymbol(none(string))
+      .withEndSymbol(none(string)).withThumbStyle(faintStyle()).withTrackStyle(initStyle()),
       initRect(area.right - 1, area.y, 1, area.height), state)

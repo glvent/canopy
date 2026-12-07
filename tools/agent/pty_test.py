@@ -398,7 +398,7 @@ class App:
     def approve(self, title, button="Allow"):
         """Waits for the permission dialog `title` and answers it with a click on `button`."""
         self.expect(title, timeout=RUN_TIMEOUT)
-        self.expect("Always allow turns on auto-approve")
+        self.expect("Always allow")
         # The dialog grows from its center for 200 ms, so its button row moves until the reveal
         # ends. A click sent while it moves can reach a frame where the button has moved on.
         self.settle(button, last=True)
@@ -461,30 +461,30 @@ def case(*args, cols=COLS, rows=ROWS):
 @case()
 def welcome(app):
     """Welcome screen, numbered scenarios, idle header and status row; q in the prompt types."""
-    app.expect("Canopy Agent", "A scripted coding agent, drawn with Canopy.",
-               "Nothing here touches your files or the network.")
+    app.expect("Canopy Agent")
+    app.absent("A scripted coding agent", "~/timer-service", "esc to stop")
     app.expect(*CHIPS)
     app.expect("1  Fix the failing duration test", "9  Summarize what changed since v1.2")
-    app.expect("◆ canopy", "New session", "~/timer-service", "canopy-large")
-    app.expect("● Ready", "1-9 run a scenario", "ctrl+p commands",
+    app.expect("◆ canopy", "New session", "canopy-large")
+    app.expect("● Ready", "ctrl+p commands",
                "Ask the agent to fix, build or explain something")
     app.absent("No plan yet", "Worked for", "auto-approve")  # The side panel starts hidden.
     app.absent_line(TOKENS)
     app.key("tab")  # Nothing to select yet, so focus stays on the prompt.
-    app.absent("↑↓")
+    app.absent("esc back")
     app.type("q")
-    app.expect("alt+enter for a new line")
+    app.expect("alt+enter new line")
     if app.child.poll() is not None:
         app.fail("q in the prompt quit the agent")
     app.key("backspace")
-    app.expect_gone("alt+enter for a new line")
+    app.expect_gone("alt+enter new line")
 
 
 @case(rows=16)
 def welcome_short(app):
-    """A short terminal drops the safety line and folds the scenarios that do not fit."""
+    """A short terminal folds the scenarios that do not fit."""
     app.expect("Fix the failing duration test", "more · ctrl+p")
-    app.absent("Nothing here touches", "Summarize what changed since v1.2")
+    app.absent("Summarize what changed since v1.2")
 
 
 @case("--reduced-motion")
@@ -605,7 +605,7 @@ def scenario_fix(app):
     app.key("ctrl+b")
     app.palette("Run: Fix")
     app.expect("Fix the failing duration test", "Fix duration parsing")
-    app.expect("esc to stop", "The agent is working. You can type your next message.")
+    app.expect("esc stop", "Type your next message")
     app.expect("Allow shell command?", "$ nimble test", "in ~/timer-service",
                timeout=RUN_TIMEOUT)
     app.expect("? Awaiting approval", "Waiting for your approval")
@@ -622,7 +622,7 @@ def scenario_fix(app):
     app.expect_line(r"Plan\s+3/3")
     app.expect_line(r"Files\s+1")
     app.expect_line(TOKENS)
-    app.expect("tab transcript")
+    app.expect("ctrl+p commands")
 
 
 @case()
@@ -669,10 +669,10 @@ def scenario_todo(app):
     app.key("enter")
     app.expect("Triage TODO comments")
     app.finished()
-    app.expect("Found 20 TODO comments", "20 matches", "ctrl+o expand")
+    app.expect("Found 20 TODO comments", "20 matches")
     app.absent("more lines")
     app.key("ctrl+o")
-    app.expect("… 8 more lines", "src/server.nim:47", "ctrl+o collapse")
+    app.expect("… 8 more lines", "src/server.nim:47")
     app.key("ctrl+o")
     app.expect_gone("… 8 more lines")
     app.palette("Expand or collapse")
@@ -680,7 +680,7 @@ def scenario_todo(app):
     app.palette("Expand or collapse")
     app.expect_gone("… 8 more lines")
     app.key("tab")
-    app.expect("↑↓ select")
+    app.expect("enter expand")
     app.key("up")  # Focus selects the thought, the last entry that expands.
     app.key("enter")
     app.expect("… 8 more lines")
@@ -723,7 +723,7 @@ def scenario_ratelimit(app):
     app.key("ctrl+b")
     app.palette("Run: Rate")
     app.expect("Add rate limiting to the API")
-    app.expect("Allow new file?", "The agent wants to create a file:", "src/ratelimit.nim",
+    app.expect("Allow new file?", "src/ratelimit.nim",
                timeout=RUN_TIMEOUT)
     app.expect("+ import std/[tables, times]", "more changed lines")
     app.absent("lines lines")
@@ -776,14 +776,14 @@ def stop(app):
     """Typing while busy, the busy toast, then Escape stops the run."""
     app.palette("Run: Explain")
     app.expect("Running tool", timeout=RUN_TIMEOUT)
-    app.expect("esc to stop", "The agent is working. You can type your next message.")
+    app.expect("esc stop", "Type your next message")
     app.type("next please")
     app.key("enter")
     app.expect("The agent is busy. Press Esc to stop it first.")
     app.expect("next please")  # The prompt keeps the text it could not send.
     app.key("esc")
     app.expect("Interrupted. What should I do instead?", "● Ready")
-    app.expect_gone("esc to stop")
+    app.expect_gone("esc stop")
 
 
 @case()
@@ -808,7 +808,7 @@ def transcript(app):
     app.palette("Run: Explain")
     app.finished()
     app.key("tab")
-    app.expect("↑↓ select", "enter expand", "esc back")
+    app.expect("enter expand", "esc back")
     app.key("enter")  # Focus selects the thought, the last entry that expands.
     app.expect("Two entry points share")
     app.key("space")
@@ -826,7 +826,7 @@ def transcript(app):
     app.expect("initRouter")
 
     app.palette("Expand or collapse")  # Focus returns to the transcript when the palette closes.
-    app.expect("initRouter", "Two entry points share", "↑↓")
+    app.expect("initRouter", "Two entry points share", "esc back")
     app.key("home")
     app.expect("Explain how this project is organized", "src/store.nim")
     app.key("end")
@@ -844,12 +844,12 @@ def transcript(app):
     app.expect("Worked for")
 
     app.key("esc")  # Back to the prompt.
-    app.expect_gone("↑↓")
+    app.expect_gone("esc back")
     app.expect("ctrl+p commands")
     app.type("q")
-    app.expect("alt+enter for a new line")
+    app.expect("alt+enter new line")
     app.key("backspace", "tab")
-    app.expect("↑↓")
+    app.expect("esc back")
     app.type("q")
     app.check_exit()
 
@@ -876,8 +876,7 @@ def resize(app):
 def autoplay(app):
     """--autoplay starts the first scenario; Ctrl+C during its dialog still exits cleanly."""
     app.expect("Fix the failing duration test", "Fix duration parsing")
-    app.expect("Allow shell command?", "$ nimble test", "Always allow turns on auto-approve",
-               timeout=RUN_TIMEOUT)
+    app.expect("Allow shell command?", "$ nimble test", timeout=RUN_TIMEOUT)
     app.expect("Allow", "Always allow", "Deny")
     app.quit()
 
@@ -891,13 +890,13 @@ def new_session(app):
     app.key("enter")
     app.finished()
     app.palette("New session")
-    app.expect("Fix the failing duration test", "New session", "1-9 run a scenario")
+    app.expect("Fix the failing duration test", "New session", "ctrl+p commands")
     app.absent("Worked for", "plan 3/3")
     app.absent_line(TOKENS)
     app.expect("canopy-swift", "auto-approve")
     app.expect("Ask the agent")  # The prompt has focus again.
     app.type("q")
-    app.expect("alt+enter for a new line")
+    app.expect("alt+enter new line")
 
 
 # Runner.
