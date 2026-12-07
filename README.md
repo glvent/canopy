@@ -81,7 +81,7 @@ beyond two thread-local tables, the layout cache and the hyperlink URLs. Focused
 `canopy/core/layout/index` and `canopy/core/rendering/buffer` are supported.
 
 - Start with the [usage guide](docs/guide.md) and the [Ratatui migration guide](docs/migration.md).
-  The docs workflow publishes the [API documentation](https://glvent.github.io/Canopy/) from
+  The docs workflow publishes the [API documentation](https://glvent.github.io/canopy/) from
   `main`, so it also covers unreleased changes; `nimble docs` builds it locally under
   `build/docs`.
 - `nim r examples/showcase/showcase.nim`, in a terminal of at least 80×24, tours every widget,

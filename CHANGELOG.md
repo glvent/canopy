@@ -53,7 +53,7 @@ All notable changes to Canopy are recorded here. The format follows
   it back on.
 - `nimble docs` builds one tree under `build/docs` with a landing page, every opt-in module
   and an index of all of them, and fails on any documentation warning. A docs workflow
-  builds it on every push and publishes `main` to https://glvent.github.io/Canopy/.
+  builds it on every push and publishes `main` to https://glvent.github.io/canopy/.
 - `standardKeymap` gains the `checkbox`, `radio`, `select`, `menu` and `split` contexts. A custom
   keymap that reuses those context names should check them with `conflicts`.
 

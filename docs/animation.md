@@ -196,5 +196,5 @@ marks progress smoothing as decorative while its job simulation keeps running.
 Run `nim r examples/showcase/showcase.nim` and open the Motion page for effects, direction,
 pause/restart, sequence/spring demos and mouse controls. `m` toggles reduced motion
 on every page. The animation API is part of the
-[API documentation](https://glvent.github.io/Canopy/) that `nimble docs` builds. See [animation validation](validation/animation.md)
+[API documentation](https://glvent.github.io/canopy/) that `nimble docs` builds. See [animation validation](validation/animation.md)
 for executed checks and platform limits.

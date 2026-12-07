@@ -202,7 +202,7 @@ works as in the showcase.
 scenario, dialog, palette command, transcript key and resize in a pseudo-terminal on Linux and
 macOS. `-k NAME` picks cases, `--list` lists them and `-v` prints each final screen.
 
-The docs workflow publishes the [API documentation](https://glvent.github.io/Canopy/) from `main`, so it also covers unreleased changes. `nimble docs` builds the same pages under `build/docs` and fails on any documentation warning. [Migration](migration.md), [input](input.md), [parity](parity.md), and [reference regeneration](reference.md) provide additional details.
+The docs workflow publishes the [API documentation](https://glvent.github.io/canopy/) from `main`, so it also covers unreleased changes. `nimble docs` builds the same pages under `build/docs` and fails on any documentation warning. [Migration](migration.md), [input](input.md), [parity](parity.md), and [reference regeneration](reference.md) provide additional details.
 ## Optional animation
 
 Import `canopy/ui/animation/index` explicitly for tweens, timelines, springs and buffer
