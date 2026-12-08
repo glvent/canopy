@@ -18,10 +18,14 @@ suite "incremental terminal input":
     let ctrl = p.pop; check ctrl.key.text == "a" and ctrl.key.modifiers == {KeyModifier.Control}
     check p.pop.key.code == KeyCode.Tab; check p.pop.key.code == KeyCode.Enter; check p.pop.key.code == KeyCode.Backspace
 
-  test "fragmented UTF-8 waits and invalid bytes make replacement keys":
+  test "fragmented UTF-8 waits and bytes that are not UTF-8 are eight-bit Alt keys":
     var p = initInputParser(); let bytes = "👩"; p.feed(bytes[0..0]); check p.nextEvent.isNone; check p.pendingBytes == 1
     p.feed(bytes[1..2]); check p.nextEvent.isNone; p.feed(bytes[3..3]); check p.pop.key.text == "👩"
-    p.feed([0xF0'u8, 0x28'u8, 0x8C'u8, 0x28'u8]); check p.pop.key.text == "�"; check p.pop.key.text == "("; check p.pop.key.text == "�"; check p.pop.key.text == "("
+    p.feed([0xF0'u8, 0x28'u8, 0x8C'u8, 0x28'u8]); 
+    var key = p.pop.key; check key.text == "p" and key.modifiers == {KeyModifier.Alt} # 0xF0 is 0x80+'p'
+    check p.pop.key.text == "("
+    key = p.pop.key; check key.text == "l" and key.modifiers == {KeyModifier.Alt, KeyModifier.Control} # 0x8C is 0x80+^L
+    check p.pop.key.text == "("
 
   test "escape ambiguity and Alt Unicode":
     var p = initInputParser(); p.feed("\e"); check p.nextEvent.isNone; p.finishEscape(); check p.pop.key.code == KeyCode.Escape
@@ -233,3 +237,125 @@ when not defined(windows):
       waker.close(); waker.wake()
       check not waker.isOpen and not waker.drain() and waker.wakeFd == -1
       check not Waker().isOpen
+
+suite "fed input":
+  test "a fed input writes its modes to the sink and never waits":
+    let written = new string
+    var source = initInput(bufferSink(written), initSize(40, 10),
+      InputCapabilities(bracketedPaste: true, focusEvents: true))
+    check source.isFed
+    source.init()
+    check written[] == "\e[?1004h\e[?2004h"
+    let started = getMonoTime()
+    check source.poll(-1).isNone
+    check source.poll(500).isNone
+    check (getMonoTime()-started).inMilliseconds < 200
+    check not source.receive(500)
+    source.feed("a\e[A")
+    check source.poll(-1).get.key.text == "a"
+    check source.poll(-1).get.key.code == KeyCode.Up
+    check source.poll(0).isNone
+    written[].setLen(0)
+    source.write("\e[c")
+    check written[] == "\e[c"
+    written[].setLen(0)
+    source.restore()
+    check written[] == "\e[?2004l\e[?1004l"
+
+  test "resize reports the new size once":
+    let written = new string
+    var source = initInput(bufferSink(written), initSize(40, 10), InputCapabilities())
+    source.init()
+    check source.poll(0).isNone
+    source.resize(initSize(50, 12))
+    let event = source.poll(0)
+    check event.isSome and event.get.kind == EventKind.Resize
+    check (event.get.width, event.get.height) == (50, 12)
+    check source.poll(0).isNone
+    source.resize(initSize(50, 12))
+    check source.poll(0).isNone
+    source.restore()
+
+  test "a lone Escape resolves after the short timeout":
+    let written = new string
+    var source = initInput(bufferSink(written), initSize(4, 2), InputCapabilities())
+    source.feed("\e")
+    check source.poll(0).isNone
+    sleep(EscapeTimeoutMs + 15)
+    let event = source.poll(0)
+    check event.isSome and event.get.key.code == KeyCode.Escape
+
+  test "an unfinished string waits for the long timeout and becomes Alt with its key":
+    let written = new string
+    var source = initInput(bufferSink(written), initSize(4, 2), InputCapabilities())
+    # With no reply awaited the same bytes are Alt+] at once.
+    source.feed("\e]")
+    check source.poll(0).get.key.modifiers == {KeyModifier.Alt}
+    source.parser.awaitReplies(true)
+    source.feed("\e]")
+    check source.poll(0).isNone
+    sleep(EscapeTimeoutMs + 15)
+    check source.poll(0).isNone
+    sleep(SequenceTimeoutMs)
+    let event = source.poll(0)
+    check event.isSome and event.get.key.text == "]"
+    check event.get.key.modifiers == {KeyModifier.Alt}
+    check source.poll(0).isNone
+
+  test "bytes that arrive restart the long timeout":
+    let written = new string
+    var source = initInput(bufferSink(written), initSize(4, 2), InputCapabilities())
+    source.parser.awaitReplies(true)
+    source.feed("\e]11;rgb:00")
+    check source.poll(0).isNone
+    sleep(SequenceTimeoutMs - 80)
+    source.feed("00/0000/0000")
+    check source.poll(0).isNone
+    sleep(SequenceTimeoutMs - 80)
+    check source.poll(0).isNone
+    source.feed("\a")
+    check source.poll(0).isNone
+    check source.takeReplies() == @["\e]11;rgb:0000/0000/0000\a"]
+
+  test "wakeOnReply turns a decoded reply into a wake":
+    let written = new string
+    var source = initInput(bufferSink(written), initSize(4, 2), InputCapabilities())
+    source.feed("\e[?62;4c")
+    check source.poll(0).isNone
+    source.wakeOnReply = true
+    check source.poll(0).get.kind == EventKind.Wake
+    check source.takeReplies() == @["\e[?62;4c"]
+    check source.poll(0).isNone
+
+when not defined(windows):
+  suite "lifecycle signals":
+    test "caught signals wake the poll and are taken once":
+      let (reader, writer) = pipeInput()
+      defer: close(reader); close(writer)
+      var source = initInput(reader, writer, InputCapabilities())
+      check source.enableLifecycleSignals()
+      defer: source.disableLifecycleSignals()
+      # The first poll reports the size, as for any input that was not initialized.
+      while source.poll(0).isSome: discard
+      discard kill(getpid(), SIGHUP)
+      discard kill(getpid(), SIGTSTP)
+      let started = getMonoTime()
+      let event = source.poll(2000)
+      check event.isSome and event.get.kind == EventKind.Wake
+      check (getMonoTime()-started).inMilliseconds < 1000
+      check source.takeSignals() == {LifecycleSignal.Hangup, LifecycleSignal.Suspend}
+      check source.takeSignals() == {}
+      check source.poll(0).isNone
+
+    test "restore gives the signals back to their default handlers":
+      let (reader, writer) = pipeInput()
+      defer: close(reader); close(writer)
+      var source = initInput(reader, writer, InputCapabilities())
+      check source.enableLifecycleSignals()
+      check source.lifecycleSignalsEnabled
+      source.restore()
+      check not source.lifecycleSignalsEnabled
+      var current, probe: Sigaction
+      probe.sa_handler = SIG_DFL
+      check sigaction(SIGTERM, probe, current) == 0
+      check current.sa_handler == SIG_DFL

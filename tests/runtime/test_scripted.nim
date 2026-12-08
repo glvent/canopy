@@ -138,6 +138,66 @@ suite "event constructors":
     let event = pasteEvent("a\nb")
     check event.kind == EventKind.Paste and event.text == "a\nb"
 
+  test "drag presses, moves through every cell on the line and releases":
+    let start = getMonoTime()
+    var s = initScriptedInput(start)
+    s.drag(1, 1, 5, 3, afterMs = 10, stepMs = 5)
+    var path: seq[(MouseEventKind, int, int)]
+    while s.pending > 0:
+      let event = s.poll(-1).get
+      check event.mouse.button == some(MouseButton.Left)
+      path.add (event.mouse.kind, event.mouse.column, event.mouse.row)
+    check path == @[(MouseEventKind.Down, 1, 1), (MouseEventKind.Drag, 2, 2),
+      (MouseEventKind.Drag, 3, 2), (MouseEventKind.Drag, 4, 3), (MouseEventKind.Drag, 5, 3),
+      (MouseEventKind.Up, 5, 3)]
+    check s.ms(start) == 10 + 5*5
+
+  test "a drag back visits the same cells, and a drag in place is a click":
+    var s = initScriptedInput()
+    s.drag(5, 3, 1, 1, MouseButton.Right)
+    var cells: seq[(int, int)]
+    while s.pending > 0:
+      let event = s.poll(-1).get
+      check event.mouse.button == some(MouseButton.Right)
+      if event.mouse.kind == MouseEventKind.Drag: cells.add (event.mouse.column, event.mouse.row)
+    check cells == @[(4, 2), (3, 2), (2, 1), (1, 1)]
+    s.drag(2, 2, 2, 2)
+    check s.pending == 2
+    check s.poll(-1).get.mouse.kind == MouseEventKind.Down
+    check s.poll(-1).get.mouse.kind == MouseEventKind.Up
+
+  test "scroll pushes one wheel notch per line in the direction of the sign":
+    let start = getMonoTime()
+    var s = initScriptedInput(start)
+    s.scroll(3, 4, 2, afterMs = 20, stepMs = 8)
+    s.scroll(3, 4, -1)
+    s.scroll(3, 4, 1, horizontal = true)
+    s.scroll(3, 4, -1, horizontal = true)
+    s.scroll(3, 4, 0)
+    var kinds: seq[MouseEventKind]
+    while s.pending > 0:
+      let event = s.poll(-1).get
+      check event.mouse.column == 3 and event.mouse.row == 4
+      kinds.add event.mouse.kind
+    check kinds == @[MouseEventKind.ScrollDown, MouseEventKind.ScrollDown, MouseEventKind.ScrollUp,
+      MouseEventKind.ScrollRight, MouseEventKind.ScrollLeft]
+    check s.ms(start) == 28
+
+  test "report wakes the poll when the reply is due and hands the bytes over":
+    let start = getMonoTime()
+    var s = initScriptedInput(start)
+    s.report("\e[?997;2n", afterMs = 50)
+    s.report("\e]11;#000000\a", afterMs = 50)
+    check s.poll(20).isNone
+    check s.takeReplies().len == 0
+    check s.poll(-1).get.kind == EventKind.Wake
+    check s.ms(start) == 50
+    check s.takeReplies() == @["\e[?997;2n"]
+    check s.takeReplies().len == 0
+    check s.poll(-1).get.kind == EventKind.Wake
+    check s.takeReplies() == @["\e]11;#000000\a"]
+    expect ValueError: s.report("")
+
 suite "buffer text":
   test "rowText, rows and findText read wide clusters once":
     var buf = initBuffer(initRect(0, 0, 8, 2))

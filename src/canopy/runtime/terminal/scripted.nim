@@ -30,11 +30,13 @@ type
   Scheduled = object
     at: MonoTime
     event: Event
+    reply: string # Not empty for a terminal reply; `event` is then the Wake that delivers it.
   ScriptedInput* = object
     eof*: bool
       ## Set by the first `poll` after the last event.
     timeouts*: seq[int]
       ## Every timeout passed to `poll`, in order.
+    replies: seq[string]
     clock: MonoTime
     last: MonoTime
     queue: seq[Scheduled]
@@ -90,6 +92,42 @@ proc click*(s: var ScriptedInput, x, y: int, button = MouseButton.Left, afterMs 
   s.push(mouseEvent(MouseEventKind.Down, x, y, button), afterMs)
   s.push(mouseEvent(MouseEventKind.Up, x, y, button))
 
+proc drag*(s: var ScriptedInput, fromX, fromY, toX, toY: int, button = MouseButton.Left,
+    afterMs = 0, stepMs = 0) =
+  ## A press at the first cell, one `Drag` for each cell on the straight line to the second, and
+  ## a release there. Each step after the press is due `stepMs` after the one before.
+  s.push(mouseEvent(MouseEventKind.Down, fromX, fromY, button), afterMs)
+  let steps = max(abs(toX-fromX), abs(toY-fromY))
+  for i in 1..steps:
+    # Rounds half away from the start, so the path is the same in both directions.
+    let x = fromX + ((toX-fromX)*i*2 + (if toX >= fromX: steps else: -steps)) div (2*steps)
+    let y = fromY + ((toY-fromY)*i*2 + (if toY >= fromY: steps else: -steps)) div (2*steps)
+    s.push(mouseEvent(MouseEventKind.Drag, x, y, button), stepMs)
+  s.push(mouseEvent(MouseEventKind.Up, toX, toY, button), stepMs)
+
+proc scroll*(s: var ScriptedInput, x, y: int, lines: int, horizontal = false, afterMs = 0,
+    stepMs = 0) =
+  ## `abs(lines)` wheel notches at cell (`x`, `y`): down for a positive count and up for a
+  ## negative one, or right and left when `horizontal`. Zero pushes nothing.
+  let kind =
+    if horizontal: (if lines > 0: MouseEventKind.ScrollRight else: MouseEventKind.ScrollLeft)
+    else: (if lines > 0: MouseEventKind.ScrollDown else: MouseEventKind.ScrollUp)
+  for i in 1..abs(lines):
+    s.push(mouseEvent(kind, x, y), if i == 1: afterMs else: stepMs)
+
+proc report*(s: var ScriptedInput, reply: string, afterMs = 0) =
+  ## A terminal reply, such as `"\e]11;rgb:0000/0000/0000\a"`, as raw bytes. When it is due
+  ## `poll` returns a `Wake` and `takeReplies` hands the reply over, which is how `App` reads
+  ## replies from a terminal's input. Raises `ValueError` for an empty reply.
+  if reply.len == 0: raise newException(ValueError, "the reply must not be empty")
+  s.push(wakeEvent(), afterMs)
+  s.queue[^1].reply = reply
+
+proc takeReplies*(s: var ScriptedInput): seq[string] =
+  ## The replies whose time has come, oldest first.
+  result = s.replies
+  s.replies.setLen(0)
+
 proc wait*(s: var ScriptedInput, ms: int) =
   ## A `Wake` due `ms` after the previous event: lets the application run that long before the
   ## next scripted event, or before the script ends.
@@ -110,6 +148,7 @@ proc poll*(s: var ScriptedInput, timeoutMs: int): Option[Event] =
     s.clock = max(s.clock, due)
     s.stalled = 0
     result = some(s.queue[0].event)
+    if s.queue[0].reply.len > 0: s.replies.add s.queue[0].reply
     s.queue.delete(0)
   else:
     if timeoutMs == 0:

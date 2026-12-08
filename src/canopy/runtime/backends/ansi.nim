@@ -4,15 +4,20 @@ import std/[base64, os, strutils]
 import ../../core/layout/geometry
 import ../../core/styling/[style, colordepth]
 import ../../core/rendering/buffer
-import ./types
+import ./[types, sink]
 import ../../internal/terminal/platform
-export types, colordepth
+export types, colordepth, sink
 
 type AnsiBackend* = object
   ## `cursor` is the backend's belief about the terminal cursor; `cursorKnown` is false until a
   ## move or a query establishes it, because the position at startup is unknown.
   ## `synchronizedActive` records an open synchronized update that the next `flush` closes.
+  ##
+  ## With `sink` set, every byte goes to it and not to `output`, the process's terminal mode is
+  ## left alone, and the size is `sinkSize`: see `initAnsiBackend(sink, size)`.
   output*, input*: File
+  sink*: OutputSink
+  sinkSize*: Size
   alternateScreen*, rawMode*: bool
   colorDepth*: ColorDepth
   synchronizedOutput*: bool
@@ -32,6 +37,12 @@ proc writeAll(file: File, data: string) =
   if data.len == 0: return
   let written = file.writeBuffer(unsafeAddr data[0], data.len)
   if written != data.len: raise newException(IOError, "short terminal write: " & $written & "/" & $data.len)
+
+proc put(backend: var AnsiBackend, data: string) =
+  if backend.sink.isSet: backend.sink.put(data) else: writeAll(backend.output, data)
+
+proc flushOutput(backend: var AnsiBackend) =
+  if backend.sink.isSet: backend.sink.flushSink() else: backend.output.flushFile()
 
 proc detectColorDepth*(lookup: proc(name: string): string): ColorDepth =
   ## Color depth from environment conventions, read through `lookup`. A non-empty `NO_COLOR` or
@@ -62,16 +73,29 @@ proc initAnsiBackend*(output: File = stdout, input: File = stdin, alternateScree
     colorDepth: colorDepth, synchronizedOutput: synchronizedOutput, hyperlinks: hyperlinks,
     underlineStyles: underlineStyles, cursorVisible: true)
 
+proc initAnsiBackend*(sink: OutputSink, size: Size, alternateScreen = true,
+    colorDepth = ColorDepth.TrueColor, synchronizedOutput = true, hyperlinks = true,
+    underlineStyles = false): AnsiBackend =
+  ## A backend that writes its byte stream to `sink` for a terminal of `size` cells that this
+  ## process does not own: a recording, an SSH channel, a foreign caller. It never changes a
+  ## terminal mode and reads no file, so `getCursorPosition` starts from the top left corner.
+  ## Change `sinkSize` when the far terminal is resized. Raises `ValueError` without a sink.
+  if not sink.isSet: raise newException(ValueError, "the output sink has no write proc")
+  AnsiBackend(sink: sink, sinkSize: size, alternateScreen: alternateScreen, rawMode: false,
+    colorDepth: colorDepth, synchronizedOutput: synchronizedOutput, hyperlinks: hyperlinks,
+    underlineStyles: underlineStyles, cursorVisible: true)
+
 proc init*(backend: var AnsiBackend) =
   ## Idempotent. If entering the alternate screen fails, the terminal mode is restored before the
   ## error propagates so the caller's terminal is not left raw.
   if backend.initialized: return
   backend.cursorKnown = false
   backend.synchronizedActive = false
-  backend.platformState = configureTerminal(backend.input, backend.output, backend.rawMode)
+  if not backend.sink.isSet:
+    backend.platformState = configureTerminal(backend.input, backend.output, backend.rawMode)
   try:
-    if backend.alternateScreen: writeAll(backend.output, "\e[?1049h")
-    backend.output.flushFile()
+    if backend.alternateScreen: backend.put("\e[?1049h")
+    backend.flushOutput()
     backend.initialized = true
   except CatchableError:
     try: restoreTerminal(backend.platformState)
@@ -87,12 +111,12 @@ proc restore*(backend: var AnsiBackend) =
   var failure: ref CatchableError
   try:
     if backend.synchronizedActive:
-      writeAll(backend.output, EndSynchronizedUpdate); backend.synchronizedActive = false
-    writeAll(backend.output, "\e[0m\e[?25h")
-    if backend.cursorStyleSet: writeAll(backend.output, "\e[0 q"); backend.cursorStyleSet = false
-    if backend.titlePushed: writeAll(backend.output, "\e[23;0t"); backend.titlePushed = false
-    if backend.alternateScreen: writeAll(backend.output, "\e[?1049l")
-    backend.output.flushFile()
+      backend.put(EndSynchronizedUpdate); backend.synchronizedActive = false
+    backend.put("\e[0m\e[?25h")
+    if backend.cursorStyleSet: backend.put("\e[0 q"); backend.cursorStyleSet = false
+    if backend.titlePushed: backend.put("\e[23;0t"); backend.titlePushed = false
+    if backend.alternateScreen: backend.put("\e[?1049l")
+    backend.flushOutput()
   except CatchableError as e: failure = e
   try: restoreTerminal(backend.platformState)
   except CatchableError as e:
@@ -211,7 +235,7 @@ func cursorMove(position: Position): string =
 
 proc setCursorPosition*(backend: var AnsiBackend, position: Position) =
   let position = initPosition(max(0, position.x), max(0, position.y))
-  writeAll(backend.output, cursorMove(position))
+  backend.put(cursorMove(position))
   backend.cursor = position
   backend.cursorKnown = true
 
@@ -258,35 +282,39 @@ proc draw*(backend: var AnsiBackend, updates: openArray[CellUpdate]) =
   # Marked open before writing: if the write fails part way, `flush` or `restore` still closes
   # it, and closing an update that never opened is harmless.
   if opened: backend.synchronizedActive = true
-  writeAll(backend.output, output)
+  backend.put(output)
   backend.cursor = last
   backend.cursorKnown = true
 
 proc flush*(backend: var AnsiBackend) =
   ## Closes a synchronized update opened by `draw`, then flushes the output file.
   if backend.synchronizedActive:
-    writeAll(backend.output, EndSynchronizedUpdate); backend.synchronizedActive = false
-  backend.output.flushFile()
+    backend.put(EndSynchronizedUpdate); backend.synchronizedActive = false
+  backend.flushOutput()
 
-proc size*(backend: var AnsiBackend): Size = terminalSize(backend.output)
-proc windowSize*(backend: var AnsiBackend): WindowSize = terminalWindowSize(backend.output)
+proc size*(backend: var AnsiBackend): Size =
+  if backend.sink.isSet: backend.sinkSize else: terminalSize(backend.output)
+proc windowSize*(backend: var AnsiBackend): WindowSize =
+  if backend.sink.isSet: result.columnsRows = backend.sinkSize
+  else: result = terminalWindowSize(backend.output)
 proc getCursorPosition*(backend: var AnsiBackend): Position =
   if not backend.cursorKnown:
-    backend.cursor = terminalCursorPosition(backend.input, backend.output)
+    backend.cursor = if backend.sink.isSet: initPosition(0, 0)
+      else: terminalCursorPosition(backend.input, backend.output)
     backend.cursorKnown = true
   backend.cursor
 
 proc hideCursor*(backend: var AnsiBackend) =
-  writeAll(backend.output, "\e[?25l"); backend.cursorVisible = false
+  backend.put("\e[?25l"); backend.cursorVisible = false
 
 proc showCursor*(backend: var AnsiBackend) =
-  writeAll(backend.output, "\e[?25h"); backend.cursorVisible = true
+  backend.put("\e[?25h"); backend.cursorVisible = true
 
 proc clear*(backend: var AnsiBackend) =
-  writeAll(backend.output, "\e[2J\e[H"); backend.cursor = initPosition(0, 0); backend.cursorKnown = true
+  backend.put("\e[2J\e[H"); backend.cursor = initPosition(0, 0); backend.cursorKnown = true
 
 proc clearRegion*(backend: var AnsiBackend, kind: ClearType) =
-  writeAll(backend.output, case kind
+  backend.put(case kind
     of ClearType.All: "\e[2J"
     of ClearType.AfterCursor: "\e[0J"
     of ClearType.BeforeCursor: "\e[1J"
@@ -297,7 +325,7 @@ proc clearRegion*(backend: var AnsiBackend, area: Rect) =
   if area.isEmpty: return
   let spaces = repeat(' ', area.width)
   for y in area.y..<area.bottom:
-    backend.setCursorPosition(initPosition(area.x, y)); writeAll(backend.output, "\e[0m" & spaces)
+    backend.setCursorPosition(initPosition(area.x, y)); backend.put("\e[0m" & spaces)
   backend.setCursorPosition(initPosition(area.x, area.y))
 
 proc scrollRegionUp*(backend: var AnsiBackend, top, bottom, lines: int) =
@@ -305,21 +333,21 @@ proc scrollRegionUp*(backend: var AnsiBackend, top, bottom, lines: int) =
   ## screen unaffected.
   let top = max(0, top); let bottom = max(top, bottom); let lines = clamp(lines, 0, bottom-top)
   if lines == 0: return
-  writeAll(backend.output, "\e[" & $(top+1) & ";" & $bottom & "r\e[" & $lines & "S\e[r")
-  backend.output.flushFile()
+  backend.put("\e[" & $(top+1) & ";" & $bottom & "r\e[" & $lines & "S\e[r")
+  backend.flushOutput()
 
 proc scrollRegionDown*(backend: var AnsiBackend, top, bottom, lines: int) =
   let top = max(0, top); let bottom = max(top, bottom); let lines = clamp(lines, 0, bottom-top)
   if lines == 0: return
-  writeAll(backend.output, "\e[" & $(top+1) & ";" & $bottom & "r\e[" & $lines & "T\e[r")
-  backend.output.flushFile()
+  backend.put("\e[" & $(top+1) & ";" & $bottom & "r\e[" & $lines & "T\e[r")
+  backend.flushOutput()
 
 proc appendLines*(backend: var AnsiBackend, lines: int) =
   ## Writes newlines to scroll the viewport, then re-derives the cursor from the terminal size
   ## because the terminal, not the backend, decides how far the content moved.
   if lines <= 0: return
-  writeAll(backend.output, repeat('\n', lines))
-  backend.output.flushFile()
+  backend.put(repeat('\n', lines))
+  backend.flushOutput()
   let dimensions = backend.size
   backend.cursor = initPosition(min(max(0, dimensions.width-1), backend.cursor.x+1), min(max(0, dimensions.height-1), backend.cursor.y+lines))
 
@@ -328,7 +356,7 @@ proc appendLines*(backend: var AnsiBackend, lines: int) =
 
 proc setCursorStyle*(backend: var AnsiBackend, style: CursorStyle) =
   ## Sets the cursor shape with DECSCUSR; `restore` returns it to the user's default.
-  writeAll(backend.output, "\e[" & $ord(style) & " q")
+  backend.put("\e[" & $ord(style) & " q")
   backend.cursorStyleSet = style != CursorStyle.Default
 
 # Control bytes would end the OSC string early, so they are dropped from a title.
@@ -340,13 +368,13 @@ proc setTitle*(backend: var AnsiBackend, title: string) =
   ## Sets the window title with OSC 2, dropping control characters. The first call saves the
   ## terminal's title on its title stack (XTWINOPS 22), and `restore` brings it back.
   if not backend.titlePushed:
-    writeAll(backend.output, "\e[22;0t"); backend.titlePushed = true
-  writeAll(backend.output, "\e]2;" & printable(title) & "\e\\")
+    backend.put("\e[22;0t"); backend.titlePushed = true
+  backend.put("\e]2;" & printable(title) & "\e\\")
 
 proc copyToClipboard*(backend: var AnsiBackend, text: string) =
   ## Puts `text` on the system clipboard with OSC 52. The terminal decides whether to allow it,
   ## and many limit the size; nothing reports failure, and reading the clipboard is not offered.
-  writeAll(backend.output, "\e]52;c;" & encode(text) & "\e\\")
+  backend.put("\e]52;c;" & encode(text) & "\e\\")
 
 proc write*(backend: var AnsiBackend, data: string) =
   ## Writes raw bytes, such as Kitty graphics commands. With `synchronizedOutput` the bytes open
@@ -355,6 +383,6 @@ proc write*(backend: var AnsiBackend, data: string) =
   if data.len == 0: return
   if backend.synchronizedOutput and not backend.synchronizedActive:
     backend.synchronizedActive = true
-    writeAll(backend.output, BeginSynchronizedUpdate & data)
-  else: writeAll(backend.output, data)
+    backend.put(BeginSynchronizedUpdate & data)
+  else: backend.put(data)
   backend.cursorKnown = false

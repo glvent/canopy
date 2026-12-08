@@ -84,12 +84,13 @@ proc applyReply*(capabilities: var TerminalCapabilities, reply: string): bool =
     capabilities.version = reply.stringBody[2..^1]
   elif reply.startsWith("\e]11;"):
     let body = reply.stringBody
-    if body.startsWith("11;rgb:"):
-      let parts = body[7..^1].split('/')
-      if parts.len == 3:
-        let (r, g, b) = (colorComponent(parts[0]), colorComponent(parts[1]), colorComponent(parts[2]))
-        if r >= 0 and g >= 0 and b >= 0:
-          capabilities.background = some(rgbColor(r, g, b))
+    var parts: seq[string]
+    if body.startsWith("11;rgb:"): parts = body[7..^1].split('/')
+    elif body.len == 10 and body.startsWith("11;#"): parts = @[body[4..5], body[6..7], body[8..9]]
+    if parts.len == 3:
+      let (r, g, b) = (colorComponent(parts[0]), colorComponent(parts[1]), colorComponent(parts[2]))
+      if r >= 0 and g >= 0 and b >= 0:
+        capabilities.background = some(rgbColor(r, g, b))
 
 proc queryCapabilities*(input: var Input, queries = AllCapabilityQueries,
     timeoutMs = 100): TerminalCapabilities =
@@ -100,7 +101,7 @@ proc queryCapabilities*(input: var Input, queries = AllCapabilityQueries,
   ## reply may decode as Alt keys.
   result = fromEnvironment()
   let sequence = querySequence(queries)
-  input.outputFile.write(sequence); input.outputFile.flushFile()
+  input.write(sequence)
   let deadline = getMonoTime() + initDuration(milliseconds = timeoutMs)
   input.parser.awaitReplies(true)
   try:

@@ -12,6 +12,14 @@ type
   KeyModifiers* = set[KeyModifier]
   MouseEventKind* {.pure.} = enum Down, Up, Drag, Moved, ScrollUp, ScrollDown, ScrollLeft, ScrollRight
   MouseButton* {.pure.} = enum Left, Right, Middle, Other
+  LifecycleSignal* {.pure.} = enum
+    ## A request from outside the application, reported by `takeSignals`. On Windows a console
+    ## Ctrl+C or Ctrl+Break is `Interrupt`, and a closed console, logoff or shutdown is `Hangup`.
+    Interrupt ## SIGINT.
+    Terminate ## SIGTERM.
+    Hangup    ## SIGHUP.
+    Suspend   ## SIGTSTP.
+    Continue  ## SIGCONT.
   KeyEvent* = object
     code*: KeyCode
     kind*: KeyEventKind

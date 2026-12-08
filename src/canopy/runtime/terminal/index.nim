@@ -178,6 +178,15 @@ proc restore*[B](terminal: var Terminal[B]) =
     restore(terminal.backend)
     terminal.initialized = false
 
+proc resume*[B](terminal: var Terminal[B]) =
+  ## Takes the terminal back after `restore` gave it up, for a suspended process or an editor
+  ## run in between: initializes the backend again and repaints everything on the next draw.
+  mixin init
+  if not terminal.initialized:
+    init(terminal.backend)
+    terminal.initialized = true
+  terminal.invalidated = true
+
 # Optional backend operations (Canopy extensions). A backend without one ignores the call, so
 # custom backends keep compiling. The bytes reach the terminal with the backend's next flush,
 # which every draw ends with.
