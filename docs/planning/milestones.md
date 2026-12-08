@@ -105,4 +105,4 @@ See [interaction contracts](../interaction.md) and the [executed validation reco
 - [x] `blit`, `blitIf` and off-screen frames.
 - [x] The `measure` contract, frame hooks and horizontal scrolling.
 - [x] `rowText`, `rows` and `findText` in the buffer module.
-- [ ] Green 12-job CI run recorded.
+- [x] Green 12-job CI run recorded: run 47997382859 passed the 12 test jobs and benchmarks, and API docs run 47997382899 passed.
