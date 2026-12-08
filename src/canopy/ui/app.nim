@@ -46,6 +46,7 @@ from ./animation/playback import Animator, Update, advance, pollTimeout, earlies
 import ../runtime/terminal/state
 from ../runtime/terminal/input import raiseDefault
 import ./timers
+from ../runtime/backends/recording import Recording, recordEvent, trackFrames, restart
 
 export options, monotimes, state, timers
 
@@ -82,6 +83,8 @@ type App*[B, S] = object
     ## On by default: after a SIGINT, SIGTERM or SIGHUP, `next` restores the terminal and ends
     ## the process with that signal's default action. When off, `next` only sets `done` and
     ## `stopSignal`, so the application can clean up and leave its loop itself.
+  recording*: Recording
+    ## Set by `record`: `next` adds every event it returns to it. Nil when not recording.
   queries: int # `query` calls whose DA1 has not come back.
   queryDeadline: MonoTime
 
@@ -258,3 +261,15 @@ proc next*[B, S](app: var App[B, S], deadline = -1): Option[Event] =
     if app.eventsRef[].eof: app.done = true
   app.settle()
   if result.isSome and result.get.kind == EventKind.Wake: result = none(Event)
+  if app.recording != nil and result.isSome: app.recording.recordEvent(result.get)
+
+proc record*[B, S](app: var App[B, S], recording: Recording) =
+  ## Records the loop into `recording` (Canopy extension): restarts it on the event source's
+  ## clock, adds a frame hook so each frame's draw time covers rendering, and makes `next` add
+  ## every event it returns. The frames themselves come from the backend, so wrap it in a
+  ## `RecordingTerminal` over the same recording; see `canopy/runtime/backends/recording`.
+  let events = app.eventsRef
+  recording.clock = proc(): MonoTime = clockOf(events[])
+  recording.restart()
+  app.recording = recording
+  app.terminalRef[].trackFrames(recording)

@@ -11,6 +11,7 @@ import canopy/ui/widgets/image
 import canopy/ui/timers
 import canopy/runtime/terminal/state
 import canopy/ext/smoke/smoke
+import canopy/runtime/backends/recording
 doAssert displayWidth("👩‍🔬界") == 4
 doAssert colorFromU32(0x123456'u32) == rgbColor(18, 52, 86)
 var parser = initInputParser()
@@ -140,3 +141,12 @@ block:
   doAssert timers.nextDue.isNone
 # Bundled C builds from the installed package.
 doAssert fnv1a("a") == 0xe40c292c'u32
+
+# Recording: frames from a wrapped backend, an SVG of the last one and an asciicast.
+block:
+  let recording = newRecording()
+  withTerminal(terminal, initRecordingTerminal(initTestBackend(6, 1), recording)):
+    discard terminal.draw(proc(frame: var Frame) = discard frame.buffer[].setString(0, 0, "rec"))
+  doAssert recording.stats.cellsChanged == 3
+  doAssert recording.toSvg().contains(">r</text>")
+  doAssert recording.toAsciicast().startsWith("{\"version\":2")

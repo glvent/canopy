@@ -32,7 +32,7 @@ task docs, "Generate API documentation into build/docs":
   # Opt-in modules that `import canopy` does not reach.
   for module in ["runtime/terminal/input", "runtime/terminal/parser", "runtime/terminal/events",
       "runtime/terminal/capabilities", "runtime/terminal/graphics", "runtime/terminal/waker",
-      "runtime/terminal/scripted", "runtime/terminal/state", "runtime/backends/sink", "ui/app",
+      "runtime/terminal/scripted", "runtime/terminal/state", "runtime/backends/sink", "runtime/backends/recording", "ui/app",
       "ui/timers", "ui/widgets/image", "ext/smoke/smoke"]:
     exec "nim doc " & flags & " src/canopy/" & module & ".nim"
   exec "nim buildIndex -o:build/docs/theindex.html build/docs"

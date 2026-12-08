@@ -20,6 +20,8 @@ static:
   doAssert not declared(Ticks)
   doAssert not declared(LifecycleSignal)
   doAssert not declared(fnv1a)
+  doAssert not declared(RecordingTerminal)
+  doAssert not declared(Recording)
 
 suite "public construction and styling":
   test "style shortcuts compose on strings, text, styles and widgets":
