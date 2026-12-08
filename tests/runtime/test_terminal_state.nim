@@ -43,7 +43,7 @@ suite "TerminalState":
     check state.themeMode.isNone
     state.changed = {}
     discard state.apply("\e]4;1;rgb:ff/00/00;12;#0000ff\e\\")
-    check state.ansiKnown == {1, 12}
+    check state.ansiKnown == {range[0..15](1), 12}
     check state.palette.ansi[1] == [255'u8, 0, 0]
     check state.palette.ansi[12] == [0'u8, 0, 255]
     check state.changed == {TerminalChange.Palette}
@@ -52,7 +52,7 @@ suite "TerminalState":
     discard state.apply("\e]4;200;rgb:ff/00/00\a")
     discard state.apply("\e]4;2;?\a")
     check state.changed == {}
-    check state.ansiKnown == {1, 12}
+    check state.ansiKnown == {range[0..15](1), 12}
 
   test "an unchanged background sets no theme flag":
     var state = initTerminalState()

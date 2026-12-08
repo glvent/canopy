@@ -308,10 +308,10 @@ suite "fed input":
     source.parser.awaitReplies(true)
     source.feed("\e]11;rgb:00")
     check source.poll(0).isNone
-    sleep(SequenceTimeoutMs - 80)
+    sleep(SequenceTimeoutMs div 2 + 15)
     source.feed("00/0000/0000")
     check source.poll(0).isNone
-    sleep(SequenceTimeoutMs - 80)
+    sleep(SequenceTimeoutMs div 2 + 15)
     check source.poll(0).isNone
     source.feed("\a")
     check source.poll(0).isNone
