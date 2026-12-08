@@ -26,7 +26,6 @@
 ## screens they rebuild for an inline viewport that scrolled are approximate. A fullscreen
 ## viewport never scrolls.
 import std/[json, monotimes, options, strutils, times]
-from std/jsonutils import nil
 
 import ../../core/layout/geometry
 import ../../core/rendering/buffer
@@ -519,6 +518,54 @@ proc toSvg*(recording: Recording, frame = -1, palette = terminalPalette()): stri
 
 # JSON, version 1. Cells keep their symbol and style; hyperlinks are dropped, as in `Style` JSON.
 
+proc modifiersJson(modifiers: KeyModifiers): JsonNode =
+  result = newJArray()
+  for m in modifiers: result.add %($m)
+
+proc modifiersFromJson(node: JsonNode): KeyModifiers =
+  for m in node: result.incl parseEnum[KeyModifier](m.getStr)
+
+proc eventJson(event: Event): JsonNode =
+  ## Only the fields that belong to the event's kind are kept.
+  result = %*{"kind": $event.kind}
+  case event.kind
+  of EventKind.Key:
+    result["key"] = %*{"code": $event.key.code, "kind": $event.key.kind, "text": event.key.text,
+      "functionKey": event.key.functionKey, "modifiers": modifiersJson(event.key.modifiers)}
+  of EventKind.Mouse:
+    let m = event.mouse
+    result["mouse"] = %*{"kind": $m.kind,
+      "button": (if m.button.isSome: %($m.button.get) else: newJNull()),
+      "column": m.column, "row": m.row, "modifiers": modifiersJson(m.modifiers)}
+  of EventKind.Resize:
+    result["width"] = %event.width
+    result["height"] = %event.height
+  of EventKind.Paste: result["text"] = %event.text
+  of EventKind.Unsupported: result["raw"] = %event.raw
+  of EventKind.FocusGained, EventKind.FocusLost, EventKind.Wake: discard
+
+proc eventFromJson(node: JsonNode): Event =
+  result.kind = parseEnum[EventKind](node["kind"].getStr)
+  case result.kind
+  of EventKind.Key:
+    let k = node["key"]
+    result.key = KeyEvent(code: parseEnum[KeyCode](k["code"].getStr),
+      kind: parseEnum[KeyEventKind](k["kind"].getStr), text: k["text"].getStr,
+      functionKey: k["functionKey"].getInt, modifiers: modifiersFromJson(k["modifiers"]))
+  of EventKind.Mouse:
+    let m = node["mouse"]
+    result.mouse = MouseEvent(kind: parseEnum[MouseEventKind](m["kind"].getStr),
+      column: m["column"].getInt, row: m["row"].getInt,
+      modifiers: modifiersFromJson(m["modifiers"]))
+    if m["button"].kind == JString:
+      result.mouse.button = some(parseEnum[MouseButton](m["button"].getStr))
+  of EventKind.Resize:
+    result.width = node["width"].getInt
+    result.height = node["height"].getInt
+  of EventKind.Paste: result.text = node["text"].getStr
+  of EventKind.Unsupported: result.raw = node["raw"].getStr
+  of EventKind.FocusGained, EventKind.FocusLost, EventKind.Wake: discard
+
 proc toJson*(recording: Recording): JsonNode =
   ## The frames and events as JSON, for saving a recording and loading it with
   ## `recordingFromJson`. Times are in nanoseconds.
@@ -534,7 +581,7 @@ proc toJson*(recording: Recording): JsonNode =
       "cursor": cursor, "byteCount": frame.byteCount, "bytes": frame.bytes, "updates": updates}
   var events = newJArray()
   for item in recording.events:
-    events.add %*{"at": item.at.inNanoseconds, "event": jsonutils.toJson(item.event)}
+    events.add %*{"at": item.at.inNanoseconds, "event": eventJson(item.event)}
   %*{"version": 1, "width": recording.size.width, "height": recording.size.height,
     "frames": frames, "events": events}
 
@@ -559,4 +606,4 @@ proc recordingFromJson*(node: JsonNode): Recording =
     result.frames.add frame
   for item in node["events"]:
     result.events.add RecordedEvent(at: initDuration(nanoseconds = item["at"].getBiggestInt),
-      event: jsonutils.jsonTo(item["event"], Event))
+      event: eventFromJson(item["event"]))

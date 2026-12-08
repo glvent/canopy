@@ -210,14 +210,20 @@ suite "Recording replay and export":
 
   test "JSON keeps frames, styles and events":
     let recording = sample()
-    recording.recordEvent(pasteEvent("pasted"))
+    let events = @[pasteEvent("pasted"),
+      keyEvent(KeyCode.Function, modifiers = {KeyModifier.Shift, KeyModifier.Alt},
+        kind = KeyEventKind.Release, functionKey = 5),
+      mouseEvent(MouseEventKind.Drag, 3, 1, MouseButton.Right, {KeyModifier.Control}),
+      mouseEvent(MouseEventKind.ScrollUp, 2, 0), resizeEvent(9, 4), unsupportedEvent("\e[?9z"),
+      Event(kind: EventKind.FocusLost)]
+    for event in events: recording.recordEvent(event)
     let loaded = recordingFromJson(parseJson($recording.toJson))
     check loaded.size == recording.size
     check loaded.frames.len == recording.frames.len
     check loaded.frameBuffer() == recording.frameBuffer()
     check loaded.frames[0].at == recording.frames[0].at
-    check loaded.events.len == 1
-    check loaded.events[0].event.text == "pasted"
+    check loaded.events.len == events.len
+    for i, event in events: check loaded.events[i].event == event
     expect ValueError: discard recordingFromJson(%*{"version": 2})
 
 suite "App.record":
