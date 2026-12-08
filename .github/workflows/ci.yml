@@ -36,6 +36,24 @@ jobs:
         shell: bash
         run: scripts/agent.sh test
 
+  ext:
+    # canopy/ext modules compile the C bundled in src/canopy/vendor. The core is Nim only, so
+    # this is the job that tells a C source apart from one a platform's compiler rejects.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        nim: ['2.2.0', '2.2.10']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jiro4989/setup-nim-action@v2
+        with:
+          nim-version: ${{ matrix.nim }}
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+      - run: nim r tools/ext_build.nim
+      - run: nim r --mm:arc tools/ext_build.nim
+
   benchmarks:
     # Shared runners are too noisy to gate on; the numbers are kept for comparison by hand.
     continue-on-error: true

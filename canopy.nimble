@@ -3,7 +3,8 @@ author = "Canopy contributors"
 description = "Native Nim immediate-mode terminal UI library"
 license = "MIT"
 srcDir = "src"
-installExt = @["nim", "txt"]
+# `c` and `h` ship the sources under src/canopy/vendor, which only canopy/ext modules compile.
+installExt = @["nim", "txt", "c", "h"]
 requires "nim >= 2.2.0"
 
 task test, "Run native Nim tests (no Rust required)":
@@ -31,7 +32,8 @@ task docs, "Generate API documentation into build/docs":
   # Opt-in modules that `import canopy` does not reach.
   for module in ["runtime/terminal/input", "runtime/terminal/parser", "runtime/terminal/events",
       "runtime/terminal/capabilities", "runtime/terminal/graphics", "runtime/terminal/waker",
-      "runtime/terminal/scripted", "ui/app", "ui/widgets/image"]:
+      "runtime/terminal/scripted", "runtime/terminal/state", "runtime/backends/sink", "ui/app",
+      "ui/timers", "ui/widgets/image", "ext/smoke/smoke"]:
     exec "nim doc " & flags & " src/canopy/" & module & ".nim"
   exec "nim buildIndex -o:build/docs/theindex.html build/docs"
   cpFile "docs/api-index.html", "build/docs/index.html"

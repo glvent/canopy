@@ -13,6 +13,8 @@
 !/src/**/
 !/src/**/*.nim
 !/src/**/*.txt
+!/src/canopy/vendor/**/*.c
+!/src/canopy/vendor/**/*.h
 /benchmarks/benchmarks
 /benchmarks/layout_benchmark
 /benchmarks/animation_benchmarks
