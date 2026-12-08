@@ -124,4 +124,4 @@ See [interaction contracts](../interaction.md) and the [executed validation reco
 - [x] Replay, `frameBuffer`, frame stats, SVG, asciicast v2 and JSON.
 - [x] Showcase Recorder page and Canopy Agent `--record`.
 - [x] Recording overhead and export benchmarks.
-- [ ] Green CI run recorded.
+- [x] Green CI run recorded: run 48044477777 passed the 12 test jobs, the 6 ext jobs and benchmarks, and API docs run 48044477896 passed.
