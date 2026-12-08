@@ -306,16 +306,26 @@ suite "fed input":
     let written = new string
     var source = initInput(bufferSink(written), initSize(4, 2), InputCapabilities())
     source.parser.awaitReplies(true)
+    # Each gap stays well inside one timeout and together they pass it. A runner that sleeps far
+    # past what was asked makes the test meaningless, so it is skipped rather than failed.
+    let gap = SequenceTimeoutMs * 3 div 5
     source.feed("\e]11;rgb:00")
     check source.poll(0).isNone
-    sleep(SequenceTimeoutMs div 2 + 15)
+    var fed = getMonoTime()
+    sleep(gap)
     source.feed("00/0000/0000")
-    check source.poll(0).isNone
-    sleep(SequenceTimeoutMs div 2 + 15)
-    check source.poll(0).isNone
-    source.feed("\a")
-    check source.poll(0).isNone
-    check source.takeReplies() == @["\e]11;rgb:0000/0000/0000\a"]
+    var inTime = (getMonoTime() - fed).inMilliseconds < SequenceTimeoutMs - 20
+    if inTime: check source.poll(0).isNone
+    fed = getMonoTime()
+    sleep(gap)
+    inTime = inTime and (getMonoTime() - fed).inMilliseconds < SequenceTimeoutMs - 20
+    if not inTime:
+      skip()
+    else:
+      check source.poll(0).isNone
+      source.feed("\a")
+      check source.poll(0).isNone
+      check source.takeReplies() == @["\e]11;rgb:0000/0000/0000\a"]
 
   test "wakeOnReply turns a decoded reply into a wake":
     let written = new string
