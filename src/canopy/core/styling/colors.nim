@@ -1,11 +1,112 @@
-## Native Ratatui palette color conversions (palette 0.7.7, MIT/Apache-2.0).
-## Inputs use float32 like palette's default Hsl/Hsluv types. Arithmetic order,
-## clamping, hue normalization and ties-to-even bytes follow the pinned source.
+## Color conversions and color math.
+##
+## `colorFromHsl` and `colorFromHsluv` are native ports of Ratatui's palette conversions (palette
+## 0.7.7, MIT/Apache-2.0). Inputs use float32 like palette's default Hsl/Hsluv types. Arithmetic
+## order, clamping, hue normalization and ties-to-even bytes follow the pinned source.
 ## Attribution and numerical coverage: tools/colors/README.md.
+##
+## The rest is a Canopy extension: `toRgb` resolves any color to RGB through the thread's
+## `TerminalPalette`, and `blend`, `luminance` and `contrastRatio` work on the result.
 import std/math
 
-import ./style
+import ./[style, colordepth]
 export style
+
+type
+  Rgb* = array[3, uint8] ## Red, green and blue, as `paletteRgb` returns them.
+  ColorChannel* {.pure.} = enum
+    ## What a color paints. `Reset` means a different color on each channel.
+    Foreground, Background, Underline
+  TerminalPalette* = object
+    ## The colors a terminal shows for `Reset` and the 16 named colors. `ansi` is in palette
+    ## order, `Black` first and `White` last, like indexed colors 0..15.
+    fg*, bg*: Rgb
+    ansi*: array[16, Rgb]
+
+func defaultTerminalPalette*(): TerminalPalette =
+  ## xterm's defaults: light gray on black, and the xterm named colors.
+  result.fg = [229'u8, 229, 229]
+  result.bg = [0'u8, 0, 0]
+  for i in 0..15: result.ansi[i] = paletteRgb(uint8(i))
+
+# The palette alpha blending resolves through, per thread like the link table.
+var paletteSet {.threadvar.}: bool
+var palette {.threadvar.}: TerminalPalette
+
+proc terminalPalette*(): TerminalPalette =
+  ## The palette this thread resolves `Reset`, named and indexed colors 0..15 through. It is
+  ## `defaultTerminalPalette` until `setTerminalPalette` is called.
+  if not paletteSet:
+    palette = defaultTerminalPalette()
+    paletteSet = true
+  palette
+
+proc setTerminalPalette*(value: TerminalPalette) =
+  ## Tells this thread what the terminal really shows, so blending a translucent color over a
+  ## default or named one lands on the right RGB. Call it before drawing; cells already blended
+  ## keep their colors.
+  palette = value
+  paletteSet = true
+
+proc resetTerminalPalette*() =
+  ## Returns this thread to `defaultTerminalPalette`.
+  paletteSet = false
+
+proc toRgb*(c: Color, channel = ColorChannel.Foreground): Rgb =
+  ## The RGB the terminal shows for `c`. `Reset` is the palette's `bg` on the background channel
+  ## and its `fg` on the others; named colors and indexes 0..15 come from the palette's `ansi`.
+  if not paletteSet: discard terminalPalette()
+  case c.kind
+  of ColorKind.Rgb: [c.r, c.g, c.b]
+  of ColorKind.Reset:
+    if channel == ColorChannel.Background: palette.bg else: palette.fg
+  of ColorKind.Indexed:
+    if c.index < 16: palette.ansi[c.index] else: paletteRgb(c.index)
+  else: palette.ansi[ord(c.kind)-ord(ColorKind.Black)]
+
+func rgbColor*(rgb: Rgb): Color = Color(kind: ColorKind.Rgb, r: rgb[0], g: rgb[1], b: rgb[2])
+
+func blend*(source, destination: Rgb, alpha: uint8): Rgb =
+  ## `source` over `destination` at `alpha` (0 keeps the destination, 255 gives the source), per
+  ## channel as `(s*a + d*(255-a) + 127) div 255`, which rounds to nearest.
+  let a = int(alpha)
+  for i in 0..2:
+    result[i] = uint8((int(source[i])*a + int(destination[i])*(255-a) + 127) div 255)
+
+proc blend*(source, destination: Color, alpha: uint8, sourceChannel = ColorChannel.Foreground,
+    destinationChannel = ColorChannel.Background): Color =
+  ## `source` over `destination` at `alpha`, as an RGB color. Both ends keep their exact value:
+  ## 255 returns `source` and 0 returns `destination` unchanged, whatever their kind. The channels
+  ## say how to resolve a `Reset` on either side.
+  if alpha == 255: source
+  elif alpha == 0: destination
+  else: rgbColor(blend(toRgb(source, sourceChannel), toRgb(destination, destinationChannel), alpha))
+
+func luminance*(rgb: Rgb): float =
+  ## WCAG 2 relative luminance: 0 for black, 1 for white.
+  func linear(v: uint8): float =
+    let s = float(v)/255.0
+    if s <= 0.04045: s/12.92 else: pow((s+0.055)/1.055, 2.4)
+  0.2126*linear(rgb[0]) + 0.7152*linear(rgb[1]) + 0.0722*linear(rgb[2])
+
+proc luminance*(c: Color, channel = ColorChannel.Foreground): float = luminance(toRgb(c, channel))
+
+func contrastRatio*(a, b: Rgb): float =
+  ## WCAG 2 contrast ratio, from 1 (same luminance) to 21 (black on white). The order of the two
+  ## colors does not matter.
+  let la = luminance(a)
+  let lb = luminance(b)
+  (max(la, lb)+0.05)/(min(la, lb)+0.05)
+
+proc contrastRatio*(fg, bg: Color): float =
+  ## Contrast of a foreground color against a background color, resolving each on its channel.
+  contrastRatio(toRgb(fg, ColorChannel.Foreground), toRgb(bg, ColorChannel.Background))
+
+func parseColorAlpha*(value: string): tuple[color: Color, alpha: uint8] =
+  ## `parseColor` that also returns the alpha of `#rgba` and `#rrggbbaa`; every other form is
+  ## opaque (255). Raises ValueError like `parseColor`.
+  result.alpha = 255
+  if not parseHexColor(value, result.color, result.alpha): result.color = parseColor(value)
 
 func colorFromU32*(value: uint32): Color =
   rgbColor(int((value shr 16) and 255), int((value shr 8) and 255), int(value and 255))
