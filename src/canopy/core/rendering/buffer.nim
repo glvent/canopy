@@ -4,6 +4,7 @@ import std/[options, strutils]
 
 import ../layout/geometry
 import ../styling/style
+import ../styling/colors
 import ../text/index as text
 import ../text/unicode
 import ../../internal/symbols/merge as symbol_merge
@@ -32,18 +33,18 @@ type
     content*: seq[Cell]
   CellUpdate* = tuple[x, y: int, cell: Cell]
 
-func measure(width: int): int16 = int16(min(width, int(high(int16))))
-func measure(symbol: string): int16 = measure(unicode.cellWidth(symbol))
+func toMeasured(width: int): int16 = int16(min(width, int(high(int16))))
+func toMeasured(symbol: string): int16 = toMeasured(unicode.cellWidth(symbol))
 
 func initCell*(): Cell = Cell()
 func initCell*(symbol: string): Cell =
-  Cell(symbolValue: symbol, measured: measure(symbol), symbolSet: true)
+  Cell(symbolValue: symbol, measured: toMeasured(symbol), symbolSet: true)
 func symbol*(cell: Cell): string =
   if cell.symbolSet: cell.symbolValue else: " "
 
 proc `symbol=`*(cell: var Cell, symbol: string) =
   cell.symbolValue = symbol
-  cell.measured = measure(symbol)
+  cell.measured = toMeasured(symbol)
   cell.symbolSet = true
 
 func sameSymbol(a, b: Cell): bool {.inline.} =
@@ -94,10 +95,47 @@ proc mergeSymbol*(cell: var Cell, symbol: string, strategy: MergeStrategy) =
   cell.symbol = if cell.symbolSet: symbol_merge.mergeSymbol(cell.symbol, symbol,
       strategy) else: symbol
 
+# The first code point of a Kitty Unicode placeholder (U+10EEEE). Its foreground carries the
+# image id, so it must reach the terminal exactly as written.
+const PlaceholderPrefix = "\xF4\x8E\xBB\xAE"
+
+func isPlaceholder(cell: Cell): bool {.inline.} =
+  cell.symbolValue.len >= 4 and cell.symbolSet and cell.symbolValue.startsWith(PlaceholderPrefix)
+
+func hasGlyph(cell: Cell): bool {.inline.} =
+  cell.symbolSet and cell.symbolValue != " "
+
+proc composite(cell: var Cell, style: Style) =
+  ## The translucent path of `setStyle`: blends the style's colors into the cell.
+  let placeholder = cell.isPlaceholder
+  let bgAlpha = style.bgAlpha.get(255)
+  if style.bg.isSome:
+    # A translucent background tints the glyph it covers, unless the style brings its own
+    # foreground for that glyph.
+    if bgAlpha < 255 and style.fg.isNone and not placeholder and cell.hasGlyph:
+      cell.fg = blend(style.bg.get, cell.fg, bgAlpha, ColorChannel.Background,
+          ColorChannel.Foreground)
+    cell.bg = blend(style.bg.get, cell.bg, bgAlpha, ColorChannel.Background,
+        ColorChannel.Background)
+  if style.fg.isSome:
+    cell.fg =
+      if placeholder: style.fg.get
+      else: blend(style.fg.get, cell.bg, style.fgAlpha.get(255), ColorChannel.Foreground,
+          ColorChannel.Background)
+
 proc setStyle*(cell: var Cell, style: Style) =
   ## Applies `style` as a patch: absent colors keep the cell's current ones.
-  if style.fg.isSome: cell.fg = style.fg.get
-  if style.bg.isSome: cell.bg = style.bg.get
+  ##
+  ## A color with an alpha below 255 is blended, so the cell ends up holding an opaque color. A
+  ## translucent background is blended over the cell's background, and also tints the cell's
+  ## glyph when the style has no foreground of its own. A translucent foreground is blended over
+  ## the cell's new background. Default, named and indexed colors resolve through
+  ## `terminalPalette`. The foreground of a Kitty image placeholder is never blended, because it
+  ## holds the image id.
+  if style.fgAlpha.isSome or style.bgAlpha.isSome: cell.composite(style)
+  else:
+    if style.fg.isSome: cell.fg = style.fg.get
+    if style.bg.isSome: cell.bg = style.bg.get
   if style.underlineColor.isSome: cell.underlineColor = style.underlineColor.get
   if style.underlineStyle.isSome: cell.underlineStyle = style.underlineStyle.get
   if style.link.isSome: cell.link = style.link.get
@@ -143,6 +181,9 @@ proc setStringn*(buffer: var Buffer, x, y: int, content: string, maxWidth: int,
   ## Writes graphemes until `maxWidth` cells are used, skipping control and zero-width clusters,
   ## and returns the position just past the last written cell. A grapheme that does not fit whole
   ## is dropped rather than truncated.
+  ##
+  ## A space written with a translucent background (`bgAlpha` below 255) leaves the cell's glyph
+  ## in place and only tints it, so a translucent panel can be filled over existing text.
   result = Position(x: x, y: y)
   if y < buffer.area.y or y >= buffer.area.bottom: return
   let limit = min(buffer.area.right, x+max(0, maxWidth))
@@ -151,6 +192,9 @@ proc setStringn*(buffer: var Buffer, x, y: int, content: string, maxWidth: int,
   # Other clusters are measured from `symbol`, a scratch string reused for every cluster, and
   # copied into the cell's own string, so a write allocates nothing once the cells hold symbols.
   var symbol = ""
+  let veil = style.bg.isSome and style.bgAlpha.get(255) < 255
+  let veilStyle = if veil: Style(bg: style.bg, bgAlpha: style.bgAlpha, underlineColor: style.underlineColor,
+      underlineStyle: style.underlineStyle, link: style.link) else: style
   for bounds in graphemeBounds(content):
     let size = bounds.b-bounds.a+1
     let ascii = size == 1 and content[bounds.a] in ' '..'~'
@@ -164,6 +208,10 @@ proc setStringn*(buffer: var Buffer, x, y: int, content: string, maxWidth: int,
     if width > limit-result.x: break
     if result.x >= buffer.area.x:
       template cell: untyped = buffer.content[row+result.x]
+      if veil and ascii and content[bounds.a] == ' ':
+        cell.setStyle(veilStyle)
+        result.x += 1
+        continue
       if ascii:
         # `add` is inlined; a reset cell is empty, so this is the usual path.
         if cell.symbolValue.len == 0: cell.symbolValue.add content[bounds.a]
@@ -173,7 +221,7 @@ proc setStringn*(buffer: var Buffer, x, y: int, content: string, maxWidth: int,
       else:
         cell.symbolValue.setLen(size)
         copyMem(addr cell.symbolValue[0], addr symbol[0], size)
-      cell.measured = measure(width)
+      cell.measured = toMeasured(width)
       cell.symbolSet = true
       cell.setStyle(style)
       # Wide graphemes occupy trailing cells that must stay blank for terminal width math.
@@ -220,6 +268,113 @@ proc initBuffer*(lines: openArray[string]): Buffer =
   for line in lines: w = max(w, displayWidth(line))
   result = initBuffer(initRect(0, 0, w, lines.len))
   for y, line in lines: result.setString(0, y, line)
+
+proc rowText*(buf: Buffer, y: int): string =
+  ## The symbols of row `y` (an absolute row, like `buf[x, y]`), left to right. The cells a wide cluster covers after its first add
+  ## nothing, so the text reads as the terminal shows it.
+  var skip = 0
+  for x in buf.area.x..<buf.area.right:
+    if skip > 0:
+      dec skip
+      continue
+    let s = buf[x, y].symbol
+    result.add s
+    skip = max(0, unicode.cellWidth(s) - 1)
+
+proc rows*(buf: Buffer): seq[string] =
+  ## `rowText` of every row, top to bottom.
+  for y in buf.area.y..<buf.area.bottom: result.add buf.rowText(y)
+
+proc findText*(buf: Buffer, text: string): Option[Position] =
+  ## The cell where `text` first starts, reading rows top to bottom and left to right, or none.
+  ## Matches within one row only, and only whole cells: a match must start and end on a cell
+  ## boundary, so `"e"` does not match inside `"é"` written as `e` plus a combining accent.
+  if text.len == 0: return
+  for y in buf.area.y..<buf.area.bottom:
+    var line = ""
+    var starts: seq[int] ## The column of each byte of `line`.
+    var skip = 0
+    for cx in buf.area.x..<buf.area.right:
+      if skip > 0:
+        dec skip
+        continue
+      let s = buf[cx, y].symbol
+      for _ in 0..<s.len: starts.add cx
+      line.add s
+      skip = max(0, unicode.cellWidth(s) - 1)
+    var at = line.find(text)
+    while at >= 0:
+      let stop = at + text.len
+      if (at == 0 or starts[at - 1] != starts[at]) and
+          (stop == line.len or starts[stop - 1] != starts[stop]):
+        return some(initPosition(starts[at], y))
+      at = line.find(text, at + 1)
+
+proc blitCell(target: var Cell, source: Cell, alpha: uint8) =
+  if alpha == 255 or source.isPlaceholder:
+    target = source
+    return
+  let bg = blend(source.bg, target.bg, alpha, ColorChannel.Background, ColorChannel.Background)
+  if source.hasGlyph:
+    target.symbolValue = source.symbolValue
+    target.measured = source.measured
+    target.symbolSet = true
+    target.fg = blend(source.fg, target.bg, alpha, ColorChannel.Foreground, ColorChannel.Background)
+    target.underlineColor = source.underlineColor
+    target.underlineStyle = source.underlineStyle
+    target.modifiers = source.modifiers
+    target.link = source.link
+    target.skip = source.skip
+    target.diffKind = source.diffKind
+    target.forcedWidth = source.forcedWidth
+  elif target.hasGlyph and not target.isPlaceholder:
+    target.fg = blend(source.bg, target.fg, alpha, ColorChannel.Background, ColorChannel.Foreground)
+  target.bg = bg
+
+template blitImpl(dst: var Buffer, src: Buffer, srcRect: Rect, dstPos: Position, alpha: uint8,
+    keep: untyped) =
+  let source = srcRect.intersection(src.area)
+  if alpha > 0 and not source.isEmpty:
+    # Where the clipped source rectangle lands, after the same clipping moved its origin.
+    let dx = dstPos.x + (source.x-srcRect.x) - source.x
+    let dy = dstPos.y + (source.y-srcRect.y) - source.y
+    for y in source.y..<source.bottom:
+      let ty = y+dy
+      if ty < dst.area.y or ty >= dst.area.bottom: continue
+      var x = source.x
+      while x < source.right:
+        let tx = x+dx
+        let cell {.inject.} = src.content[src.indexOf(x, y)]
+        let width = max(1, cell.cellWidth)
+        # A grapheme is copied whole or not at all: one cut by either rectangle's edge would
+        # leave half a glyph behind.
+        if tx >= dst.area.x and tx+width <= dst.area.right and x+width <= source.right and keep:
+          blitCell(dst.content[dst.indexOf(tx, ty)], cell, alpha)
+          for trailing in 1..<width:
+            blitCell(dst.content[dst.indexOf(tx+trailing, ty)], src.content[src.indexOf(x+trailing, y)],
+                alpha)
+        x += width
+
+proc blit*(dst: var Buffer, src: Buffer, srcRect: Rect, dstPos: Position, alpha: uint8 = 255) =
+  ## Copies the cells of `src` inside `srcRect` into `dst` with the rectangle's top-left corner
+  ## at `dstPos`. Both are absolute coordinates; anything outside either buffer is clipped.
+  ##
+  ## At `alpha` 255 cells are copied as they are. Below that the source is blended over what
+  ## `dst` already shows: backgrounds mix, a source glyph replaces the destination's with its
+  ## foreground faded toward the old background, and a blank source cell keeps the destination's
+  ## glyph and tints it. At 0 nothing is copied. A wide grapheme that does not fit whole is
+  ## skipped, and Kitty image placeholders are copied unblended.
+  blitImpl(dst, src, srcRect, dstPos, alpha, true)
+
+proc blit*(dst: var Buffer, src: Buffer, dstPos: Position, alpha: uint8 = 255) =
+  ## Copies all of `src` into `dst` with its top-left corner at `dstPos`.
+  dst.blit(src, src.area, dstPos, alpha)
+
+proc blitIf*(dst: var Buffer, src: Buffer, srcRect: Rect, dstPos: Position,
+    predicate: proc(cell: Cell): bool, alpha: uint8 = 255) =
+  ## `blit` for the source cells `predicate` accepts; the others leave `dst` untouched. Use it to
+  ## copy a sprite without its blank cells, for example `proc(c: Cell): bool = c.symbolSet`.
+  blitImpl(dst, src, srcRect, dstPos, alpha, predicate(cell))
 
 # Skip can come from the explicit diff kind or from the legacy `skip` flag left at Normal.
 

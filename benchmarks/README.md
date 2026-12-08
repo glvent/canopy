@@ -26,6 +26,8 @@ Workloads:
 - Table: 10,000 rows × 6 columns, rendered into a 160×50 viewport; selection
   advances through the data. This measures viewport rendering and selection
   bookkeeping, not displaying all 10,000 rows simultaneously.
+- Text writes: `setStringn` fills 160×50 with mixed ASCII/Unicode text, once with an opaque
+  style and once with a translucent background that blends every cell.
 - Buffer diff: 240×80 cells, 5% with changed symbols/colors; each iteration
   constructs and counts the resulting update sequence.
 - Frames: whole `Terminal.draw` calls against `TestBackend` at 120×40 and
@@ -79,6 +81,20 @@ swaps, the sequence-based layout solver and the allocation-free text path, with 
 | Frame unchanged full text, 240×80 | 3,319.6 | 372.7 |
 | Frame 5% changed, 240×80 | 3,528.8 | 487.2 |
 | ANSI frame 5% changed, 240×80 | 3,785.7 | 640.7 |
+
+### Text writes
+
+`setStringn` over a 160×50 buffer, opaque and with a translucent background. Recorded on
+2026-12-07 on the same machine, Nim 2.2.10, release build, `--mm:orc`, scale 1, best of five
+runs. "Before" is the commit ahead of style alpha, which has no translucent path.
+
+| Workload | Before µs | After µs |
+|---|---:|---:|
+| `setStringn` opaque, 160×50 | 251.5 | 242.5 |
+| `setStringn` translucent, 160×50 | n/a | 355.9 |
+
+The opaque difference is inside the run-to-run spread: a style without alpha takes one extra
+branch per cell.
 
 The noninteractive gallery example, since replaced by the interactive
 `examples/showcase/`, rendered through `Terminal[TestBackend]` and printed a

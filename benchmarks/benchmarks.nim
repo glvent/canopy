@@ -62,6 +62,20 @@ measure("table render (10000x6 data, 160x50 viewport)", 200):
   table.render(tableArea, tableBuffer, state)
   checksum += uint64(state.offset + tableBuffer.content[160].symbol.len)
 
+# Text writes: the same 160x50 screen with an opaque style, then with a translucent background,
+# which blends every cell and resolves colors to RGB.
+let writeArea = initRect(0, 0, 160, 50)
+var writeBuffer = initBuffer(writeArea)
+let writeLine = "Canopy native Unicode世界 café layout buffer widgets ".repeat(4)
+let opaqueStyle = initStyle().withFg(rgbColor(200, 200, 200)).withBg(rgbColor(10, 20, 30))
+measure("setStringn opaque (160x50)", 2000):
+  for y in 0..<50: discard writeBuffer.setStringn(0, y, writeLine, 160, opaqueStyle)
+  checksum += uint64(writeBuffer.content[iteration mod writeBuffer.content.len].symbol.len)
+let veilStyle = initStyle().withFg(rgbColor(200, 200, 200)).withBg(rgbColor(10, 20, 30), 128)
+measure("setStringn translucent (160x50)", 2000):
+  for y in 0..<50: discard writeBuffer.setStringn(0, y, writeLine, 160, veilStyle)
+  checksum += uint64(writeBuffer.content[iteration mod writeBuffer.content.len].bg.b)
+
 let diffArea = initRect(0, 0, 240, 80)
 var before = initBuffer(diffArea)
 var after = initBuffer(diffArea)

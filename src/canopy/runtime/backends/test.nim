@@ -1,11 +1,10 @@
 ## Deterministic in-memory backend with operation history and fault injection.
 import ../../core/layout/geometry
-import std/[options, strutils]
 
 import ../../core/rendering/buffer
-import ../../core/text/unicode
 import ./types
 export types
+export buffer.rowText, buffer.rows, buffer.findText
 
 type
   TestBackend* = object
@@ -145,44 +144,3 @@ proc write*(backend: var TestBackend, data: string) =
   ## Appends to `written`; the bytes are not interpreted.
   backend.written.add data
   backend.operations.add("write")
-
-proc rowText*(buf: Buffer, y: int): string =
-  ## The symbols of row `y`, left to right. The cells a wide cluster covers after its first add
-  ## nothing, so the text reads as the terminal shows it.
-  var skip = 0
-  for x in buf.area.x..<buf.area.right:
-    if skip > 0:
-      dec skip
-      continue
-    let s = buf[x, y].symbol
-    result.add s
-    skip = max(0, cellWidth(s) - 1)
-
-proc rows*(buf: Buffer): seq[string] =
-  ## `rowText` of every row, top to bottom.
-  for y in buf.area.y..<buf.area.bottom: result.add buf.rowText(y)
-
-proc findText*(buf: Buffer, text: string): Option[Position] =
-  ## The cell where `text` first starts, reading rows top to bottom and left to right, or none.
-  ## Matches within one row only, and only whole cells: a match must start and end on a cell
-  ## boundary, so `"e"` does not match inside `"é"` written as `e` plus a combining accent.
-  if text.len == 0: return
-  for y in buf.area.y..<buf.area.bottom:
-    var line = ""
-    var starts: seq[int] ## The column of each byte of `line`.
-    var skip = 0
-    for cx in buf.area.x..<buf.area.right:
-      if skip > 0:
-        dec skip
-        continue
-      let s = buf[cx, y].symbol
-      for _ in 0..<s.len: starts.add cx
-      line.add s
-      skip = max(0, cellWidth(s) - 1)
-    var at = line.find(text)
-    while at >= 0:
-      let stop = at + text.len
-      if (at == 0 or starts[at - 1] != starts[at]) and
-          (stop == line.len or starts[stop - 1] != starts[stop]):
-        return some(initPosition(starts[at], y))
-      at = line.find(text, at + 1)
