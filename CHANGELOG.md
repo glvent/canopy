@@ -65,6 +65,40 @@ All notable changes to Canopy are recorded here. The format follows
 - On Windows, `Waker` is a manual-reset event object, and `wakeHandle` returns it for loops
   that also wait on other handles.
 
+- Byte-stream I/O. `initAnsiBackend(sink, size)` writes to an `OutputSink` from
+  `canopy/runtime/backends/sink` instead of a file, with `sinkSize` as the terminal size, and
+  `initInput(sink, size)` builds an `Input` that reads no descriptor: the owner passes bytes to
+  `feed`, sizes to `resize`, and gets the mode sequences through the sink. `bufferSink` collects
+  output in a string.
+- Reply handling. `EscapeTimeoutMs` (25) and `SequenceTimeoutMs` (250) bound how long a lone ESC
+  and an unfinished `ESC ]`, `ESC P` or `ESC _` string wait before they become keys.
+  `Input.takeReplies`, `Input.write`, `wakeOnReply`, `InputParser.takeAll` and `timeout` serve
+  loops that read replies between events.
+- `canopy/runtime/terminal/state`, an opt-in import: `TerminalState` keeps the theme mode, the
+  palette, the clipboard text and the capabilities that the terminal's replies report, with a
+  `changed` set. `stateQuerySequence` builds the queries (OSC 4, 10, 11 and 52, `CSI ? 996 n`,
+  the capability queries, then DA1) and `clipboardSequence` the OSC 52 write.
+- `App` reads replies, timers and signals inside `next`. `app.query()` asks the terminal and
+  `app.terminalState` holds the answers; a reply ends the poll and returns no event.
+  `app.after(ms)` and `app.every(ms)` return a `TimerId`, `app.onTick(fps)` subscribes to a
+  shared animation clock, and all of them shorten the poll deadline. `app.handleSignals()`
+  restores the terminal on SIGINT, SIGTERM and SIGHUP (on Windows, on console control events),
+  and stops and resumes on SIGTSTP and SIGCONT. `app.suspend(body)` hands the terminal to
+  another program and takes it back. `terminal.resume()` re-initializes a restored terminal.
+- `canopy/ui/timers`, an opt-in import: the `Timers` and `Ticks` tables behind those calls, for
+  loops without `App`.
+- `Input.enableLifecycleSignals`, `takeSignals`, `signalsHandled` and `raiseDefault`, with the
+  `LifecycleSignal` enum in `events`.
+- `ScriptedInput` gains `drag`, `scroll`, `report` and `takeReplies`; its virtual clock drives
+  `App` timers and ticks.
+- OpenTUI conformance fixtures under `tests/fixtures/opentui/` (stdin parser, paste, theme mode
+  and animation ticks), imported by `tools/opentui/import.nim` from a pinned commit.
+  `tools/opentui/README.md` lists the 42 parser rows where Canopy differs on purpose.
+- `canopy/ext/smoke/smoke`, an opt-in import, and the vendored-C policy it proves: C sources
+  live in `src/canopy/vendor/<lib>/`, only `canopy/ext/*` modules compile them, and
+  `import canopy` stays Nim only. The package now installs `.c` and `.h` files, and a CI job
+  builds every ext module on Linux, macOS and Windows with Nim 2.2.0 and 2.2.10.
+
 ### Changed
 
 - `rowText`, `rows` and `findText` live in `canopy/core/rendering/buffer`; the test backend
@@ -82,6 +116,12 @@ All notable changes to Canopy are recorded here. The format follows
   builds it on every push and publishes `main` to https://glvent.github.io/canopy/.
 - `standardKeymap` gains the `checkbox`, `radio`, `select`, `menu` and `split` contexts. A custom
   keymap that reuses those context names should check them with `conflicts`.
+
+- The input parser follows OpenTUI's stdin parser for the cases its fixture covers: 8-bit and
+  control keys, `modifyOtherKeys`, SS3 keys, X10 mouse, invalid codepoints and split sequences.
+  An unfinished `ESC ]`, `ESC P` or `ESC _` string now times out after 250 ms instead of
+  waiting for its terminator forever.
+- `App.next` returns none for a poll that only brought terminal replies or signals.
 
 ## [0.2.0] - 2026-12-03
 

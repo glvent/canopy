@@ -1,4 +1,5 @@
 ## Compile against an installed package with repository config disabled.
+import std/strutils
 import canopy
 import canopy/runtime/terminal/input
 import canopy/ui/animation/index as animation
@@ -7,6 +8,9 @@ import canopy/runtime/terminal/[capabilities, graphics]
 import canopy/ui/app
 import canopy/runtime/terminal/scripted
 import canopy/ui/widgets/image
+import canopy/ui/timers
+import canopy/runtime/terminal/state
+import canopy/ext/smoke/smoke
 doAssert displayWidth("👩‍🔬界") == 4
 doAssert colorFromU32(0x123456'u32) == rgbColor(18, 52, 86)
 var parser = initInputParser()
@@ -108,3 +112,31 @@ withTerminal(terminal, initTestBackend(1, 1)):
   store.release(terminal, dot)
 
 echo "Installed package imports, animates, edits and renders successfully"
+
+# Runtime seams: a sink backend, a fed input, timers on the scripted clock, terminal replies.
+block:
+  let written = new string
+  var events = initInput(bufferSink(written), initSize(10, 2), InputCapabilities())
+  var terminal = initTerminal(initAnsiBackend(bufferSink(written), initSize(10, 2)))
+  discard terminal.draw(proc(frame: var Frame) = discard frame.buffer[].setString(0, 0, "sink"))
+  doAssert written[].contains("sink")
+  terminal.restore()
+  events.feed("q")
+  doAssert events.poll(-1).get.key.text == "q"
+  doAssert events.poll(-1).isNone
+block:
+  var source = initScriptedInput()
+  source.report("\e]11;rgb:ffff/ffff/ffff\a", afterMs = 5)
+  source.wait(100)
+  withTerminal(terminal, initTestBackend(4, 1)):
+    var app = initApp(terminal, source)
+    var fired = 0
+    let id = app.after(50, proc() = inc fired)
+    doAssert app.next().isNone
+    doAssert app.terminalState.themeMode == some(ThemeMode.Light)
+    doAssert app.next().isNone
+    doAssert fired == 1 and app.fired == @[id]
+  var timers: Timers
+  doAssert timers.nextDue.isNone
+# Bundled C builds from the installed package.
+doAssert fnv1a("a") == 0xe40c292c'u32

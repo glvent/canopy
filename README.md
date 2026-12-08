@@ -11,7 +11,8 @@ evidence and its limits.
 ## Quick start
 
 Canopy needs Nim 2.2.0 or newer and a C compiler. Runtime and normal tests need Nim only; Rust
-is used solely to regenerate the pinned compatibility fixtures.
+is used solely to regenerate the pinned compatibility fixtures. The core is Nim only; `canopy/ext/*`
+modules compile bundled C, and only when an application imports one.
 
 ```sh
 nimble install

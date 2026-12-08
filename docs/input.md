@@ -62,6 +62,32 @@ decodes an unfinished string as those keys. `Input.receive(timeoutMs)` waits for
 bytes and decodes them without returning events, which stay queued for `poll`
 in order.
 
+An unfinished sequence does not wait forever. A lone ESC becomes the Escape key after
+`EscapeTimeoutMs` (25 ms). With `awaitReplies(true)`, an unfinished `ESC ]`, `ESC P` or `ESC _`
+string waits `SequenceTimeoutMs` (250 ms), long enough for a slow OSC 52 reply, and then becomes
+Alt+], Alt+P or Alt+_ followed by the rest as keys. `poll` applies both; a loop that feeds the
+parser itself calls `parser.timeout()`.
+
+`input.takeReplies()` empties the queue, and `input.wakeOnReply = true` makes `poll` return
+none as soon as a reply arrives. `App` sets it and puts the replies into a `TerminalState`
+(`canopy/runtime/terminal/state`).
+
+### Fed input
+
+`initInput(sink, size)` builds an `Input` that owns no descriptor. `init` and `restore` write
+the mode sequences to the sink, `feed(bytes)` supplies input, `resize(size)` reports a new
+size, and `poll` never blocks on a device: with nothing decoded it returns none, after
+applying the timeouts above.
+
+### Lifecycle signals
+
+`input.enableLifecycleSignals()` catches SIGINT, SIGTERM, SIGHUP, SIGTSTP and SIGCONT, and on
+Windows the console's control events. A signal ends a blocked `poll`; `takeSignals()` returns
+the set that arrived as `LifecycleSignal` values. `raiseDefault(signal)` then runs the default
+action, after the application has restored the terminal. Only one input owns the signals, and
+`restore` or `disableLifecycleSignals` puts the previous handlers back. `App.handleSignals`
+does all of this.
+
 ### Querying capabilities
 
 `canopy/runtime/terminal/capabilities` is built on the reply queue.

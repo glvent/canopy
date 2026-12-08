@@ -106,3 +106,13 @@ See [interaction contracts](../interaction.md) and the [executed validation reco
 - [x] The `measure` contract, frame hooks and horizontal scrolling.
 - [x] `rowText`, `rows` and `findText` in the buffer module.
 - [x] Green 12-job CI run recorded: run 47997382859 passed the 12 test jobs and benchmarks, and API docs run 47997382899 passed.
+
+## Canopy roadmap 13: runtime seams
+
+- [x] Sink output for `AnsiBackend` and fed bytes for `Input`.
+- [x] Reply timeouts, `TerminalState` and `App.query`.
+- [x] `App` timers and ticks on the scripted clock; `ScriptedInput.drag`, `scroll` and `report`.
+- [x] Lifecycle signals, suspend and resume, and `App.suspend`.
+- [x] OpenTUI stdin-parser, paste, theme-mode and animation-tick fixtures with their importer.
+- [x] Vendored-C policy, the smoke ext module and the `ext` CI job.
+- [ ] Green CI run recorded.

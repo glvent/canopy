@@ -13,6 +13,13 @@ static:
   doAssert not declared(ScriptedInput)
   doAssert not declared(RgbaImage)
   doAssert not declared(ImageStore)
+  doAssert not declared(TerminalState)
+  doAssert not declared(ThemeMode)
+  doAssert not declared(Timers)
+  doAssert not declared(TimerId)
+  doAssert not declared(Ticks)
+  doAssert not declared(LifecycleSignal)
+  doAssert not declared(fnv1a)
 
 suite "public construction and styling":
   test "style shortcuts compose on strings, text, styles and widgets":

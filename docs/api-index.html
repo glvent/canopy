@@ -38,8 +38,16 @@ asking the terminal what it supports.</li>
 graphics protocol commands.</li>
 <li><a href="canopy/runtime/terminal/scripted.html">canopy/runtime/terminal/scripted</a>: a
 scripted event source for testing an application in-process.</li>
+<li><a href="canopy/runtime/terminal/state.html">canopy/runtime/terminal/state</a>: what the
+terminal's replies say: theme, palette, clipboard and capabilities.</li>
+<li><a href="canopy/runtime/backends/sink.html">canopy/runtime/backends/sink</a>: an output
+sink, for writing terminal bytes somewhere other than a file.</li>
 <li><a href="canopy/ui/app.html">canopy/ui/app</a>: the step object for an application
-loop.</li>
+loop, with timers, terminal queries, signals and suspend.</li>
+<li><a href="canopy/ui/timers.html">canopy/ui/timers</a>: one-shot and repeating timers and the
+shared animation tick clock.</li>
+<li><a href="canopy/ext/smoke/smoke.html">canopy/ext/smoke/smoke</a>: the vendored-C smoke
+module; <code>canopy/ext</code> modules are the only ones that compile bundled C.</li>
 <li><a href="canopy/ui/widgets/image.html">canopy/ui/widgets/image</a>: RGBA images as Kitty
 placeholders or half blocks.</li>
 <li><a href="canopy/ui/interaction/index.html">canopy/ui/interaction/index</a>: focus, keymaps

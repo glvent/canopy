@@ -210,6 +210,18 @@ in-process application tests, with `App`. `test` gains `rowText`, `rows` and `fi
 reading a buffer, and `events` gains `mouseEvent` and `pasteEvent`. Ratatui has no input source;
 these are extensions, not compatibility claims.
 
+## Canopy runtime seams
+
+`AnsiBackend` and `Input` gain sink constructors, so both run on a byte stream instead of a
+terminal device. `canopy/runtime/terminal/state` adds `TerminalState`, which `App.next` fills
+from terminal replies; `canopy/ui/timers` adds `Timers` and `Ticks`, which `App` exposes as
+`after`, `every` and `onTick`; `Input` reports lifecycle signals, and `App` restores the
+terminal on them and around `suspend`. `ScriptedInput` gains `drag`, `scroll` and `report`.
+`canopy/ext/*` modules compile C bundled under `canopy/vendor/`; `canopy/ext/smoke/smoke` is
+the first. None of these is exported by `canopy`. Ratatui has no counterpart; the input parser
+and tick scheduler are checked against OpenTUI fixtures, and these are extensions, not
+compatibility claims.
+
 ## Canopy choice controls
 
 `canopy/ui/controls/checkbox` adds `Checkbox` and `RadioGroup`, which follow the `Button`

@@ -54,6 +54,14 @@ frames cannot desynchronize them. `ansiStyle(cell)` and
 `ansiStyle(cell, depth)` return the complete, reset-prefixed sequence for one
 cell; Reset colors add no parameters after the leading reset.
 
+### Writing to a sink
+
+`initAnsiBackend(sink, size, ...)` takes an `OutputSink` from `canopy/runtime/backends/sink`
+in place of the output file. Every byte goes to the sink's `write` proc and `flush` calls its
+`flush` proc. The backend touches no terminal mode, reports `sinkSize` as its size (assign it
+on a resize) and tracks the cursor from what it wrote. `bufferSink(target)` appends to a
+`ref string`.
+
 ### Synchronized output
 
 With `synchronizedOutput = true` (the default), the first cell a `draw` writes

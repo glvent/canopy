@@ -269,6 +269,73 @@ next wake up to whole milliseconds. `BrailleSpinner.frame(elapsed, reducedMotion
 `frameAt(frames, elapsed, interval)` pick a spinner glyph for a time you pass in, with a still
 glyph under reduced motion. See [animation contracts and examples](animation.md).
 
+## Timers, terminal state and signals
+
+`App.next` also runs what hangs off the loop's clock and the terminal's byte stream, so the loop
+itself stays the three lines above.
+
+`app.after(ms, callback)` adds a timer that fires once and `app.every(ms, callback)` one that
+repeats; both return a `TimerId` for `app.cancel`. A timer without a callback shows up in
+`app.fired` after the `next` that fired it. `app.onTick(fps, callback)` subscribes to a clock
+all subscribers share, so a 10 fps animation ticks in the same wakes as a 20 fps one. `next`
+never sleeps past the next timer or tick, and on a `ScriptedInput` they run in virtual time.
+
+```nim
+var blink = false
+discard app.every(500, proc() = blink = not blink)
+let hint = app.after(3000)             # no callback: look in app.fired
+while not app.done:
+  app.draw(render)
+  discard app.next()
+  if hint in app.fired: showHint = true
+```
+
+`app.query()` asks the terminal for its colors, color scheme, clipboard and features. The
+answers arrive over the next calls of `next`, which returns none for them, and land in
+`app.terminalState`: `themeMode`, `palette`, `clipboard` and `capabilities`. `changed` says
+what the last `next` changed, so a loop reacts once.
+
+```nim
+app.query({TerminalQuery.Background, TerminalQuery.Theme})
+# in the loop, after app.next():
+if TerminalChange.Theme in app.terminalState.changed:
+  theme = if app.terminalState.themeMode == some(ThemeMode.Light): lightTheme else: darkTheme
+```
+
+`next` reads `ESC ]`, `ESC P` and `ESC _` strings as replies only until the terminal's DA1
+answer or for `QueryTimeoutMs`, so Alt+] keeps working. A string the terminal never finishes
+becomes that key after 250 ms.
+
+`app.handleSignals()` makes the input catch SIGINT, SIGTERM, SIGHUP, SIGTSTP and SIGCONT (on
+Windows, Ctrl+C, Ctrl+Break and a closed console). `next` then restores the terminal before the
+process ends or stops and takes it back when it continues. Set `app.exitOnSignal = false` to
+get `done` and `stopSignal` instead of an exit. `app.suspend(body)` gives the terminal back
+around a proc, for `$EDITOR` or a pager:
+
+```nim
+app.suspend(proc() = discard execCmd("${EDITOR:-vi} notes.txt"))
+```
+
+## Byte streams and bundled C
+
+`initAnsiBackend(sink, size)` and `initInput(sink, size)` run Canopy without a terminal device:
+output goes to an `OutputSink` (`canopy/runtime/backends/sink`), and the owner passes incoming
+bytes to `input.feed` and sizes to `input.resize`. Use them to record a session, to serve one
+over a socket, or to test against the exact bytes written.
+
+```nim
+import canopy, canopy/runtime/backends/[ansi, sink], canopy/runtime/terminal/input
+
+var written = new(string)
+var backend = initAnsiBackend(bufferSink(written), initSize(80, 24))
+var events = initInput(bufferSink(written), initSize(80, 24))
+events.feed("\e[A")                    # bytes from the other end
+```
+
+Canopy's core is Nim only. Modules under `canopy/ext/` compile C sources bundled in
+`canopy/vendor/`, and only an application that imports one of them builds that C.
+`canopy/ext/smoke/smoke` is the smallest one and exists to prove the build on every platform.
+
 ## Testing an application
 
 An application whose loop takes an `App` runs in-process against a `TestBackend` and a
