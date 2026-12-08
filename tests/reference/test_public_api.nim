@@ -35,6 +35,26 @@ suite "public construction and styling":
         12, 34, 56)]:
       check parseColor($color) == color
     expect ValueError: discard themeFromJson(parseJson("[]"))
+  test "render seams are part of import canopy":
+    let veil = initStyle().withBg(rgbColor(255, 0, 0), 128)
+    check styleFromJson(veil.toJson) == veil
+    check parseColorAlpha("#f008") == (color: rgbColor(255, 0, 0), alpha: 136'u8)
+    check blend([255'u8, 0, 0], [0'u8, 0, 0], 128) == [128'u8, 0, 0]
+    check contrastRatio(rgbColor(255, 255, 255), rgbColor(0, 0, 0)) > 20.9
+    var surface = initOffscreen(4, 1)
+    surface.buffer.setString(0, 0, "abcd", initStyle())
+    var buffer = initBuffer(initRect(0, 0, 6, 1))
+    buffer.blit(surface.buffer, initPosition(1, 0))
+    buffer.setStyle(buffer.area, veil)
+    check buffer.rowText(0) == " abcd " and buffer[1, 0].bg == rgbColor(128, 0, 0)
+    check measureHeight(initParagraph("a\nb"), 10) == 2 and hasMeasure(initBlock())
+    var terminal = initTerminal(initTestBackend(4, 1))
+    let hook = terminal.addFrameHook(onEnd = proc(frame: var Frame): bool = false)
+    check terminal.removeFrameHook(hook)
+    var scroll = initScrollState()
+    scroll.setExtentX(10, 4)
+    scroll.scrollToX(99)
+    check scroll.xOffset == 6
   test "rectangle helpers saturate while retaining size":
     let area = initRect(3, 4, 5, 6)
     check area + initOffset(int.high, int.high) == initRect(65530, 65529, 5, 6)

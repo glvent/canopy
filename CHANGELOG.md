@@ -8,6 +8,28 @@ All notable changes to Canopy are recorded here. The format follows
 
 ### Added
 
+- Color math in `canopy/core/styling/colors`: `toRgb` resolves any color through a per-thread
+  `TerminalPalette` (`terminalPalette`, `setTerminalPalette`, `resetTerminalPalette`), and
+  `blend`, `luminance` and `contrastRatio` work on the result. `parseColor` reads `#rgb`,
+  `#rgba`, `#rrggbb` and `#rrggbbaa`; `parseColorAlpha` also returns the alpha.
+- `Style.fgAlpha` and `Style.bgAlpha`, set with `withFg(color, alpha)`, `withBg(color, alpha)`,
+  `withFgAlpha` and `withBgAlpha`. A buffer blends a translucent color when the style is
+  written, so backends only see opaque colors. A translucent background keeps the glyph under
+  it and tints it; the foreground of a Kitty image placeholder is never blended. Style JSON
+  gains the optional `fgAlpha` and `bgAlpha` keys (0..255).
+- `blit` and `blitIf` copy a rectangle of one `Buffer` into another, clipped and optionally
+  blended. `Offscreen` is a buffer with a `Frame` over it, for drawing away from the terminal
+  and blitting the result into a frame.
+- `canopy/ui/widgets/measure`: the `measure(widget, width)` contract, with `hasMeasure` and
+  `measureHeight`. `Paragraph`, `List`, `Block`, `Text`, `Line` and `Span` implement it.
+- Frame hooks: `addFrameHook` registers work to run under and over every frame that `draw` and
+  `drawInteractive` render; an end hook can ask for one more pass. `runBeginHooks` and
+  `runEndHooks` serve custom loops.
+- `ScrollState` gains a horizontal axis: `xOffset`, `contentWidth`, `viewportWidth`,
+  `setExtentX`, `scrollByX`, `scrollToX`, `revealX`, `maxOffsetX` and `toScrollbarStateX`.
+- `terminalPaletteResolver` in `canopy/ui/animation/transitions` resolves `Fade` colors through
+  the terminal palette.
+
 - `canopy/ui/app`, an opt-in import: `App` borrows the terminal and event source inside the loop
   the application writes. `next(deadline)` polls until the earlier of that deadline and the
   animator's next frame, advances the animator to the poll time, returns `none` for `Wake` and
@@ -45,6 +67,10 @@ All notable changes to Canopy are recorded here. The format follows
 
 ### Changed
 
+- `rowText`, `rows` and `findText` live in `canopy/core/rendering/buffer`; the test backend
+  re-exports them. `ColorChannel` lives in `canopy/core/styling/colors`; the animation module
+  re-exports it.
+- `withFg(color)` and `withBg(color)` clear the alpha of the color they replace.
 - On Windows, `poll` waits on the console and an attached waker together, so a wake ends the
   wait at once instead of within 50 ms. Console records without a character, such as focus,
   key-up and modifier records, no longer block a poll or end a timed one early, and `poll`

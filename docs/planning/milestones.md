@@ -97,3 +97,12 @@ See [interaction contracts](../interaction.md) and the [executed validation reco
 - [x] Wake Windows polls at once: wait on the console handle and an event object with
   `WaitForMultipleObjects` instead of checking the waker's flag every 50 ms. CI run
   47929205387 passed on `windows-latest`.
+
+## Canopy roadmap 12: render seams
+
+- [x] Color math, the terminal palette and hex colors with alpha.
+- [x] `Style.fgAlpha`/`bgAlpha`, composited when written; JSON keys.
+- [x] `blit`, `blitIf` and off-screen frames.
+- [x] The `measure` contract, frame hooks and horizontal scrolling.
+- [x] `rowText`, `rows` and `findText` in the buffer module.
+- [ ] Green 12-job CI run recorded.

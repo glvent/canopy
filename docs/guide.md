@@ -33,6 +33,16 @@ let heading = "Jobs".green().bold()
 
 Constraints include length, minimum, maximum, percentage, ratio and weighted fill. `Flex` controls unused space; negative spacing creates overlap. `splitWithSpacers` also returns the gaps. `setLayoutCacheSize(0)` disables the per-thread cache; the default is 500 entries. Coordinates and dimensions use `int` with constructors saturating at the upstream 16-bit boundary.
 
+A color can carry an alpha: `initStyle().withBg(rgbColor(0, 0, 0), 128)` is a half-transparent
+black. The buffer blends it when the style is written, over what the cell already shows, so
+the terminal only receives opaque colors and no backend changes. A translucent background keeps
+the glyph under it and tints it, which makes `buffer.setStyle(area, veil)` a dimming overlay;
+written through `setStringn`, its spaces keep the text below too. A translucent foreground
+fades toward the cell's background. Default, named and indexed colors have no fixed RGB, so
+they resolve through `terminalPalette()`, xterm's colors until `setTerminalPalette` says what
+the terminal really shows. `toRgb`, `blend`, `luminance` and `contrastRatio` are public; pick
+readable text with `contrastRatio(fg, bg) >= 4.5`.
+
 Styles are patches: an absent color inherits, `ColorKind.Reset` restores the terminal default, and modifier removal overrides earlier additions. `withStyle` replaces a widget's style; color/modifier shortcuts patch it. Span style overrides Line style, which overrides Text/widget style. `initLine(string)` concatenates newline-separated spans; use `initText` or `initParagraph` for multiple rows.
 
 ## State and custom rendering
@@ -65,6 +75,15 @@ with `initScrollState(follow = true)` sticks to the end as content grows until t
 up, and resumes following when they scroll back down. The showcase Text & color page and Canopy
 Agent's transcript use it.
 
+`ScrollState` has a horizontal axis as well: `setExtentX(contentColumns, viewportColumns)`,
+`scrollByX`, `scrollToX`, `revealX` and `toScrollbarStateX` mirror the vertical procedures on
+`xOffset`. `follow` only moves the vertical offset.
+
+To ask a widget how tall it is before placing it, call `measureHeight(widget, width)` from
+`canopy/ui/widgets/measure`. It works for any type with a `measure(widget, width): int`
+procedure; `Paragraph`, `List`, `Block`, `Text`, `Line` and `Span` have one, and a custom widget
+joins by defining its own. `hasMeasure(widget)` tells the two apart at compile time.
+
 `initTextArea().withWrap()` soft-wraps a text area with the same wrapper; see
 [text controls](interaction.md#text-controls).
 
@@ -75,6 +94,19 @@ The default viewport fills the screen. `fixedViewport(rect)` renders inside a fi
 Use `clear` after external output changes, or `invalidate` when the next draw should repaint without clearing immediately. `autoresize` follows backend size for fullscreen/inline viewports; fixed regions change only through explicit `resize`.
 
 Advanced integrations can use `getFrame`/`currentBufferMut`, `flush`, `backend.flush`, then `swapBuffers`. Manual `flush` only emits the cell diff; it does not flush output, move/show the requested frame cursor, count frames, or commit. These lower-level operations put presentation and error recovery under the caller's control. Prefer `draw` for the transactional path.
+
+An `Offscreen` is a buffer of its own: `initOffscreen(width, height, origin)`, then
+`surface.frame` gives a `Frame` to render widgets into. `frame.blit(surface, srcRect, dstPos)`
+copies part of it into the real frame, which is how content taller than its viewport scrolls:
+draw it once at content coordinates and blit the visible rows. `buffer.blit` does the same
+between any two buffers, takes an alpha to blend instead of copy, and `blitIf` copies only the
+cells a predicate accepts.
+
+`terminal.addFrameHook(onBegin, onEnd)` runs work around every frame `draw` and
+`drawInteractive` render: `onBegin` on the cleared frame, `onEnd` on top of what the application
+drew. An end hook returns true to have the frame rendered once more before it is committed.
+Begin hooks run in the order added and end hooks in reverse. `removeFrameHook(id)` takes one
+out. A loop built on `beginFrame` calls `runBeginHooks` and `runEndHooks` itself.
 
 `applyBuffer` or `applyBufferWithCursor` presents an already-rendered current buffer through the same transactional path as `draw`, without resetting it or automatically resizing. `beginFrame` is the start of `draw` on its own: it autoresizes, clears the current buffer, and returns a `Frame`, so a custom loop can render and then call `applyBufferWithCursor(frame.cursorPosition)`. `CompletedFrame.area` describes the last known terminal area (the fixed area for fixed viewports); `CompletedFrame.buffer.area` is the rendered viewport, which can be smaller for inline output.
 
@@ -131,7 +163,7 @@ store.release(terminal, logo)
 
 ## JSON themes
 
-Colors encode as named strings (`"Red"`, `"Reset"`), `{"indexed":240}`, or `{"rgb":[12,34,56]}`. Styles are objects with optional `fg`, `bg`, `underlineColor`, `addModifiers` and `subModifiers`. Modifier arrays contain exact names such as `"Bold"` and `"Underlined"`. Omitted colors inherit; a reset color is explicit. Unknown keys, names and out-of-range components raise `ValueError`.
+Colors encode as named strings (`"Red"`, `"Reset"`), `{"indexed":240}`, or `{"rgb":[12,34,56]}`. Styles are objects with optional `fg`, `bg`, `underlineColor`, `addModifiers` and `subModifiers`, plus `fgAlpha` and `bgAlpha` as integers from 0 to 255 for a translucent color. Modifier arrays contain exact names such as `"Bold"` and `"Underlined"`. Omitted colors inherit; a reset color is explicit. Unknown keys, names and out-of-range components raise `ValueError`.
 
 `colorFromU32` extracts packed RGB. `colorFromHsl` takes degree hue and saturation/lightness in 0..1; `colorFromHsluv` takes degree hue and saturation/lightness in 0..100. Both use float32 inputs to match the pinned palette conversion.
 

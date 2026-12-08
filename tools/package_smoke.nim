@@ -42,6 +42,23 @@ scroll.setExtent(10, 4)
 doAssert scroll.offset == 6 and scroll.atEnd
 scroll.reveal(1, 1)
 doAssert scroll.offset == 1
+# Render seams: alpha, blit, off-screen frames, measure, frame hooks and horizontal scrolling.
+block:
+  var surface = initOffscreen(4, 1)
+  surface.buffer.setString(0, 0, "abcd", initStyle())
+  var terminal = initTerminal(initTestBackend(6, 1))
+  let hook = terminal.addFrameHook(onEnd = proc(frame: var Frame): bool =
+    frame.buffer[].setStyle(frame.area, initStyle().withBg(rgbColor(255, 0, 0), 128))
+    false)
+  discard terminal.draw(proc(frame: var Frame) = frame.blit(surface, initPosition(1, 0)))
+  doAssert terminal.backend.buffer.rowText(0) == " abcd "
+  doAssert terminal.backend.buffer[1, 0].bg == rgbColor(128, 0, 0)
+  doAssert terminal.removeFrameHook(hook)
+  doAssert measureHeight(initParagraph("a\nb"), 10) == 2
+  doAssert parseColorAlpha("#0f08").alpha == 136
+  scroll.setExtentX(10, 4)
+  scroll.scrollByX(3)
+  doAssert scroll.xOffset == 3
 doAssert keyHints([(key: "q", action: "quit")], initStyle().bold(), initStyle()).len > 0
 doAssert defaultThemeColors().accent == color(ColorKind.Cyan)
 doAssert BrailleSpinner.frame(initDuration(milliseconds = 85)) == "⠙"

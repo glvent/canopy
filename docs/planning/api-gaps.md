@@ -235,6 +235,13 @@ blocks. Ratatui has no image widget; the third-party ratatui-image crate fills t
 its own decoders and protocols. This is an extension, not a compatibility claim, and it adds no
 image decoder or dependency.
 
+## Canopy render seams
+
+Alpha on `Style`, the color math in `canopy/core/styling/colors`, `blit`/`blitIf`, `Offscreen`,
+the `measure` contract, frame hooks and the horizontal `ScrollState` axis are Canopy
+extensions. Ratatui styles have no alpha and its buffers no compositing; a style without alpha
+takes the same path as before, so the pinned oracles are unchanged.
+
 ## Canopy animation extension
 
 `canopy/ui/animation/index` adds native tweens, easing, timelines, analytical springs,
