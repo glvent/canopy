@@ -58,6 +58,13 @@ proc width*(text: Text): int =
   for line in text.lines: result = max(result, line.width)
 
 func height*(text: Text): int = text.lines.len
+func measure*(text: Text, width: int): int = text.lines.len
+  ## The `measure` contract (see `canopy/ui/widgets/measure`): rendered alone a `Text` does not
+  ## wrap, so it needs one row per line at any width.
+func measure*(line: Line, width: int): int = 1
+  ## The `measure` contract: a `Line` is one row.
+func measure*(span: Span, width: int): int = 1
+  ## The `measure` contract: a `Span` is one row.
 func withStyle*(s: Span, style: Style): Span =
   result = s
   result.style = style

@@ -36,6 +36,11 @@ func withStyle*(item: ListItem, style: Style): ListItem =
   result = item; result.style = style
 
 func height*(item: ListItem): int = item.content.height
+func measure*(list: List, width: int): int =
+  ## The `measure` contract: the rows of every item plus the block's borders and padding. A
+  ## list does not wrap, so `width` does not change the answer.
+  for item in list.items: result += item.height
+  if list.blockWidget.isSome: result += list.blockWidget.get.verticalSpace
 proc width*(item: ListItem): int = item.content.width
 func initListState*(): ListState = ListState()
 func withOffset*(s: ListState, offset: int): ListState =
