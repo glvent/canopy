@@ -7,7 +7,7 @@ suite "sanitizing":
   test "invalid UTF-8, controls, tabs and line endings":
     check sanitize("a\tb", 2) == "a  b"
     check sanitize("x\r\ny\rz") == "x\ny\nz"
-    check sanitize("\x00a\x07\x1b[31mb\x7f") == "a[31mb"
+    check sanitize("\x00a\x07\x1b[31mb\x7f") == "ab"
     check sanitize("c\xC2\x85d\xC2\xA0") == "cd\xC2\xA0" # C1 NEL dropped, NBSP kept
     check sanitize("\xff\xC0\xAF\xED\xA0\x80ok") == "\u{FFFD}\u{FFFD}\u{FFFD}\u{FFFD}\u{FFFD}\u{FFFD}ok"
     check sanitize("\xF0\x9F\x98") == "\u{FFFD}\u{FFFD}\u{FFFD}"

@@ -1,0 +1,88 @@
+## Converts OpenTUI conformance vectors to Canopy schema-v1 fixtures.
+##
+## Usage: `nim r tools/opentui/import.nim <opentui-checkout> [output-dir]`. The checkout must be at
+## the pinned commit; the importer refuses any other. See tools/opentui/README.md.
+import std/[json, os, osproc, strutils]
+
+const
+  PinnedCommit* = "c958ac51041445e0ba03ddfa9487d48846f948a5"
+  Sources = [
+    ("packages/core/src/lib/stdin-parser.conformance.json", "stdin_parser.json"),
+    ("packages/core/src/renderables/paste.conformance.json", "paste.json"),
+    ("packages/core/src/theme-mode.conformance.json", "theme_mode.json"),
+    ("packages/core/src/tests/animation-tick.conformance.json", "animation_tick.json")]
+
+func hex(bytes: string): string =
+  for c in bytes: result.add toHex(ord(c), 2).toLowerAscii
+
+# A step is one read: text (its UTF-8 bytes), byte values, or null for the Escape timeout.
+func stepNode(step: JsonNode): JsonNode =
+  case step.kind
+  of JNull: newJNull()
+  of JString: %hex(step.getStr)
+  of JArray:
+    var bytes = ""
+    for b in step: bytes.add char(b.getInt)
+    %hex(bytes)
+  else: raise newException(ValueError, "unexpected step: " & $step)
+
+func parserCases(source: JsonNode): JsonNode =
+  result = newJArray()
+  for row in source["rows"]:
+    var steps = newJArray()
+    for step in row[1]: steps.add stepNode(step)
+    var input = %*{"steps": steps, "kitty": false, "pending": []}
+    if row.len > 4:
+      if row[4].hasKey("kitty"): input["kitty"] = row[4]["kitty"]
+      if row[4].hasKey("pending"): input["pending"] = row[4]["pending"]
+    var item = %*{"kind": "opentui-stdin-parser", "name": row[0], "input": input,
+      "expected": {"events": row[2]}}
+    if row.len > 3 and row[3].kind == JString: item["issue"] = row[3]
+    result.add item
+
+func pasteCases(source: JsonNode): JsonNode =
+  result = newJArray()
+  for row in source["rows"]:
+    result.add %*{"kind": "opentui-paste", "name": row[0], "input": {"pasted": hex(row[1].getStr)},
+      "expected": {"textarea": row[2], "input": row[3]}}
+
+func themeCases(source: JsonNode): JsonNode =
+  result = newJArray()
+  for row in source["rows"]:
+    var item = %*{"kind": "opentui-theme-mode", "name": row[0],
+      "input": {"reply": hex(row[1].getStr)}, "expected": {"mode": row[2]}}
+    if row.len > 3: item["issue"] = row[3]
+    result.add item
+
+func tickCases(source: JsonNode): JsonNode =
+  result = newJArray()
+  for row in source["frames"]:
+    result.add %*{"kind": "opentui-animation-tick", "name": row[0],
+      "input": {"rates": row[1], "offsets": row[2], "options": row[3]},
+      "expected": {"frames": row[4], "ticks": row[5]}}
+  result.add %*{"kind": "opentui-animation-bound", "name": "bound", "input": source["bound"],
+    "expected": {}}
+
+proc main() =
+  if paramCount() < 1: quit("usage: import <opentui-checkout> [output-dir]", 2)
+  let checkout = paramStr(1)
+  let output = if paramCount() > 1: paramStr(2) else: "tests/fixtures/opentui"
+  let (head, code) = execCmdEx("git -C " & quoteShell(checkout) & " rev-parse HEAD")
+  if code != 0 or head.strip != PinnedCommit:
+    quit("checkout is not at " & PinnedCommit & ": " & head.strip, 1)
+  createDir(output)
+  for (path, name) in Sources:
+    let source = parseFile(checkout / path)
+    let cases = case name
+      of "stdin_parser.json": parserCases(source)
+      of "paste.json": pasteCases(source)
+      of "theme_mode.json": themeCases(source)
+      else: tickCases(source)
+    let fixture = %*{"schemaVersion": 1, "cases": cases, "format": source["format"],
+      "dependencies": {"opentui": PinnedCommit},
+      "generatedBy": {"command": "nim r tools/opentui/import.nim <opentui-checkout>",
+        "source": path}}
+    writeFile(output / name, fixture.pretty & "\n")
+    echo name, ": ", cases.len, " cases"
+
+main()

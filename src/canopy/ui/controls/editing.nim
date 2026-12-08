@@ -69,11 +69,57 @@ func utf8Length(s: string, i: int): int =
     return 4
   0
 
+func stripEscapes*(text: string): string =
+  ## Removes terminal escape sequences in ESC and C1 form, as OpenTUI's `stripAnsiSequences`
+  ## does (tests/fixtures/opentui/paste.json): a control sequence through its final byte, a
+  ## control string (OSC, DCS, SOS, PM, APC) through BEL or ST, and any other escape through its
+  ## final byte. A sequence also ends at the first byte that cannot continue it, so a lone ESC
+  ## and a cut-off sequence go too. Other control characters stay.
+  type Kind = enum Control, String, Escape
+  func c1(text: string, i: int, codes: set[uint8]): bool =
+    i+1 < text.len and text[i] == '\xC2' and uint8(text[i+1]) in codes
+  var i = 0
+  template skip(range: set[char]) =
+    while i < text.len and text[i] in range: inc i
+  while i < text.len:
+    var kind: Kind
+    if text[i] == '\e':
+      inc i
+      if i < text.len and text[i] in {'[', 'P', ']', 'X', '^', '_'}:
+        kind = if text[i] == '[': Control else: String
+        inc i
+      else: kind = Escape
+    elif c1(text, i, {0x9B'u8}):
+      kind = Control
+      i += 2
+    elif c1(text, i, {0x90'u8, 0x98, 0x9D, 0x9E, 0x9F}):
+      kind = String
+      i += 2
+    else:
+      result.add text[i]
+      inc i
+      continue
+    case kind
+    of Control:
+      skip({'\x30'..'\x3f'})
+      skip({'\x20'..'\x2f'})
+      if i < text.len and text[i] in {'\x40'..'\x7e'}: inc i
+    of String:
+      while i < text.len and text[i] notin {'\a', '\e'} and not c1(text, i, {0x9C'u8}): inc i
+      if i < text.len and text[i] == '\a': inc i
+      elif c1(text, i, {0x9C'u8}): i += 2
+      elif i+1 < text.len and text[i] == '\e' and text[i+1] == '\\': i += 2
+    of Escape:
+      skip({'\x20'..'\x2f'})
+      if i < text.len and text[i] in {'\x30'..'\x7e'}: inc i
+
 func sanitize*(text: string, tabWidth = 4, multiline = true,
     policy = NewlinePolicy.Space): string =
-  ## Makes text safe to insert: invalid UTF-8 bytes become U+FFFD, tabs become `tabWidth`
-  ## spaces, CRLF and CR become LF, and other C0/C1 controls and DEL are removed. For a
-  ## single-line editor, line breaks then follow `policy`.
+  ## Makes text safe to insert: terminal escape sequences are removed (`stripEscapes`), invalid
+  ## UTF-8 bytes become U+FFFD, tabs become `tabWidth` spaces, CRLF and CR become LF, and other
+  ## C0/C1 controls and DEL are removed. For a single-line editor, line breaks then follow
+  ## `policy`.
+  let text = if '\e' in text or '\xC2' in text: stripEscapes(text) else: text
   var i = 0
   while i < text.len:
     let n = utf8Length(text, i)

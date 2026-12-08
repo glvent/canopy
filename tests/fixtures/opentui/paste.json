@@ -1,0 +1,215 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "kind": "opentui-paste",
+      "name": "nothing",
+      "input": {
+        "pasted": ""
+      },
+      "expected": {
+        "textarea": "x",
+        "input": "x"
+      }
+    },
+    {
+      "kind": "opentui-paste",
+      "name": "plain text",
+      "input": {
+        "pasted": "20576f726c64"
+      },
+      "expected": {
+        "textarea": "x World",
+        "input": "x World"
+      }
+    },
+    {
+      "kind": "opentui-paste",
+      "name": "lines",
+      "input": {
+        "pasted": "0a4c696e6520320a4c696e652033"
+      },
+      "expected": {
+        "textarea": "x\nLine 2\nLine 3",
+        "input": "xLine 2Line 3"
+      }
+    },
+    {
+      "kind": "opentui-paste",
+      "name": "wide characters",
+      "input": {
+        "pasted": "20f09f8c9fe4b896e7958cf09f918d"
+      },
+      "expected": {
+        "textarea": "x 🌟世界👍",
+        "input": "x 🌟世界👍"
+      }
+    },
+    {
+      "kind": "opentui-paste",
+      "name": "control sequences, one cut off",
+      "input": {
+        "pasted": "61201b5b33316d7265641b5b306d1b5b3220711b5b3331"
+      },
+      "expected": {
+        "textarea": "xa red",
+        "input": "xa red"
+      }
+    },
+    {
+      "kind": "opentui-paste",
+      "name": "form feed and NUL",
+      "input": {
+        "pasted": "610c620063"
+      },
+      "expected": {
+        "textarea": "xabc",
+        "input": "xabc"
+      }
+    },
+    {
+      "kind": "opentui-paste",
+      "name": "C1 control strings",
+      "input": {
+        "pasted": "1b5d303b7469746c650779c29d303b74c29c7ac29071c29cc29873c29cc29e70c29cc29f610777"
+      },
+      "expected": {
+        "textarea": "xyzw",
+        "input": "xyzw"
+      }
+    },
+    {
+      "kind": "opentui-paste",
+      "name": "a lone ESC",
+      "input": {
+        "pasted": "1b"
+      },
+      "expected": {
+        "textarea": "x",
+        "input": "x"
+      }
+    },
+    {
+      "kind": "opentui-paste",
+      "name": "escapes with a digit or = final byte (DECSC, DECKPAM)",
+      "input": {
+        "pasted": "611b37621b3d63"
+      },
+      "expected": {
+        "textarea": "xabc",
+        "input": "xabc"
+      }
+    },
+    {
+      "kind": "opentui-paste",
+      "name": "ESC-form strings, CSI in C1 form, and a BEL after ESC",
+      "input": {
+        "pasted": "611b503124721b5c621b58731b5c631b284264c29b316d651b5e701b5c1b5f611b5c1b07"
+      },
+      "expected": {
+        "textarea": "xabcde",
+        "input": "xabcde"
+      }
+    },
+    {
+      "kind": "opentui-paste",
+      "name": "hyperlinks and a cut-off OSC",
+      "input": {
+        "pasted": "1b5d383b3b687474703a2f2f781b5c6c696e6b1b5d383b3b1b5c1b5d303b637574"
+      },
+      "expected": {
+        "textarea": "xlink",
+        "input": "xlink"
+      }
+    },
+    {
+      "kind": "opentui-paste",
+      "name": "NEL and DEL",
+      "input": {
+        "pasted": "70c285717f"
+      },
+      "expected": {
+        "textarea": "xpq",
+        "input": "xpq"
+      }
+    },
+    {
+      "kind": "opentui-paste",
+      "name": "tab and CR LF",
+      "input": {
+        "pasted": "09790d0a7a"
+      },
+      "expected": {
+        "textarea": "x\ty\nz",
+        "input": "x\tyz"
+      }
+    },
+    {
+      "kind": "opentui-paste",
+      "name": "every other C0 control",
+      "input": {
+        "pasted": "610001020304050607080b0c0e0f101112131415161718191a1c1d1e1f62"
+      },
+      "expected": {
+        "textarea": "xab",
+        "input": "xab"
+      }
+    },
+    {
+      "kind": "opentui-paste",
+      "name": "C1 controls that open no sequence",
+      "input": {
+        "pasted": "61c280c281c282c283c284c285c286c287c288c289c28ac28bc28cc28dc28ec28fc291c292c293c294c295c296c297c299c29ac29c62"
+      },
+      "expected": {
+        "textarea": "xab",
+        "input": "xab"
+      }
+    },
+    {
+      "kind": "opentui-paste",
+      "name": "a control character ends an escape before it goes",
+      "input": {
+        "pasted": "1b005b33316d"
+      },
+      "expected": {
+        "textarea": "x[31m",
+        "input": "x[31m"
+      }
+    },
+    {
+      "kind": "opentui-paste",
+      "name": "U+200B, U+FEFF and U+00AD (format characters) stay",
+      "input": {
+        "pasted": "61e2808b62efbbbf63c2ad64"
+      },
+      "expected": {
+        "textarea": "xa​b﻿c­d",
+        "input": "xa​b﻿c­d"
+      }
+    },
+    {
+      "kind": "opentui-paste",
+      "name": "lone CRs end lines, U+2028 and U+2029 stay",
+      "input": {
+        "pasted": "610d62e280a863e280a9640d650d0d0a66"
+      },
+      "expected": {
+        "textarea": "xa\nb c d\ne\n\nf",
+        "input": "xab c def"
+      }
+    }
+  ],
+  "format": [
+    "Paste conformance vectors. Core (Textarea.paste.test.ts) and Rust (tests/widgets.rs) run this file. A row is [name, pasted, textarea, input].",
+    "A Textarea and an Input hold \"x\" with the cursor at the end; pasted arrives as one bracketed paste. textarea and input are the texts they hold after it.",
+    "A paste drops terminal escape sequences in ESC and C1 form (a lone ESC and a cut-off sequence too), then every control character (Unicode Cc) but tab, LF and CR. Input also drops LF and CR."
+  ],
+  "dependencies": {
+    "opentui": "c958ac51041445e0ba03ddfa9487d48846f948a5"
+  },
+  "generatedBy": {
+    "command": "nim r tools/opentui/import.nim <opentui-checkout>",
+    "source": "packages/core/src/renderables/paste.conformance.json"
+  }
+}
