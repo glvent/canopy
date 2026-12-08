@@ -27,7 +27,13 @@ type
     ## Patch, not a full state: `none` inherits, `some(Reset)` clears, and the two modifier
     ## sets stay disjoint so composition never both sets and unsets an attribute.
     ## `some(NoLink)` clears an inherited link.
+    ##
+    ## `fgAlpha` and `bgAlpha` (Canopy extension) make a color translucent: 0 is invisible, 255
+    ## and `none` are opaque. A buffer blends the color into the cell it is written to, so cells
+    ## and backends only ever hold opaque colors. An alpha belongs to the color beside it:
+    ## `patch` drops the base's alpha when the overlay replaces that color.
     fg*, bg*, underlineColor*: Option[Color]
+    fgAlpha*, bgAlpha*: Option[uint8]
     addModifiers*, subModifiers*: Modifiers
     underlineStyle*: Option[UnderlineStyle]
     link*: Option[LinkId]
@@ -80,8 +86,14 @@ func resetStyle*(): Style =
 func patch*(base, overlay: Style): Style =
   ## Overlay wins on explicit fields; modifier add/remove sets compose without clobbering.
   result = base
-  if overlay.fg.isSome: result.fg = overlay.fg
-  if overlay.bg.isSome: result.bg = overlay.bg
+  if overlay.fg.isSome:
+    result.fg = overlay.fg
+    result.fgAlpha = overlay.fgAlpha
+  elif overlay.fgAlpha.isSome: result.fgAlpha = overlay.fgAlpha
+  if overlay.bg.isSome:
+    result.bg = overlay.bg
+    result.bgAlpha = overlay.bgAlpha
+  elif overlay.bgAlpha.isSome: result.bgAlpha = overlay.bgAlpha
   if overlay.underlineColor.isSome: result.underlineColor = overlay.underlineColor
   if overlay.underlineStyle.isSome: result.underlineStyle = overlay.underlineStyle
   if overlay.link.isSome: result.link = overlay.link
@@ -89,13 +101,39 @@ func patch*(base, overlay: Style): Style =
   result.subModifiers = (base.subModifiers - overlay.addModifiers) + overlay.subModifiers
 
 func withFg*(s: Style, c: Color): Style =
+  ## Sets an opaque foreground; any alpha the style carried for the old one is dropped.
   result = s
   result.fg = some(c)
+  result.fgAlpha = none(uint8)
 
 func withFg*(s: Style, c: ColorKind): Style = s.withFg(color(c))
 func withBg*(s: Style, c: Color): Style =
+  ## Sets an opaque background; any alpha the style carried for the old one is dropped.
   result = s
   result.bg = some(c)
+  result.bgAlpha = none(uint8)
+
+func withFg*(s: Style, c: Color, alpha: int): Style =
+  ## Sets a translucent foreground; `alpha` is clamped to 0..255.
+  result = s
+  result.fg = some(c)
+  result.fgAlpha = some(uint8(clamp(alpha, 0, 255)))
+
+func withBg*(s: Style, c: Color, alpha: int): Style =
+  ## Sets a translucent background; `alpha` is clamped to 0..255.
+  result = s
+  result.bg = some(c)
+  result.bgAlpha = some(uint8(clamp(alpha, 0, 255)))
+
+func withFgAlpha*(s: Style, alpha: int): Style =
+  ## Sets how opaque the foreground is, 0..255, for this style's foreground or an inherited one.
+  result = s
+  result.fgAlpha = some(uint8(clamp(alpha, 0, 255)))
+
+func withBgAlpha*(s: Style, alpha: int): Style =
+  ## Sets how opaque the background is, 0..255, for this style's background or an inherited one.
+  result = s
+  result.bgAlpha = some(uint8(clamp(alpha, 0, 255)))
 
 func withBg*(s: Style, c: ColorKind): Style = s.withBg(color(c))
 func withUnderlineColor*(s: Style, c: Color): Style =
@@ -144,8 +182,33 @@ func `$`*(c: Color): string =
   of ColorKind.Indexed: $c.index
   else: $c.kind
 
+func hexNibble(c: char): int =
+  case c
+  of '0'..'9': ord(c)-ord('0')
+  of 'a'..'f': ord(c)-ord('a')+10
+  of 'A'..'F': ord(c)-ord('A')+10
+  else: -1
+
+func parseHexColor*(value: string, color: var Color, alpha: var uint8): bool =
+  ## Reads `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`; a short form doubles each digit, and a form
+  ## without alpha is opaque (255). Returns false, leaving both outputs alone, for anything else.
+  if value.len notin [4, 5, 7, 9] or value[0] != '#': return false
+  var parts = [0, 0, 0, 255]
+  let short = value.len <= 5
+  let count = if value.len in [5, 9]: 4 else: 3
+  for i in 0..<count:
+    let high = hexNibble(value[if short: 1+i else: 1+2*i])
+    let low = if short: high else: hexNibble(value[2+2*i])
+    if high < 0 or low < 0: return false
+    parts[i] = high*16+low
+  color = Color(kind: ColorKind.Rgb, r: uint8(parts[0]), g: uint8(parts[1]), b: uint8(parts[2]))
+  alpha = uint8(parts[3])
+  true
+
 func parseColor*(value: string): Color =
-  ## Accepts a color name, a 0..255 index, or `#rrggbb`; raises ValueError otherwise.
+  ## Accepts a color name, a 0..255 index, or hex as `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`;
+  ## raises ValueError otherwise. A hex alpha is dropped here: `parseColorAlpha` in
+  ## `canopy/core/styling/colors` returns it.
   ## Name matching ignores case, separators, and the bright/grey/silver spellings.
   let normalized = value.toLowerAscii.replace(" ", "").replace("-", "").replace("_", "").replace(
       "bright", "light").replace("grey", "gray").replace("silver", "gray").replace("lightblack",
@@ -161,8 +224,8 @@ func parseColor*(value: string): Color =
         let index = parseInt(digits)
         if index in 0..255: return indexedColor(index)
       except ValueError: discard
-  if value.len == 7 and value[0] == '#' and value[1..^1].allCharsInSet(HexDigits):
-    return rgbColor(parseHexInt(value[1..2]), parseHexInt(value[3..4]), parseHexInt(value[5..6]))
+  var alpha: uint8
+  if parseHexColor(value, result, alpha): return
   raise newException(ValueError, "Invalid color: " & value)
 
 proc toJson*(c: Color): JsonNode =
@@ -191,20 +254,22 @@ proc colorFromJson*(node: JsonNode): Color =
   raise newException(ValueError, "Invalid color JSON")
 
 proc toJson*(s: Style): JsonNode =
-  ## Omits inherited (`none`) colors and underline style; the modifier arrays are always present,
-  ## possibly empty. Links are left out: an id means nothing outside the thread that made it.
+  ## Omits inherited (`none`) colors, alphas and underline style; the modifier arrays are always
+  ## present, possibly empty. Links are left out: an id means nothing outside the thread that made it.
   result = newJObject()
   if s.fg.isSome: result["fg"] = s.fg.get.toJson
   if s.bg.isSome: result["bg"] = s.bg.get.toJson
   if s.underlineColor.isSome: result["underlineColor"] = s.underlineColor.get.toJson
   if s.underlineStyle.isSome: result["underlineStyle"] = %($s.underlineStyle.get)
+  if s.fgAlpha.isSome: result["fgAlpha"] = %int(s.fgAlpha.get)
+  if s.bgAlpha.isSome: result["bgAlpha"] = %int(s.bgAlpha.get)
   result["addModifiers"] = newJArray()
   result["subModifiers"] = newJArray()
   for m in s.addModifiers: result["addModifiers"].add(%($m))
   for m in s.subModifiers: result["subModifiers"].add(%($m))
 
 proc styleFromJson*(node: JsonNode): Style =
-  ## Inverse of `toJson`; unknown keys, bad modifier names, and a modifier appearing in both
+  ## Inverse of `toJson`; `fgAlpha` and `bgAlpha` are optional integers 0..255. Unknown keys, bad modifier names, and a modifier appearing in both
   ## add and sub sets all raise ValueError.
   if node.kind != JObject: raise newException(ValueError, "Style must be an object")
   for key, value in node:
@@ -215,6 +280,11 @@ proc styleFromJson*(node: JsonNode): Style =
     of "underlineStyle":
       if value.kind != JString: raise newException(ValueError, "Underline style must be a string")
       result.underlineStyle = some(parseEnum[UnderlineStyle](value.getStr))
+    of "fgAlpha", "bgAlpha":
+      if value.kind != JInt or value.getInt notin 0..255:
+        raise newException(ValueError, "Alpha must be an integer from 0 to 255")
+      if key == "fgAlpha": result.fgAlpha = some(uint8(value.getInt))
+      else: result.bgAlpha = some(uint8(value.getInt))
     of "addModifiers", "subModifiers":
       if value.kind != JArray: raise newException(ValueError, "Modifiers must be an array")
       var modifiers: Modifiers
