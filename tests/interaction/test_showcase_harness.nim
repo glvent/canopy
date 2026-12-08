@@ -1,7 +1,7 @@
 ## The showcase in-process: its loop runs on a RecordingBackend around a TestBackend and a
 ## ScriptedInput in virtual time. Each digit shows its page; `q` ends the loop. Square pill caps
 ## keep the Kitty corner images off, and no jobs worker runs.
-import std/[unittest, options, strutils, monotimes]
+import std/[unittest, options, os, strutils, monotimes]
 
 import canopy
 import canopy/runtime/terminal/events
@@ -9,11 +9,12 @@ import canopy/runtime/terminal/scripted
 import canopy/ui/app
 import canopy/ui/animation/index as animation
 import ../../examples/showcase/showcase
-import ../../examples/showcase/[common, recording]
+import canopy/runtime/backends/recording as recorder
+import ../../examples/showcase/[common, recording, recorder_page]
 
 const pages = [("1", "List + Scrollbar"), ("2", "Chart · line + scatter"),
   ("3", "Unicode widths"), ("4", "Outgoing canopy"), ("5", "Compile"),
-  ("6", "Event log · newest first"), ("7", "Profile")]
+  ("6", "Event log · newest first"), ("7", "Profile"), ("8", "Cells per frame")]
 
 var resume = getMonoTime()
   ## Where the last test's virtual clock stopped: the shared animator cannot go back in time.
@@ -141,3 +142,51 @@ suite "showcase harness":
       check shown("Opened docs") == 1
       animator.reducedMotion = false
       setTheme(0)
+      resume = events.inputClock
+
+  test "the Recorder page records frames and saves them":
+    pillCaps = SquareCaps
+    var events = initScriptedInput(resume)
+    let rec = recorder_page.recording
+    withTerminal(terminal, initRecordingBackend(initRecordingTerminal(initTestBackend(100, 32),
+        rec))):
+      var app = initApp(terminal, events, animator)
+      app.record(rec)
+      template screen(): Buffer = terminal.backend.inner.inner.buffer
+      proc step(app: var typeof(app), events: var ScriptedInput, key: string) =
+        events.typeText(key)
+        events.wait(500)
+        runLoop(app)
+        app.done = false
+        events.eof = false
+      # The Controls page may still hold the focus, so the tab is clicked rather than typed.
+      step(app, events, "")
+      let tab = screen.findText("Recorder")
+      check tab.isSome
+      events.click(tab.get.x, tab.get.y)
+      step(app, events, "")
+      check screen.findText("Not recording").isSome
+      check rec.frames.len == 0
+      step(app, events, "r")
+      check screen.findText("Recording").isSome
+      step(app, events, "1")
+      step(app, events, "8")
+      check rec.frames[0].clear
+      check rec.events.len == 2 # 1 and 8: the r that started the recording came before it.
+      # The first frame redrew everything, so the rebuilt screen matches the backend's.
+      check rec.frameBuffer() == screen
+      step(app, events, "r")
+      check screen.findText("Stopped").isSome
+      let recorded = rec.frames.len
+      check recorded > 2
+      step(app, events, "1")
+      step(app, events, "8")
+      check rec.frames.len == recorded
+      let dir = getTempDir() / "canopy-recorder-test"
+      createDir(dir)
+      recorder_page.saveDir = dir
+      step(app, events, "s")
+      check fileExists(dir / "canopy-showcase.svg")
+      check readFile(dir / "canopy-showcase.cast").startsWith("{\"version\":2")
+      check screen.findText("Saved").isSome
+      resume = events.inputClock
