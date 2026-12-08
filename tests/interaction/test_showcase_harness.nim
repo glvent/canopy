@@ -40,6 +40,25 @@ suite "showcase harness":
       check events.pending == 1 # q ended the loop before the last wait.
       resume = events.inputClock
 
+  test "the Input page shows the theme mode a terminal reply reported":
+    pillCaps = SquareCaps
+    var events = initScriptedInput(resume)
+    withTerminal(terminal, initRecordingBackend(initTestBackend(100, 32))):
+      var app = initApp(terminal, events, animator)
+      events.typeText("6")
+      events.wait(500)
+      runLoop(app)
+      app.done = false
+      events.eof = false
+      check terminal.backend.inner.buffer.findText("not reported").isSome
+      events.report("\e]11;rgb:ffff/ffff/ffff\e\\")
+      events.wait(100)
+      runLoop(app)
+      let buffer = terminal.backend.inner.buffer
+      check buffer.findText("light").isSome and buffer.findText("not reported").isNone
+      check app.terminalState.themeMode == some(ThemeMode.Light)
+      resume = events.inputClock
+
   test "the Text & color page blends an alpha ramp into opaque colors":
     pillCaps = SquareCaps
     var events = initScriptedInput(resume)

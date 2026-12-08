@@ -4,7 +4,7 @@
 import std/[monotimes, strutils]
 
 import canopy
-import canopy/runtime/terminal/[input, capabilities]
+import canopy/runtime/terminal/[input, capabilities, state]
 import common
 
 const
@@ -18,6 +18,8 @@ var
   counts: array[input.EventKind, int]
   terminalCaps*: TerminalCapabilities ## From `queryCapabilities` before the first frame.
   keyEvents*, resizeSignal*: bool
+  themeMode*: Option[ThemeMode] ## From `App.terminalState`, once the terminal has answered.
+  signals*: bool ## Whether `App.handleSignals` took the lifecycle signals.
 
 const protocolDocs = "https://sw.kovidgoyal.net/kitty/protocol-extensions/"
 
@@ -65,6 +67,8 @@ proc renderTerminal(frame: var Frame, area: Rect) =
     row("Version", answer(caps.version.len > 0, if caps.version.len > 0: caps.version else: "unknown")),
     row("Key events", initSpan(if keyEvents: "on" else: "off")),
     row("Resize", initSpan(if resizeSignal: "SIGWINCH" else: "polled")),
+    row("Theme", initSpan(if themeMode.isSome: toLowerAscii($themeMode.get) else: "not reported")),
+    row("Signals", initSpan(if signals: "restore on exit" else: "default")),
     initLine(""),
     initLine(initSpan("Kitty protocol docs", accent().withLink(protocolDocs).underlined()))]
   frame.renderWidget(initParagraph(initText(lines)).withBlock(panel("Terminal")), area)
@@ -79,7 +83,7 @@ proc render*(frame: var Frame, area: Rect) =
   if lines.len == 0: lines.add(initLine(initSpan("Waiting for input…", initStyle().dim())))
   frame.renderWidget(initParagraph(initText(lines)).withBlock(logBlock), columns[0])
 
-  let side = vertical([length(9), length(11), fill()]).split(columns[1])
+  let side = vertical([length(9), length(13), fill()]).split(columns[1])
   var rows: seq[Row]
   for kind in input.EventKind: rows.add(initRow([$kind, $counts[kind]]))
   frame.renderWidget(initTable(rows, [fill(), length(6)])

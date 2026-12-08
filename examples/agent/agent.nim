@@ -479,6 +479,9 @@ proc run() =
     withInput(events, initInput(capabilities = capabilities, rawMode = false)):
       discard events.enableResizeSignal()
       var app = initApp(terminal, events, animator)
+      # A kill or a closed terminal restores the screen first; SIGTSTP and SIGCONT give the
+      # terminal back and take it again.
+      discard app.handleSignals()
       if "--autoplay" in commandLineParams(): autoplay(app.now)
       runLoop(app)
 

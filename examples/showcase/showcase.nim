@@ -181,6 +181,7 @@ proc runLoop*[B, S](app: var App[B, S]) =
     inc frames
     # A wake only means the jobs worker ticked; `next` returns none and the next pass picks it up.
     let event = app.next(timeout)
+    input_page.themeMode = app.terminalState.themeMode
     controls_page.eventTime(app.now)
     if event.isSome and not handleEvent(event.get): break
 
@@ -208,6 +209,9 @@ proc run() =
       defer:
         jobs_page.stopWorker(); events.detach(); waker.close()
       var app = initApp(terminal, events, animator)
+      input_page.signals = app.handleSignals()
+      # The answers arrive in `app.terminalState` over the next polls.
+      app.query({TerminalQuery.Background, TerminalQuery.Theme})
       runLoop(app)
 
 when isMainModule:

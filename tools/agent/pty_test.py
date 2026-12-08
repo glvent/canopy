@@ -411,8 +411,8 @@ class App:
 
     # Exit.
 
-    def check_exit(self, timeout=3):
-        """Asserts a clean exit: status 0, terminal modes restored, cleanup sequences sent."""
+    def check_exit(self, timeout=3, status=0):
+        """Asserts a clean exit: the status, terminal modes restored, cleanup sequences sent."""
         end = time.monotonic() + timeout
         while self.child.poll() is None and time.monotonic() < end:
             self.pump()
@@ -420,8 +420,12 @@ class App:
             self.fail("the agent did not exit")
         self.pump(0.1)
         self.exit_checked = True
-        if self.child.returncode != 0:
-            self.fail(f"the agent exited with status {self.child.returncode}")
+        if self.child.returncode != status:
+            self.fail(f"the agent exited with status {self.child.returncode}, not {status}")
+        self.check_restored()
+
+    def check_restored(self):
+        """Asserts the terminal modes are the original ones and the cleanup sequences came."""
         restored = termios.tcgetattr(self.slave)
         for value in (self.original, restored):
             value[3] &= ~getattr(termios, "PENDIN", 0)
@@ -897,6 +901,45 @@ def new_session(app):
     app.expect("Ask the agent")  # The prompt has focus again.
     app.type("q")
     app.expect("alt+enter new line")
+
+
+@case()
+def sigterm(app):
+    """SIGTERM restores the terminal, then ends the process with the signal's default action."""
+    app.child.send_signal(signal.SIGTERM)
+    app.check_exit(status=-signal.SIGTERM)
+
+
+@case()
+def sighup(app):
+    """SIGHUP, as from a closed terminal window, restores the terminal before the process ends."""
+    app.child.send_signal(signal.SIGHUP)
+    app.check_exit(status=-signal.SIGHUP)
+
+
+@case()
+def suspend(app):
+    """SIGTSTP gives the terminal back and stops; SIGCONT takes it again and repaints."""
+    app.type("draft")
+    app.expect("draft")
+    app.child.send_signal(signal.SIGTSTP)
+    end = time.monotonic() + 3
+    while time.monotonic() < end:
+        app.pump()
+        if all(sequence in bytes(app.raw[-400:]) for sequence in CLEANUP):
+            break
+    app.check_restored()
+    app.pump(0.2)
+    if app.child.poll() is not None:
+        app.fail("the agent exited on SIGTSTP")
+    mark = len(app.raw)
+    app.term.cells = app.term.blank()
+    app.child.send_signal(signal.SIGCONT)
+    app.expect("◆ canopy", "draft")
+    if b"\x1b[?1049h" not in bytes(app.raw[mark:]):
+        app.fail("the alternate screen was not entered again after SIGCONT")
+    app.type("!")
+    app.expect("draft!")
 
 
 # Runner.
