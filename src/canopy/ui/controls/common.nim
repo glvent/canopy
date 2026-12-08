@@ -70,7 +70,9 @@ template drawInteractive*[B](terminal: var Terminal[B], fm: var FocusManager,
     frame, body: untyped): CompletedFrame =
   ## Renders a frame like `Terminal.draw`, inlining `body` so it can use `var` state without a
   ## closure. Runs `fm.beginFrame`/`endFrame` around `body` and renders once more when
-  ## reconciliation moved focus (at most one extra pass). Any failure invalidates the terminal.
+  ## reconciliation moved focus (at most one extra pass). The terminal's frame hooks
+  ## (`addFrameHook`) run inside the focus pass, and an end hook can ask for the extra pass too.
+  ## Any failure invalidates the terminal.
   block:
     var completedFrame: CompletedFrame
     if not terminal.initialized: raise newException(IOError, "Terminal is not initialized")
@@ -78,8 +80,12 @@ template drawInteractive*[B](terminal: var Terminal[B], fm: var FocusManager,
       for pass in 0..1:
         var frame = terminal.beginFrame()
         fm.beginFrame()
+        terminal.runBeginHooks(frame)
         body
-        if not fm.endFrame() or pass == 1:
+        # Both run on every pass: `or` must not skip the hooks when focus asks for a second one.
+        let focusAgain = fm.endFrame()
+        let hooksAgain = terminal.runEndHooks(frame)
+        if not (focusAgain or hooksAgain) or pass == 1:
           completedFrame = terminal.applyBufferWithCursor(frame.cursorPosition)
           break
     except CatchableError:

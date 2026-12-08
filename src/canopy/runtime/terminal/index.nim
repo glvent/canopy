@@ -22,6 +22,16 @@ type
     area*: Rect
     count*: uint64
     cursorPosition*: Option[Position]
+  Offscreen* = object
+    ## A buffer of its own to draw a frame into, away from the terminal (Canopy extension).
+    ## `buffer.area` may start anywhere, so widgets can draw at the coordinates they will have on
+    ## screen, or at content coordinates that a later `blit` scrolls into view.
+    buffer*: Buffer
+  FrameHookId* = distinct int ## Names a hook added with `addFrameHook`, for `removeFrameHook`.
+  FrameHook = object
+    id: int
+    onBegin: proc(frame: var Frame) {.closure.}
+    onEnd: proc(frame: var Frame): bool {.closure.}
   CompletedFrame* = object
     ## The frame a draw committed. `buffer` reads the terminal's committed buffer in place, so it
     ## shows the latest committed frame and is valid while the terminal lives at the same address;
@@ -47,6 +57,8 @@ type
     invalidated: bool
     dirty: bool
     initialized*: bool
+    hooks: seq[FrameHook]
+    nextHook: int
 
 var noBuffer: Buffer
 
@@ -74,6 +86,43 @@ proc setCursorPosition*(frame: var Frame,
 proc setCursorPosition*(frame: var Frame, x, y: int) = frame.setCursorPosition(
     initPosition(x, y))
 proc bufferMut*(frame: var Frame): var Buffer = frame.buffer[]
+
+func `==`*(a, b: FrameHookId): bool {.borrow.}
+
+proc initOffscreen*(area: Rect): Offscreen =
+  ## An off-screen surface covering `area`, every cell blank.
+  Offscreen(buffer: initBuffer(area))
+
+proc initOffscreen*(width, height: int, origin = Position()): Offscreen =
+  ## An off-screen surface of `width` by `height` cells whose top-left cell is at `origin`.
+  initOffscreen(initRect(origin.x, origin.y, max(0, width), max(0, height)))
+
+func area*(surface: Offscreen): Rect = surface.buffer.area
+
+proc frame*(surface: var Offscreen): Frame =
+  ## A `Frame` over the surface, for `renderWidget` and any code written against a frame. It
+  ## points into `surface`, so use it only while `surface` stays where it is. Its cursor position
+  ## goes nowhere: an off-screen frame is never committed.
+  Frame(buffer: addr surface.buffer, area: surface.buffer.area)
+
+proc clear*(surface: var Offscreen) =
+  ## Blanks every cell, keeping the allocation.
+  surface.buffer.reset()
+
+proc resize*(surface: var Offscreen, area: Rect) =
+  ## Moves and resizes the surface and blanks it; a no-op when `area` is unchanged.
+  if surface.buffer.area != area:
+    surface.buffer.resize(area)
+    surface.buffer.reset()
+
+proc blit*(frame: var Frame, surface: Offscreen, srcRect: Rect, dstPos: Position,
+    alpha: uint8 = 255) =
+  ## Copies the part of `surface` inside `srcRect` into the frame at `dstPos`; see `Buffer.blit`.
+  frame.buffer[].blit(surface.buffer, srcRect, dstPos, alpha)
+
+proc blit*(frame: var Frame, surface: Offscreen, dstPos: Position, alpha: uint8 = 255) =
+  ## Copies the whole surface into the frame with its top-left corner at `dstPos`.
+  frame.buffer[].blit(surface.buffer, surface.buffer.area, dstPos, alpha)
 
 # Reserves `height` rows below the cursor for an inline viewport, scrolling when the screen ends
 # before those rows do; `offset` is how far into the viewport the cursor already sits.
@@ -286,6 +335,39 @@ proc beginFrame*[B](terminal: var Terminal[B]): Frame =
     terminal.dirty = false
   terminal.getFrame()
 
+proc addFrameHook*[B](terminal: var Terminal[B],
+    onBegin: proc(frame: var Frame) {.closure.} = nil,
+    onEnd: proc(frame: var Frame): bool {.closure.} = nil): FrameHookId {.discardable.} =
+  ## Registers work to run around every frame that `draw` and `drawInteractive` render (Canopy
+  ## extension). `onBegin` runs on the cleared frame before the application draws; `onEnd` runs
+  ## after it, on top of what was drawn, and returns true to ask for the frame to be rendered
+  ## once more before it is committed (a frame is rendered at most twice). Either may be nil.
+  ## Begin hooks run in the order added and end hooks in reverse, so hooks nest.
+  inc terminal.nextHook
+  terminal.hooks.add FrameHook(id: terminal.nextHook, onBegin: onBegin, onEnd: onEnd)
+  FrameHookId(terminal.nextHook)
+
+proc removeFrameHook*[B](terminal: var Terminal[B], id: FrameHookId): bool {.discardable.} =
+  ## Removes a hook; false when `id` names none.
+  for i, hook in terminal.hooks:
+    if hook.id == int(id):
+      terminal.hooks.delete(i)
+      return true
+
+func frameHookCount*[B](terminal: Terminal[B]): int = terminal.hooks.len
+
+proc runBeginHooks*[B](terminal: var Terminal[B], frame: var Frame) =
+  ## Runs every begin hook. A custom loop calls this right after `beginFrame`.
+  for i in 0..<terminal.hooks.len:
+    if i < terminal.hooks.len and terminal.hooks[i].onBegin != nil: terminal.hooks[i].onBegin(frame)
+
+proc runEndHooks*[B](terminal: var Terminal[B], frame: var Frame): bool =
+  ## Runs every end hook, last added first, and returns whether any asked for another pass. A
+  ## custom loop calls this before `applyBufferWithCursor`.
+  for i in countdown(terminal.hooks.high, 0):
+    if i < terminal.hooks.len and terminal.hooks[i].onEnd != nil:
+      if terminal.hooks[i].onEnd(frame): result = true
+
 proc flush*[B](terminal: var Terminal[B]) =
   ## Applies cell differences only. Manual users must flush the backend before swapping.
   mixin draw
@@ -342,12 +424,17 @@ proc applyBuffer*[B](terminal: var Terminal[
 proc draw*[B](terminal: var Terminal[B], callback: proc(
     frame: var Frame) {.closure.}): CompletedFrame =
   ## Renders one frame: autoresize, run `callback` against a cleared buffer, then commit. Any
-  ## failure invalidates the terminal so the next frame repaints in full.
+  ## failure invalidates the terminal so the next frame repaints in full. Frame hooks run around
+  ## `callback`, which runs a second time when an end hook asks for another pass.
   if not terminal.initialized: raise newException(IOError, "Terminal is not initialized")
   try:
-    var frame = terminal.beginFrame()
-    callback(frame)
-    result = terminal.applyBufferWithCursor(frame.cursorPosition)
+    for pass in 0..1:
+      var frame = terminal.beginFrame()
+      terminal.runBeginHooks(frame)
+      callback(frame)
+      if not terminal.runEndHooks(frame) or pass == 1:
+        result = terminal.applyBufferWithCursor(frame.cursorPosition)
+        break
   except:
     terminal.invalidated = true
     raise
