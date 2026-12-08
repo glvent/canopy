@@ -106,6 +106,29 @@ suite "RecordingTerminal":
     check counted.frames[^1].bytes == ""
     check counted.frames[^1].byteCount > 0
 
+  test "a paused recording passes calls on and keeps nothing":
+    let recording = newRecording()
+    let downstream = new string
+    let ansi = initAnsiBackend(recordingSink(recording, bufferSink(downstream)), initSize(4, 1),
+      alternateScreen = false, synchronizedOutput = false)
+    withTerminal(terminal, initRecordingTerminal(ansi, recording)):
+      terminal.trackFrames(recording)
+      recording.paused = true
+      discard terminal.draw(proc(frame: var Frame) = frame.text(0, 0, "ab"))
+      terminal.clear()
+      recording.recordEvent(keyEvent(KeyCode.Character, "x"))
+      check recording.frames.len == 0
+      check recording.events.len == 0
+      check recording.stats.bytesWritten == 0
+      check "ab" in downstream[]
+      recording.paused = false
+      recording.restart()
+      terminal.clear()
+      discard terminal.draw(proc(frame: var Frame) = frame.text(0, 0, "cd"))
+    check recording.frames.len == 2
+    check recording.frames[0].clear
+    check recording.frameBuffer().rowText(0) == "cd  "
+
 suite "Recording replay and export":
   proc sample(): Recording =
     result = newRecording()

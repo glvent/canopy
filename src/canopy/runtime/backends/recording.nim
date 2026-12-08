@@ -71,6 +71,10 @@ type
       ## clock, so a recording made on a `ScriptedInput` runs in its virtual time.
     keepBytes*: bool
       ## Whether a `recordingSink` keeps the bytes or only counts them. On by default.
+    paused*: bool
+      ## While set, nothing is recorded: calls still reach the inner backend, but no frame,
+      ## event or byte is kept. Resuming leaves a gap, so `restart` and redraw the whole screen
+      ## (`Terminal.clear`) when the screens must be rebuilt.
     frames*: seq[RecordedFrame]
     events*: seq[RecordedEvent]
     open: bool
@@ -101,7 +105,7 @@ proc newRecording*(size = initSize(0, 0), clock: proc(): MonoTime {.closure.} = 
   result.started = result.now()
 
 proc restart*(recording: Recording) =
-  ## Forgets every frame and event and starts the clock again.
+  ## Forgets every frame and event and starts the clock again. `paused` stays as it is.
   recording.frames.setLen(0)
   recording.events.setLen(0)
   recording.open = false
@@ -113,12 +117,14 @@ proc restart*(recording: Recording) =
 proc beginFrame*(recording: Recording) =
   ## Marks the start of a frame, so `drawTime` covers rendering as well as output. Does nothing
   ## when a frame is already open. `trackFrames` calls it from a frame hook.
-  if recording.open: return
+  if recording.open or recording.paused: return
   recording.open = true
   recording.pendingStart = recording.now()
 
 proc recordEvent*(recording: Recording, event: Event) =
-  ## Adds an event at the current time. `App.record` adds every event `next` returns.
+  ## Adds an event at the current time, unless paused. `App.record` adds every event `next`
+  ## returns.
+  if recording.paused: return
   recording.events.add RecordedEvent(at: recording.now() - recording.started, event: event)
 
 proc endFrame(recording: Recording, size: Size) =
@@ -142,6 +148,9 @@ proc recordingSink*(recording: Recording, downstream = OutputSink()): OutputSink
   ## and wrap that backend in a `RecordingTerminal` over the same recording.
   OutputSink(
     write: proc(data: string) =
+      if recording.paused:
+        if downstream.isSet: downstream.write(data)
+        return
       recording.pendingByteCount += data.len
       if recording.keepBytes: recording.pendingBytes.add data
       if downstream.isSet: downstream.write(data),
@@ -169,7 +178,8 @@ proc size*[B](backend: var RecordingTerminal[B]): Size =
 proc draw*[B](backend: var RecordingTerminal[B], updates: openArray[CellUpdate]) =
   mixin draw
   if updates.len > 0: backend.recording.beginFrame()
-  for update in updates: backend.recording.pending.updates.add update
+  if backend.recording.open:
+    for update in updates: backend.recording.pending.updates.add update
   draw(backend.inner, updates)
 
 proc flush*[B](backend: var RecordingTerminal[B]) =
@@ -199,6 +209,7 @@ proc showCursor*[B](backend: var RecordingTerminal[B]) =
 
 proc clearAll(recording: Recording) =
   recording.beginFrame()
+  if not recording.open: return
   recording.pending.clear = true
   recording.pending.updates.setLen(0)
 
@@ -210,6 +221,7 @@ proc clear*[B](backend: var RecordingTerminal[B]) =
 
 proc clearCells(recording: Recording, area: Rect) =
   recording.beginFrame()
+  if not recording.open: return
   for p in area.positions: recording.pending.updates.add (p.x, p.y, initCell())
 
 proc clearRegion*[B](backend: var RecordingTerminal[B], area: Rect) =
