@@ -63,6 +63,45 @@ suite "ScrollState":
     check s.thumbRows(20).len == 20
     check initScrollState().toScrollbarState.contentLength == 0
 
+  test "the horizontal axis clamps, reveals and feeds a scrollbar on its own":
+    var s = initScrollState()
+    s.setExtent(100, 20)
+    s.scrollToEnd()
+    s.setExtentX(50, 10)
+    check s.maxOffsetX == 40 and s.xOffset == 0
+    s.scrollByX(15)
+    check s.xOffset == 15
+    s.scrollByX(1000)
+    check s.xOffset == 40
+    s.scrollToX(-3)
+    check s.xOffset == 0
+    s.revealX(12, 3)
+    check s.xOffset == 5
+    s.revealX(8, 1)
+    check s.xOffset == 5
+    s.revealX(2, 1)
+    check s.xOffset == 2
+    s.revealX(20, 30)
+    check s.xOffset == 20
+    s.scrollToX(40)
+    s.setExtentX(30, 10)
+    check s.xOffset == 20
+    s.setExtentX(5, 10)
+    check s.xOffset == 0 and s.maxOffsetX == 0
+    s.setExtentX(-1, -1)
+    check s.contentWidth == 0 and s.viewportWidth == 0
+    # The vertical axis and follow are untouched.
+    check s.offset == 80 and s.follow
+    s.setExtentX(50, 10)
+    s.scrollToX(40)
+    var bar = s.toScrollbarStateX
+    var buf = initBuffer(initRect(0, 0, 10, 1))
+    initScrollbar(ScrollbarOrientation.HorizontalBottom).withBeginSymbol(none(string))
+      .withEndSymbol(none(string)).withThumbSymbol("#").withTrackSymbol(".")
+      .render(buf.area, buf, bar)
+    check buf.rowText(0) == "........##"
+    check initScrollState().toScrollbarStateX == initScrollbarState(0)
+
   test "visibleSlices covers the viewport once, in order":
     var r = initRand(11)
     for _ in 0..<300:

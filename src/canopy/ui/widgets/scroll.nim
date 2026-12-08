@@ -10,8 +10,12 @@ type
     ## `offset` is the first visible row. `follow` keeps the view at the end while content grows;
     ## the scrolling procs set it to whether the view ends at the last row, so scrolling back to
     ## the end resumes following.
+    ##
+    ## The `x` fields are the same three numbers for the horizontal axis, in columns. They stay 0
+    ## for a view that only scrolls vertically, and `follow` never moves them.
     offset*, contentLength*, viewportLength*: int
     follow*: bool
+    xOffset*, contentWidth*, viewportWidth*: int
   VisibleSlice* = tuple[item, skip, rows, y: int]
     ## Rows `skip ..< skip+rows` of `item` are drawn at viewport row `y`.
 
@@ -53,6 +57,36 @@ proc reveal*(s: var ScrollState, first, length: int) =
   if last > s.offset + s.viewportLength: s.offset = last - s.viewportLength
   if first < s.offset: s.offset = first
   s.settle()
+
+func maxOffsetX*(s: ScrollState): int =
+  ## The largest horizontal offset that keeps the viewport filled, at least 0.
+  max(0, s.contentWidth - s.viewportWidth)
+
+proc setExtentX*(s: var ScrollState, contentWidth, viewportWidth: int) =
+  ## Records the current widths, usually once per frame before drawing, and clamps `xOffset`.
+  s.contentWidth = max(0, contentWidth)
+  s.viewportWidth = max(0, viewportWidth)
+  s.xOffset = clamp(s.xOffset, 0, s.maxOffsetX)
+
+proc scrollByX*(s: var ScrollState, delta: int) =
+  s.xOffset = clamp(s.xOffset + delta, 0, s.maxOffsetX)
+
+proc scrollToX*(s: var ScrollState, offset: int) =
+  s.xOffset = clamp(offset, 0, s.maxOffsetX)
+
+proc revealX*(s: var ScrollState, first, length: int) =
+  ## Scrolls the least distance that shows columns `first ..< first+length`. When they do not
+  ## fit, their first column wins.
+  let last = first + max(1, length)
+  if last > s.xOffset + s.viewportWidth: s.xOffset = last - s.viewportWidth
+  if first < s.xOffset: s.xOffset = first
+  s.xOffset = clamp(s.xOffset, 0, s.maxOffsetX)
+
+func toScrollbarStateX*(s: ScrollState): ScrollbarState =
+  ## `toScrollbarState` for the horizontal axis.
+  if s.contentWidth == 0: return initScrollbarState(0)
+  initScrollbarState(s.maxOffsetX + 1).withPosition(clamp(s.xOffset, 0, s.maxOffsetX))
+    .withViewportContentLength(s.viewportWidth)
 
 func toScrollbarState*(s: ScrollState): ScrollbarState =
   ## A scrollbar whose thumb spans the visible share and reaches the end of the track at
