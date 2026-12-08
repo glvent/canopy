@@ -115,4 +115,4 @@ See [interaction contracts](../interaction.md) and the [executed validation reco
 - [x] Lifecycle signals, suspend and resume, and `App.suspend`.
 - [x] OpenTUI stdin-parser, paste, theme-mode and animation-tick fixtures with their importer.
 - [x] Vendored-C policy, the smoke ext module and the `ext` CI job.
-- [ ] Green CI run recorded.
+- [x] Green CI run recorded: run 48011860836 passed the 12 test jobs, the 6 ext jobs and benchmarks, and API docs run 48011860824 passed.
