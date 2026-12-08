@@ -7,14 +7,16 @@
 ##   scripts/agent.sh                   # or: nim r examples/agent/agent.nim
 ##   scripts/agent.sh --autoplay        # start the first scenario at once
 ##   scripts/agent.sh --reduced-motion  # no spinners, shimmer or eased meters
+##   scripts/agent.sh --record out.cast # save the session as an asciicast (.svg, .json too)
 ##   scripts/agent.sh test              # drive every UI path in a pseudo-terminal
-import std/[os, monotimes, options, strutils, times]
+import std/[json, os, monotimes, options, strutils, times]
 
 import canopy
 import canopy/runtime/terminal/input
 import canopy/ui/animation/index as animation
 import canopy/ui/controls/index as controls
 import canopy/ui/app
+import canopy/runtime/backends/recording as recorder
 import style, session, transcript, sidebar
 
 let
@@ -470,20 +472,42 @@ proc runLoop*[B, S](app: var App[B, S]) =
       clock = app.now
       if not handle(event.get): break
 
+proc saveRecording*(recording: Recording, path: string) =
+  ## Writes `recording` by `path`'s extension: `.svg` is the last screen, `.json` every frame
+  ## and event, anything else an asciicast v2 file for asciinema.
+  let content = case path.splitFile.ext.toLowerAscii
+    of ".svg": recording.toSvg()
+    of ".json": $recording.toJson()
+    else: recording.toAsciicast()
+  writeFile(path, content)
+
+proc recordPath(): string =
+  ## The path after `--record`, or "" without one.
+  let params = commandLineParams()
+  let at = params.find("--record")
+  if at >= 0 and at < params.high: params[at + 1] else: ""
+
 proc run() =
   var capabilities = defaultInputCapabilities()
   capabilities.mouseCapture = true
   capabilities.bracketedPaste = true
   prepare()
-  withTerminal(terminal, initAnsiBackend()):
+  # The recording stays paused without --record, so the wrapper only passes calls on.
+  let path = recordPath()
+  let recording = newRecording()
+  recording.paused = path.len == 0
+  withTerminal(terminal, initRecordingTerminal(initAnsiBackend(), recording)):
     withInput(events, initInput(capabilities = capabilities, rawMode = false)):
       discard events.enableResizeSignal()
       var app = initApp(terminal, events, animator)
       # A kill or a closed terminal restores the screen first; SIGTSTP and SIGCONT give the
       # terminal back and take it again.
       discard app.handleSignals()
+      if path.len > 0: app.record(recording)
       if "--autoplay" in commandLineParams(): autoplay(app.now)
       runLoop(app)
+  # Written once the terminal is restored, after a quit; a signal that ends the process skips it.
+  if path.len > 0: recording.saveRecording(path)
 
 when isMainModule:
   if "--reduced-motion" in commandLineParams(): animator.reducedMotion = true

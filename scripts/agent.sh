@@ -2,7 +2,7 @@
 # Launches, builds or tests Canopy Agent, the scripted coding-agent demo in examples/agent.
 #
 #   scripts/agent.sh [run] [flags]   build and start the agent (the default); flags such as
-#                                    --autoplay and --reduced-motion pass through
+#                                    --autoplay, --reduced-motion and --record FILE pass through
 #   scripts/agent.sh build           compile build/agent without starting it
 #   scripts/agent.sh test [options]  build, then drive the agent through every UI path in a
 #                                    pseudo-terminal (tools/agent/pty_test.py); options such as

@@ -1,12 +1,13 @@
 ## Canopy Agent in-process: its loop runs on a TestBackend and ScriptedInput in virtual time,
 ## through a full scenario with three permission dialogs. Agent state is global, so this file
 ## holds one session.
-import std/[unittest, options, strutils]
+import std/[unittest, json, options, os, strutils]
 
 import canopy
 import canopy/runtime/terminal/events
 import canopy/runtime/terminal/scripted
 import canopy/ui/app
+import canopy/runtime/backends/recording as recorder
 import ../../examples/agent/agent
 from ../../examples/agent/style import animator
 
@@ -61,3 +62,17 @@ suite "Canopy Agent harness":
       runLoop(app)
       check events.pending == 1 # Ctrl+C ended the loop before the last wait.
       check not app.done
+
+  test "saveRecording writes the format the extension names":
+    let recording = newRecording()
+    withTerminal(terminal, initRecordingTerminal(initTestBackend(6, 1), recording)):
+      discard terminal.draw(proc(frame: var Frame) =
+        discard frame.buffer[].setString(0, 0, "agent", initStyle()))
+    let dir = getTempDir() / "canopy-agent-harness"
+    createDir(dir)
+    recording.saveRecording(dir / "run.cast")
+    recording.saveRecording(dir / "run.SVG")
+    recording.saveRecording(dir / "run.json")
+    check readFile(dir / "run.cast").startsWith("{\"version\":2")
+    check ">a</text>" in readFile(dir / "run.SVG")
+    check recordingFromJson(parseFile(dir / "run.json")).frames.len == 1

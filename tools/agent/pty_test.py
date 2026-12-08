@@ -4,7 +4,7 @@ Drives the compiled agent binary through every UI path in a pseudo-terminal: the
 screen at full and short heights, the command palette and each of its commands, every
 scenario, permission dialogs (allow, always allow, deny, Escape) and their diff previews,
 stopping a run, the fallback reply, multi-line input, transcript navigation with keys and
-mouse, the side panel, Ctrl+O, number keys, resizing, autoplay and terminal cleanup.
+mouse, the side panel, Ctrl+O, number keys, resizing, autoplay, --record and terminal cleanup.
 
 POSIX only, stock python3, no packages. Usually run through the launcher, which builds first:
 
@@ -19,6 +19,7 @@ import argparse
 import codecs
 import concurrent.futures
 import fcntl
+import json
 import os
 import pty
 import re
@@ -26,6 +27,7 @@ import select
 import signal
 import struct
 import subprocess
+import tempfile
 import sys
 import termios
 import threading
@@ -35,6 +37,8 @@ import unicodedata
 
 COLS, ROWS = 100, 32
 WIDE = 120  # Wide enough for the side panel, which needs 110 columns.
+RECORD_DIR = tempfile.mkdtemp(prefix="canopy-agent-record-")
+RECORD_PATH = os.path.join(RECORD_DIR, "session.cast")
 RUN_TIMEOUT = 40  # Seconds a scripted run may take; most finish in 8 to 20.
 
 KEYS = {
@@ -883,6 +887,25 @@ def autoplay(app):
     app.expect("Allow shell command?", "$ nimble test", timeout=RUN_TIMEOUT)
     app.expect("Allow", "Always allow", "Deny")
     app.quit()
+
+
+@case("--record", RECORD_PATH)
+def record(app):
+    """--record writes the session as an asciicast once the agent quits."""
+    app.type("hello")
+    app.expect("hello")
+    app.quit()
+    with open(RECORD_PATH, encoding="utf-8") as cast:
+        lines = cast.read().splitlines()
+    header = json.loads(lines[0])
+    if header.get("version") != 2 or header.get("width") != COLS or header.get("height") != ROWS:
+        app.fail(f"unexpected asciicast header: {lines[0]}")
+    output = "".join(event[2] for event in map(json.loads, lines[1:]) if event[1] == "o")
+    inputs = "".join(event[2] for event in map(json.loads, lines[1:]) if event[1] == "i")
+    if "◆ canopy" not in output or "Ready" not in output:
+        app.fail("the asciicast output lacks the welcome screen")
+    if "hello" not in inputs:
+        app.fail(f"the asciicast input lacks the typed keys: {inputs!r}")
 
 
 @case()
