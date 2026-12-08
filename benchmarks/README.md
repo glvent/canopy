@@ -37,6 +37,8 @@ Workloads:
   each frame. The backend's history is cleared every iteration so it does not
   grow. One more workload runs the 5% frame through `AnsiBackend` (TrueColor,
   synchronized output) writing to a temporary file.
+- Recording: the 5% frame at 120×40 through a `RecordingTerminal`, then
+  `frameBuffer`, `toSvg` and `toAsciicast` over a 100-frame recording.
 
 Single local samples on 2026-09-05: Apple M4, arm64, 16 GiB RAM, macOS 27.0
 (26A5421a), Nim 2.2.10 (`bfeb3146d1638b39f69007a4ae5a23e23ae4e5ef`), release C
@@ -95,6 +97,27 @@ runs. "Before" is the commit ahead of style alpha, which has no translucent path
 
 The opaque difference is inside the run-to-run spread: a style without alpha takes one extra
 branch per cell.
+
+### Recording
+
+The 5% changed frame at 120×40 drawn straight to a `TestBackend` and through a
+`RecordingTerminal` around one, which copies the frame's updates and times it; the recording
+restarts each iteration. The exports then run over a 100-frame recording at 120×40:
+`frameBuffer` rebuilds the last screen from the first frame, `toSvg` draws it, and
+`toAsciicast` re-encodes every frame through an `AnsiBackend`, since the `TestBackend` wrote no
+bytes. Recorded on 2026-12-08 on the same machine, Nim 2.2.10, release build, scale 1, best of
+three runs on a busy machine.
+
+| Workload | ARC µs | ORC µs |
+|---|---:|---:|
+| Frame 5% changed, 120×40 | 205.2 | 133.3 |
+| Recorded frame 5% changed, 120×40 | 180.4 | 143.4 |
+| `frameBuffer`, 100 frames | 1,093.6 | 784.3 |
+| `toSvg`, 120×40 | 2,177.3 | 1,931.4 |
+| `toAsciicast`, 100 frames | 4,512.0 | 4,018.8 |
+
+Recording a frame costs less than the run-to-run spread. Exports cost tens of microseconds per
+frame and run once, after the session.
 
 The noninteractive gallery example, since replaced by the interactive
 `examples/showcase/`, rendered through `Terminal[TestBackend]` and printed a

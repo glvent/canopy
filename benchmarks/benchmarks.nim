@@ -3,6 +3,7 @@
 import std/[monotimes, times, strformat, strutils, os]
 
 import canopy
+import canopy/runtime/backends/recording
 
 let scale = if paramCount() == 0: 1 else: parseInt(paramStr(1))
 if scale < 1 or scale > 100: quit("Scale must be between 1 and 100", 1)
@@ -143,4 +144,35 @@ block:
   output.close()
   checksum += uint64(getFileSize(path) mod 1_000_003)
   removeFile(path)
+# The same 5% changed frame through a RecordingTerminal, which copies each frame's updates and
+# times it. The recording restarts each iteration so it keeps one frame; the exports then run
+# over 100 recorded frames.
+block:
+  let recording = newRecording()
+  var terminal = initTerminal(initRecordingTerminal(initTestBackend(120, 40), recording))
+  var tick = 0
+  proc changed(f: var Frame) =
+    for y in 0..<f.area.height: f.bufferMut.setString(0, y, screenText[y][0..<f.area.width])
+    for i in countup(tick mod 20, f.area.area - 1, 20):
+      f.bufferMut.content[i].setSymbol("#")
+  measure("recorded frame 5% changed (120x40)", 1000):
+    inc tick
+    recording.restart()
+    terminal.backend.inner.updates.setLen(0)
+    terminal.backend.inner.operations.setLen(0)
+    discard terminal.draw(changed)
+    checksum += uint64(recording.frames[^1].updates.len mod 7)
+  recording.restart()
+  terminal.clear()
+  for i in 0..<99:
+    inc tick
+    terminal.backend.inner.updates.setLen(0)
+    terminal.backend.inner.operations.setLen(0)
+    discard terminal.draw(changed)
+  measure("recording frameBuffer (100 frames, 120x40)", 100):
+    checksum += uint64(recording.frameBuffer().content.len mod 5)
+  measure("recording toSvg (120x40)", 100):
+    checksum += uint64(recording.toSvg().len mod 1_000_003)
+  measure("recording toAsciicast (100 frames, 120x40)", 20):
+    checksum += uint64(recording.toAsciicast().len mod 1_000_003)
 echo "checksum=", checksum
