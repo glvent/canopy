@@ -192,7 +192,7 @@ nim r examples/showcase/showcase.nim --inline
 nim r examples/showcase/showcase.nim --key-events
 ```
 
-Switch pages with Tab, Shift-Tab, `1`-`7` or a click on a tab. `t` cycles the accent color
+Switch pages with Tab, Shift-Tab, `1`-`8` or a click on a tab. `t` cycles the accent color
 (blue, magenta, green, red), `m` toggles reduced motion and `q`, Escape or Ctrl-C exits. The bottom line lists each page's own
 keys. The selected tab, list and table selections, badges, key hints and one-row gauges have
 rounded ends in Ghostty, Kitty and WezTerm, which draw the Powerline glyphs themselves; pass
@@ -213,6 +213,9 @@ procedures:
   underline, unfinished ones a dotted one, and the panel ends with a hyperlink.
 - Controls (`controls_page.nim`): a validated form, a tree, a command palette and a dialog,
   driven by the opt-in interaction layer.
+- Recorder (`recorder_page.nim`): `r` starts and stops recording the showcase's own frames,
+  with frame stats and charts of cells and draw time per frame; `s` saves the screen as SVG and
+  the recording as an asciicast in the temporary directory.
 
 The header shows the cells sent for the last frame. They are counted by
 `recording.nim`, a custom backend that wraps the ANSI backend. `--inline` runs
@@ -229,7 +232,8 @@ opens the command palette, which has a `Run:` command for each scenario; Ctrl+O 
 collapses every tool call; Ctrl+B shows a side panel with the plan, context meter and touched
 files in terminals at least 110 columns wide. It runs offline and never touches files. Start it
 with `scripts/agent.sh`; `--autoplay` starts the first scenario at once, and `--reduced-motion`
-works as in the showcase.
+works as in the showcase. `--record FILE` records the session and writes it when the agent exits:
+an SVG of the last screen for `.svg`, JSON for `.json` and an asciicast otherwise.
 `scripts/agent.sh test` builds the agent and runs `tools/agent/pty_test.py`, which drives every
 scenario, dialog, palette command, transcript key and resize in a pseudo-terminal on Linux and
 macOS. `-k NAME` picks cases, `--list` lists them and `-v` prints each final screen.
@@ -335,6 +339,33 @@ events.feed("\e[A")                    # bytes from the other end
 Canopy's core is Nim only. Modules under `canopy/ext/` compile C sources bundled in
 `canopy/vendor/`, and only an application that imports one of them builds that C.
 `canopy/ext/smoke/smoke` is the smallest one and exists to prove the build on every platform.
+
+## Recording a session
+
+`canopy/runtime/backends/recording` (opt-in) wraps any backend in a `RecordingTerminal` that
+keeps every frame in a `Recording`. `app.record` adds the events the loop reads, timed on the
+event source's clock, so a scripted test records in virtual time.
+
+```nim
+import canopy, canopy/ui/app, canopy/runtime/backends/recording, canopy/runtime/terminal/scripted
+
+let session = newRecording()
+var events = initScriptedInput()
+events.typeText("hello")
+withTerminal(terminal, initRecordingTerminal(initTestBackend(80, 24), session)):
+  var app = initApp(terminal, events)
+  app.record(session)
+  runLoop(app)                         # or initAnsiBackend() and initInput() for a real terminal
+echo session.stats                     # frames, cells changed, draw times, first draw
+writeFile("session.cast", session.toAsciicast())
+writeFile("last.svg", session.toSvg())
+```
+
+`frameBuffer(i)` rebuilds the screen after any frame, `replay(backend)` plays the frames into
+another backend, and `toJson`/`recordingFromJson` save a recording for a later test to load.
+A top-level variable named `recording` clashes with the module name, so pick another. Set
+`paused` to stop recording; the [backend guide](backends.md#recording) covers bytes, pauses
+and limits.
 
 ## Testing an application
 

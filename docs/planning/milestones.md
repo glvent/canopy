@@ -116,3 +116,12 @@ See [interaction contracts](../interaction.md) and the [executed validation reco
 - [x] OpenTUI stdin-parser, paste, theme-mode and animation-tick fixtures with their importer.
 - [x] Vendored-C policy, the smoke ext module and the `ext` CI job.
 - [x] Green CI run recorded: run 48011860836 passed the 12 test jobs, the 6 ext jobs and benchmarks, and API docs run 48011860824 passed.
+
+## Canopy roadmap 14: recording
+
+- [x] `RecordingTerminal` records frames, clears, cursors, draw times and sink bytes.
+- [x] `App.record` records events on the event source's clock; `paused` keeps nothing.
+- [x] Replay, `frameBuffer`, frame stats, SVG, asciicast v2 and JSON.
+- [x] Showcase Recorder page and Canopy Agent `--record`.
+- [x] Recording overhead and export benchmarks.
+- [ ] Green CI run recorded.

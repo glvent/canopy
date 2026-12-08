@@ -88,7 +88,8 @@ beyond two thread-local tables, the layout cache and the hyperlink URLs. Focused
 - `nim r examples/showcase/showcase.nim`, in a terminal of at least 80×24, tours every widget,
   style, layout, animation, input and control. `scripts/agent.sh` runs Canopy Agent, a scripted
   coding-agent harness built with Canopy, and `scripts/agent.sh test` drives it through every UI
-  path in a pseudo-terminal.
+  path in a pseudo-terminal. The showcase Recorder page and `scripts/agent.sh --record FILE`
+  record a session as an asciicast or SVG.
 - `nimble test` runs the tests, `nimble examples` compiles the examples, and `nimble bench` runs
   the recorded benchmark workloads.
 - [CHANGELOG](CHANGELOG.md), [milestones](docs/planning/milestones.md),

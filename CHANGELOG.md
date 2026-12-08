@@ -98,6 +98,16 @@ All notable changes to Canopy are recorded here. The format follows
   live in `src/canopy/vendor/<lib>/`, only `canopy/ext/*` modules compile them, and
   `import canopy` stays Nim only. The package now installs `.c` and `.h` files, and a CI job
   builds every ext module on Linux, macOS and Windows with Nim 2.2.0 and 2.2.10.
+- `canopy/runtime/backends/recording`, an opt-in import: `RecordingTerminal` wraps any backend
+  and keeps each flushed frame in a `Recording`: the cells it changed, clears, the cursor, the
+  draw time and, through `recordingSink` around an ANSI backend's sink, the bytes written.
+  `app.record(recording)` adds the events `App.next` returns, on the event source's clock.
+  `paused` stops recording without stopping output. A recording replays into any backend
+  (`replay`), rebuilds any frame's screen (`frameBuffer`), reports `stats` (frames, cells
+  changed, bytes, mean and slowest draw, time to first draw) and exports SVG (`toSvg`, also for
+  a `Buffer`), asciicast v2 (`toAsciicast`) and JSON (`toJson`, `recordingFromJson`).
+- The showcase gains a Recorder page (`8`) that records its own frames, charts them and saves
+  SVG and asciicast files; Canopy Agent writes a recording with `--record FILE`.
 
 ### Changed
 

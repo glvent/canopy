@@ -222,6 +222,15 @@ the first. None of these is exported by `canopy`. Ratatui has no counterpart; th
 and tick scheduler are checked against OpenTUI fixtures, and these are extensions, not
 compatibility claims.
 
+## Canopy recording backend
+
+`canopy/runtime/backends/recording` adds `RecordingTerminal`, a backend wrapper that keeps each
+frame's cell changes, clears, cursor and draw time in a `Recording`, with the events `App.next`
+returns once `app.record` is called and the bytes a sink-mode ANSI backend wrote. It replays into
+any backend, rebuilds any frame's screen, reports frame stats and exports SVG, asciicast v2 and
+JSON. It is not exported by `canopy`. Ratatui and OpenTUI have no counterpart; this is an
+extension, not a compatibility claim.
+
 ## Canopy choice controls
 
 `canopy/ui/controls/checkbox` adds `Checkbox` and `RadioGroup`, which follow the `Button`

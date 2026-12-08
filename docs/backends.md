@@ -62,6 +62,26 @@ in place of the output file. Every byte goes to the sink's `write` proc and `flu
 on a resize) and tracks the cursor from what it wrote. `bufferSink(target)` appends to a
 `ref string`.
 
+### Recording
+
+`initRecordingTerminal(inner, recording)` from `canopy/runtime/backends/recording` wraps any
+backend and passes every call on to it. Each flush that wrote something becomes a
+`RecordedFrame` in the shared `Recording`: the cells drawn, whether the screen was cleared
+(partial clears become blank cells), the cursor if visible, the size, the time since the
+recording started and the time the frame took. `trackFrames(terminal, recording)`, which
+`App.record` calls, also keeps frames that changed nothing. To count the bytes a frame wrote,
+give an `AnsiBackend` the sink `recordingSink(recording, downstream)`; `keepBytes = false`
+counts them without keeping them. A file-mode `AnsiBackend` writes past the sink, so its frames
+record no bytes.
+
+`paused` stops recording while calls still reach the inner backend. Frames hold only changed
+cells, so after a pause call `restart` and redraw everything (`Terminal.clear`) to make the
+next frame a full screen. `frameBuffer(i)` rebuilds the screen after frame `i` and `replay`
+draws the frames into another backend, resizing it when it can be resized. Scrolling the
+terminal region (`appendLines`, `scrollRegionUp`) reaches the inner backend but is not
+rebuilt. `toAsciicast` writes each frame's recorded bytes, or encodes its cells through an
+`AnsiBackend` when it has none.
+
 ### Synchronized output
 
 With `synchronizedOutput = true` (the default), the first cell a `draw` writes
