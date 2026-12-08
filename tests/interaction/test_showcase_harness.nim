@@ -40,6 +40,28 @@ suite "showcase harness":
       check events.pending == 1 # q ended the loop before the last wait.
       resume = events.inputClock
 
+  test "the Text & color page blends an alpha ramp into opaque colors":
+    pillCaps = SquareCaps
+    var events = initScriptedInput(resume)
+    withTerminal(terminal, initRecordingBackend(initTestBackend(100, 32))):
+      var app = initApp(terminal, events, animator)
+      events.typeText("3")
+      events.wait(500)
+      runLoop(app)
+      let buffer = terminal.backend.inner.buffer
+      let at = buffer.findText("blended at write time")
+      check at.isSome and buffer.findText("Accent on background contrast").isSome
+      if at.isSome:
+        # The ramp starts one cell before the label's first letter and rises to the accent.
+        let y = at.get.y
+        var previous = -1
+        for x in at.get.x - 1 ..< at.get.x + 20:
+          let level = int(toRgb(buffer[x, y].bg, ColorChannel.Background)[2])
+          check level >= previous
+          previous = level
+        check previous > 0
+      resume = events.inputClock
+
   test "the Controls page options, context menu, split pane and toasts":
     pillCaps = SquareCaps
     var events = initScriptedInput(resume)

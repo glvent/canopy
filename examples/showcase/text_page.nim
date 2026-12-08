@@ -1,6 +1,6 @@
 ## Styled text and color: modifiers, alignment, named/indexed/RGB colors, HSL and HSLuv
-## conversions, Unicode display widths, the detected color depth, and word-wrapped notes in a
-## scroll view.
+## conversions, alpha blending and contrast, Unicode display widths, the detected color depth, and
+## word-wrapped notes in a scroll view.
 import std/[monotimes, options, strutils]
 
 import canopy
@@ -68,6 +68,24 @@ proc colorText(width: int): Text =
     var spans: seq[Span]
     for x in 0..<columns: spans.add(swatch(convert(float32((x * 360 div columns + hueOffset) mod 360)), 1))
     lines.add(initLine(spans))
+  lines.add(initLine(""))
+  # The accent at rising alpha: each cell is blended over the panel when it is written, so the
+  # terminal only ever receives opaque colors. The text keeps a readable color from `contrastRatio`.
+  lines.add(initLine(initSpan("Alpha (withBg(color, alpha))", accent().bold())))
+  const label = " blended at write time "
+  var ramp: seq[Span]
+  let steps = max(1, min(columns, 32))
+  for x in 0..<steps:
+    let alpha = if steps == 1: 255 else: x * 255 div (steps - 1)
+    let shown = blend(accentColor(), color(ColorKind.Reset), uint8(alpha), ColorChannel.Background)
+    let ink = if contrastRatio(rgbColor(255, 255, 255), shown) >= contrastRatio(rgbColor(0, 0, 0),
+        shown): rgbColor(255, 255, 255) else: rgbColor(0, 0, 0)
+    ramp.add initSpan(if x < label.len: $label[x] else: " ",
+      initStyle().withFg(ink).withBg(accentColor(), alpha))
+  lines.add(initLine(ramp))
+  lines.add(initLine([initSpan("Accent on background contrast: "),
+    initSpan(formatFloat(contrastRatio(accentColor(), color(ColorKind.Reset)), ffDecimal, 1) & ":1",
+      accent().bold())]))
   lines.add(initLine(""))
   lines.add(initLine([initSpan("Detected color depth: "),
     initSpan($detectColorDepth(), accent().bold()),
