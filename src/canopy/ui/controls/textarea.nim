@@ -1,6 +1,8 @@
 ## Multiline Unicode text area with vertical and horizontal scrolling, or soft wrap (Canopy
 ## extension).
 import std/options
+import ../widgets/[gutter, code]
+import ../../internal/links
 
 import ./[common, editing, textinput]
 export common, editing, textinput
@@ -21,6 +23,10 @@ type
     seenRevision: int
     seenCursor: TextPos
   TextArea* = object
+    gutter*: LineNumbers
+    highlighter*: Highlighter
+    language*: string
+    detectLinks*: bool
     placeholder*: string
     theme*: ControlTheme
     invalid*: bool
@@ -89,6 +95,10 @@ proc render*(w: TextArea, area: Rect, buf: var Buffer, state: var TextAreaState,
     elif w.invalid: b = b.withBorderStyle(w.theme.error)
     b.render(area, buf)
     inner = b.inner(area)
+  let margin = min(max(0,inner.width-1),w.gutter.width(state.editor.lineCount))
+  if margin > 0:
+    inner.x += margin
+    inner.width -= margin
   state.area = inner
   state.cursor = none(Position)
   inner = inner.intersection(buf.area)
@@ -122,6 +132,14 @@ proc render*(w: TextArea, area: Rect, buf: var Buffer, state: var TextAreaState,
   else:
     let (a, b) = e.selection
     let selecting = focused and a != b
+    var marks = e.extmarks
+    if w.highlighter != nil:
+      let theme = defaultSyntaxTheme()
+      for c in w.highlighter(e.text,filetype(w.language)):
+        marks.add Extmark(first: c.first,last: c.last,style: theme.resolve(c.scope))
+    if w.detectLinks:
+      for hit in detectLinks(e.text):
+        marks.add Extmark(first: hit.first,last: hit.last,style: initStyle().withLink(hit.url).underlined)
     for row in 0..<inner.height:
       let r = state.top+row
       if r >= rowCount: break
@@ -134,6 +152,20 @@ proc render*(w: TextArea, area: Rect, buf: var Buffer, state: var TextAreaState,
         trailing = i < b.line and rowLast == e.line(i).len
       renderTextLine(buf, inner.x, inner.y+row, inner.width, e.line(i)[rowFirst..<rowLast],
         state.scroll, selFrom, selTo, trailing, "", style, w.theme.selection)
+      if margin > 0:
+        buf.setSpan(inner.x-margin,inner.y+row,w.gutter.label(i+w.gutter.first,margin,rowFirst>0),margin)
+      if marks.len > 0:
+        let start = e.offsetOf(pos(i,rowFirst))
+        let stop = start+rowLast-rowFirst
+        for mark in marks:
+          if mark.first > stop or mark.last < start: continue
+          let x = inner.x+columnOf(e.line(i),rowFirst+max(0,mark.first-start),first = rowFirst)-state.scroll
+          let right = inner.x+columnOf(e.line(i),rowFirst+min(stop,mark.last)-start,first = rowFirst)-state.scroll
+          if min(inner.right,right) > max(inner.x,x):
+            buf.setStyle(initRect(max(inner.x,x),inner.y+row,min(inner.right,right)-max(inner.x,x),1),mark.style)
+          if mark.virtual.len > 0 and mark.first >= start and x in inner.x..<inner.right and
+              (mark.first < stop or rowLast == e.line(i).len):
+            buf.setStringn(x,inner.y+row,mark.virtual,inner.right-x,mark.style)
   let visible = cursorRow >= state.top and cursorRow < state.top+inner.height and
     cursorColumn >= state.scroll and cursorColumn < state.scroll+inner.width
   if focused and state.enabled and not state.readOnly and visible:

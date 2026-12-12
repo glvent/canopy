@@ -173,3 +173,8 @@ See [interaction contracts](../interaction.md) and the [executed validation reco
 
 - [x] Unified and split diff views, Myers edit scripts, wrapped text grids and TSV copying.
 - [ ] Validate on the full CI matrix before release.
+
+## Editor annotations (roadmap 23)
+
+- [x] Moving extmarks, virtual text, linked and highlighted text areas, gutters and UTF-16 limits.
+- [ ] Validate on the full CI matrix before release.

@@ -309,3 +309,7 @@ The companion package under tools/grammars prepares 14 languages from pinned rev
 ## Diff and TextTable (roadmap 22)
 
 The parser displays the first patch. Myers bounds trace memory by rejecting edit distances over 4096. Intraline emphasis covers the changed middle between equal prefix and suffix graphemes.
+
+## Editor annotations (roadmap 23)
+
+Virtual text overlays existing cells and never changes document offsets. Replacing the full document clears extmarks. The UTF-16 limit is independent of maxGraphemes.

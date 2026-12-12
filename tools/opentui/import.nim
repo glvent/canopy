@@ -7,6 +7,8 @@ import std/[json, os, osproc, strutils]
 const
   PinnedCommit* = "c958ac51041445e0ba03ddfa9487d48846f948a5"
   Sources = [
+    ("packages/core/src/renderables/editor-controls.conformance.json", "editor_controls.json"),
+    ("packages/core/src/renderables/input-max-length.conformance.json", "input_max_length.json"),
     ("packages/core/src/renderables/diff.conformance.json", "diff.json"),
     ("packages/core/src/renderables/markdown.conformance.json", "markdown.json"),
     ("packages/core/src/renderables/markdown-task-markers.conformance.json", "markdown_tasks.json"),
@@ -105,6 +107,14 @@ proc main() =
               "input": {"width": row[1], "conceal": row[2], "markers": row[3],
                 "source": row[4]}, "expected": expected}
         documents
+      of "editor_controls.json", "input_max_length.json":
+        var edits = newJArray()
+        for row in source["rows"]:
+          let last = if name == "editor_controls.json": 4 else: 5
+          var args = newJArray()
+          for i in 1..<last: args.add row[i]
+          edits.add %*{"kind": "opentui-edit", "name": row[0], "input": args, "expected": row[last]}
+        edits
       of "diff.json":
         var patches = newJArray()
         for row in source["rows"]:

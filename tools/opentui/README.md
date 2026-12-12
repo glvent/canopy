@@ -76,3 +76,4 @@ Markdown includes all 870 inputs, published frames and seven task marker cases. 
 license and attribution live next to the fixtures. Run python3 tools/opentui/entities.py
 to regenerate the HTML5 reference table from Python's standard library.
 Diff tests cover all 15 first-file and hunk-boundary vectors including five known upstream defects.
+The editor fixtures contain 10 application-control cases and 14 UTF-16 limit cases.

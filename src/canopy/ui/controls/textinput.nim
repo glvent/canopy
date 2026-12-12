@@ -27,9 +27,9 @@ type
 
 func initTextInputState*(id: ControlId, text = "", enabled = true, readOnly = false,
     mask = "", undoLimit = 100, tabWidth = 4, newlinePolicy = NewlinePolicy.Space,
-    maxGraphemes = 0): TextInputState =
+    maxGraphemes = 0, maxUtf16 = 0): TextInputState =
   TextInputState(id: id, enabled: enabled, readOnly: readOnly, mask: mask,
-    editor: initEditor(text, false, undoLimit, tabWidth, newlinePolicy, maxGraphemes))
+    editor: initEditor(text, false, undoLimit, tabWidth, newlinePolicy, maxGraphemes, maxUtf16))
 
 func text*(s: TextInputState): string = s.editor.text
 proc setText*(s: var TextInputState, text: string) = s.editor.setText(text)
@@ -160,7 +160,7 @@ proc renderTextLine*(buf: var Buffer, x, y, width: int, line: string, scroll: in
     let s = if selected: style.patch(selection) else: style
     if w > 0 and col+w > scroll and col < right:
       if col >= scroll and col+w <= right:
-        buf.setStringn(x+col-scroll, y, if mask.len > 0: mask else: cluster, w, s)
+        buf.setStringn(x+col-scroll, y, if mask.len > 0: mask else: visibleCluster(cluster), w, s)
       else:
         for c in max(col, scroll)..<min(col+w, right):
           buf[x+c-scroll, y].setSymbol(" ")

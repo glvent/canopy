@@ -484,3 +484,11 @@ Import canopy/ui/interaction/clipboard for copyText and pasteHost. BestAvailable
 a host helper then OSC 52. TerminalOnly, HostOnly and AllAvailable give explicit routing.
 Remote sessions skip host tools unless allowRemote is true. Terminal requests have no
 acknowledgment. Request terminal reads separately with TerminalQuery.Clipboard.
+
+### Editor decorations
+
+TextArea reserves the gutter before wrapping or mapping pointer positions. Extmarks
+are byte ranges that follow edits, including undo and redo. A zero-length mark
+moves right when text is inserted at its anchor. Literal control data is opt-in
+and rendered with caret or hexadecimal notation. Continue to pass pasted text
+through insertText.

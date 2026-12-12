@@ -1,0 +1,117 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "kind": "opentui-edit",
+      "name": "form feed and NEL",
+      "input": [
+        "input",
+        "constructor",
+        "a\fbc"
+      ],
+      "expected": "a\fbc!"
+    },
+    {
+      "kind": "opentui-edit",
+      "name": "form feed and NEL",
+      "input": [
+        "input",
+        "value",
+        "a\fbc"
+      ],
+      "expected": "a\fbc!"
+    },
+    {
+      "kind": "opentui-edit",
+      "name": "wide characters",
+      "input": [
+        "input",
+        "constructor",
+        "日本"
+      ],
+      "expected": "日本!"
+    },
+    {
+      "kind": "opentui-edit",
+      "name": "NUL before wide characters",
+      "input": [
+        "input",
+        "value",
+        "\u0000日本"
+      ],
+      "expected": "\u0000日本!"
+    },
+    {
+      "kind": "opentui-edit",
+      "name": "controls fill maxLength",
+      "input": [
+        "input",
+        "value",
+        "a\fbc"
+      ],
+      "expected": "a\fbc"
+    },
+    {
+      "kind": "opentui-edit",
+      "name": "an escape sequence counts each character",
+      "input": [
+        "input",
+        "value",
+        "\u001B[31mred"
+      ],
+      "expected": "\u001B[31mr"
+    },
+    {
+      "kind": "opentui-edit",
+      "name": "an insert drops line breaks and keeps BEL",
+      "input": [
+        "input",
+        "insert",
+        "a\r\nb\u0007"
+      ],
+      "expected": "ab\u0007!"
+    },
+    {
+      "kind": "opentui-edit",
+      "name": "BEL, ESC, form feed and NEL",
+      "input": [
+        "textarea",
+        "value",
+        "A\u0007B\u001BC\fDE"
+      ],
+      "expected": "A\u0007B\u001BC\fDE!"
+    },
+    {
+      "kind": "opentui-edit",
+      "name": "BEL, ESC, form feed and NEL",
+      "input": [
+        "textarea",
+        "insert",
+        "A\u0007B\u001BC\fDE"
+      ],
+      "expected": "A\u0007B\u001BC\fDE!"
+    },
+    {
+      "kind": "opentui-edit",
+      "name": "an OSC sequence and a tab",
+      "input": [
+        "textarea",
+        "insert",
+        "\u001B]0;t\u0007\tx"
+      ],
+      "expected": "\u001B]0;t\u0007\tx!"
+    }
+  ],
+  "format": [
+    "Control character conformance vectors for text an app sets or inserts. Core (EditBufferRenderable.test.ts) and Rust (tests/widgets.rs) run this file. A row is [name, widget, path, text, expected].",
+    "widget is \"input\" (maxLength 6) or \"textarea\". path gives the editor text through the constructor, the value setter (setText for a Textarea), or an insert into an empty editor; then \"!\" is inserted at the end of the text. expected is the text it holds.",
+    "Control characters and escape sequences stay (the buffer shows them as notation such as ^G and <85>) and count toward maxLength. Input drops LF and CR. Pastes strip them instead (paste.conformance.json)."
+  ],
+  "dependencies": {
+    "opentui": "c958ac51041445e0ba03ddfa9487d48846f948a5"
+  },
+  "generatedBy": {
+    "command": "nim r tools/opentui/import.nim <opentui-checkout>",
+    "source": "packages/core/src/renderables/editor-controls.conformance.json"
+  }
+}

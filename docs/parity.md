@@ -74,3 +74,9 @@ Rust adapters map to native backend capabilities. Rust ABI/integrations, experim
 | Feature | Coverage |
 |---|---|
 | Diff and TextTable | Unified and split diff views, Myers edit scripts, wrapped text grids and TSV copying. The parser displays the first patch. Myers bounds trace memory by rejecting edit distances over 4096. Intraline emphasis covers the changed middle between equal prefix and suffix graphemes. |
+
+## Editor annotations
+
+| Feature | Coverage |
+|---|---|
+| Editor annotations | Moving extmarks, virtual text, linked and highlighted text areas, gutters and UTF-16 limits. Virtual text overlays existing cells and never changes document offsets. Replacing the full document clears extmarks. The UTF-16 limit is independent of maxGraphemes. |

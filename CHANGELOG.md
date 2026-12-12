@@ -8,6 +8,8 @@ All notable changes to Canopy are recorded here. The format follows
 
 ### Added
 
+- Moving extmarks, virtual text, linked and highlighted text areas, gutters and UTF-16 limits.
+
 - Unified and split diff views, Myers edit scripts, wrapped text grids and TSV copying.
 
 - Code, line number gutters, Nim, shell and JSON lexers, and an optional tree-sitter runtime.

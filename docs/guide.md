@@ -433,3 +433,7 @@ Import canopy/ui/widgets/code and gutter. Set code.gutter to initLineNumbers() a
 ## Diff and TextTable
 
 Use initDiff(patch) or diffTexts(before, after, split = true). Set concealed to signed row indices. Import canopy/ui/widgets/texttable for initTextTable. Set selected to a logical cell rectangle and call tsv to copy.
+
+## Editor annotations
+
+Use addExtmark on a TextAreaState editor with half-open byte offsets. Set TextArea.gutter, highlighter, language and detectLinks as needed. Pass maxUtf16 to initEditor or use setMaxUtf16 when changing it. The separate insertLiteral path preserves application-supplied controls. Paste still uses insertText.
