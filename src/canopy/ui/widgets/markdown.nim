@@ -6,6 +6,7 @@ import ../../core/rendering/buffer
 import ../../core/text/[wrap, unicode]
 import ../../internal/markdown/entities
 import ./code
+from ../../runtime/terminal/index import ScrollbackSurface, Terminal, commit
 import ../../internal/links
 export links.detectLinks, links.LinkRange
 
@@ -21,10 +22,12 @@ type
     unchecked*, checked*: string
     style*, codeStyle*, linkStyle*: Style
     highlighter*: Highlighter
+    codeReplacements*: Table[string,string] ## Concealed syntax scopes when concealCode is enabled.
     inlineHook*: proc(span: Span): Span {.closure.}
     renderBlock*: proc(item: MarkdownBlock, width: int): seq[Line] {.closure.}
     blocks*: seq[MarkdownBlock]
     committedBlockCount*: int
+    sealedItems, sealedGroups: int
     tail: string
     total: int
     streaming: bool
@@ -112,11 +115,14 @@ proc inlineSpans(md: Markdown, text: string, base: Style, depth: int): seq[Span]
         i += n
         continue
       let delimiter = text[i..<i+n]
+      if md.streaming and ch == '\x60' and i+n == text.len:
+        break
       var close = text.find(delimiter,i+n)
       if n == 1 and ch in {'*','_'}:
         while close >= 0 and close+1 < text.len and text[close+1] == ch:
           close = text.find(delimiter, close+2)
-      if close > i+n and ch == '$' and close+1 < text.len and text[close+1] in Digits:
+      if ch == '$' and ((close > i+n and close+1 < text.len and text[close+1] in Digits) or
+          (md.streaming and (close < 0 or close+n == text.len))):
         plain.add delimiter
         i += n
         continue
@@ -170,7 +176,8 @@ func tableSeparator(line: string): bool =
   true
 
 proc parseTail(md: var Markdown, final: bool) =
-  md.blocks.setLen(md.committedBlockCount)
+  let previousSeal = md.sealedItems
+  md.blocks.setLen(previousSeal)
   var start = 0
   var pos = 0
   var fence = ""
@@ -189,6 +196,8 @@ proc parseTail(md: var Markdown, final: bool) =
     pos = stop+1
     let stripped = line.strip
     if fence != "":
+      if not final and nl < 0 and stripped.len > 0 and fence.startsWith(stripped):
+        break
       if stripped.startsWith(fence) and stripped.allCharsInSet({fence[0]}):
         fence = ""
         emit()
@@ -200,7 +209,7 @@ proc parseTail(md: var Markdown, final: bool) =
       emit()
       if nl >= 0:
         start = pos
-        md.committedBlockCount = md.blocks.len
+        md.sealedItems = md.blocks.len
       continue
     if stripped.startsWith("\x60\x60\x60") or stripped.startsWith("~~~") or (md.math and stripped == "$$"):
       emit()
@@ -211,6 +220,8 @@ proc parseTail(md: var Markdown, final: bool) =
         language: stripped[n..^1].strip, prefix: fence)
       hasItem = true
       continue
+    if not final and stripped.startsWith("[") and stripped.endsWith("]:") and pos >= md.tail.len:
+      break
     if stripped.startsWith("[") and stripped.endsWith("]:") and pos < md.tail.len:
       let next = md.tail.find('\n',pos)
       let target = md.tail[pos..<(if next == -1: md.tail.len else: next)].strip
@@ -230,12 +241,14 @@ proc parseTail(md: var Markdown, final: bool) =
         continue
     if hasItem and item.kind == MarkdownKind.Paragraph and
         (stripped.allCharsInSet({'='}) or stripped.allCharsInSet({'-'})):
+      if not final and nl < 0: break
       item.body.add "\n" & stripped
       item.kind = MarkdownKind.Heading
       item.level = if stripped[0] == '=': 1 else: 2
       emit()
       continue
     if hasItem and item.kind == MarkdownKind.Paragraph and '|' in item.body and line.tableSeparator:
+      if not final and nl < 0: break
       item.kind = MarkdownKind.Table
       item.prefix = line
       continue
@@ -258,9 +271,12 @@ proc parseTail(md: var Markdown, final: bool) =
       emit()
       var body = stripped[1..^1]
       if body.startsWith(" "): body = body[1..^1]
-      if md.blocks.len > md.committedBlockCount and md.blocks[^1].kind == MarkdownKind.Quote:
+      if md.blocks.len > md.sealedItems and md.blocks[^1].kind == MarkdownKind.Quote:
         md.blocks[^1].body.add "\n" & body
       else: md.blocks.add MarkdownBlock(kind: MarkdownKind.Quote, prefix: "│ ",body: body)
+    elif line.startsWith("  ") and md.blocks.len > md.sealedItems and
+        md.blocks[^1].kind == MarkdownKind.Item and not hasItem:
+      md.blocks[^1].body.add "\n" & stripped
     elif line.startsWith("    ") and not hasItem:
       md.blocks.add MarkdownBlock(kind: MarkdownKind.Code,body: line[4..^1])
     else:
@@ -268,11 +284,24 @@ proc parseTail(md: var Markdown, final: bool) =
       if hasItem: item.body.add '\n'
       item.body.add stripped
       hasItem = true
+  # A trailing line containing a pipe can still turn into a table. Show only
+  # its unambiguous leading text until the separator line is complete.
+  if not final and hasItem and item.kind == MarkdownKind.Paragraph and
+      '\n' notin item.body and '|' in item.body:
+    item.body.setLen(item.body.find('|'))
+    if item.body.len == 0: hasItem = false
   emit()
   if final:
-    md.committedBlockCount = md.blocks.len
+    md.sealedItems = md.blocks.len
     md.tail = ""
   elif start > 0: md.tail = md.tail[start..^1]
+  for i in previousSeal..<md.sealedItems:
+    let kind = md.blocks[i].kind
+    if i == 0 or kind notin {MarkdownKind.Item, MarkdownKind.Quote} or md.blocks[i-1].kind != kind:
+      inc md.sealedGroups
+  # A list may still receive an indented continuation after a blank line.
+  let openList = not final and md.sealedItems > 0 and md.blocks[md.sealedItems-1].kind == MarkdownKind.Item
+  md.committedBlockCount = max(md.committedBlockCount,md.sealedGroups-ord(openList))
 
 proc initMarkdown*(source = "", streaming = false, math = false): Markdown =
   if source.len > MarkdownLimit: raise newException(ValueError, "Markdown exceeds 64 MiB")
@@ -393,18 +422,32 @@ proc wrapCode*(line: string, width: int): seq[string] =
     while first < bounds.len and bounds[first].b < finish: inc first
   if line.len == 0: result.add ""
 
-proc layout(md: Markdown, width, depth: int): seq[Line] =
+type BlockRows* = tuple[first,last: int] ## Half-open visual row range.
+
+proc layout(md: Markdown, width, depth: int, ranges: ptr seq[BlockRows] = nil): seq[Line] =
   ## Lay out a document at the supplied width. Custom renderers may return no rows to defer.
   if width <= 0: return
   var previous = MarkdownKind.Blank
   var orderedWidth = 0
-  for item in md.blocks:
-    if item.kind == MarkdownKind.Item and item.prefix[0] in Digits:
-      orderedWidth = max(orderedWidth,item.prefix.len)
-  for item in md.blocks:
+  for idx,item in md.blocks:
+    if item.kind == MarkdownKind.Item and previous != MarkdownKind.Item:
+      orderedWidth = 0
+      var j = idx
+      while j < md.blocks.len and md.blocks[j].kind == MarkdownKind.Item:
+        let marker = md.blocks[j].prefix
+        if marker[0] in Digits:
+          orderedWidth = max(orderedWidth,marker.len)
+          if md.streaming and j == md.blocks.high and md.tail.endsWith("\n"):
+            # Reserve space for the next marker before it grows another digit.
+            let number = parseInt(marker[0..^3])
+            orderedWidth = max(orderedWidth,($(number+1)).len+2)
+        inc j
+    let group = previous == item.kind and item.kind in {MarkdownKind.Item,MarkdownKind.Quote}
+    if not group:
+      if ranges != nil and ranges[].len > 0: ranges[][^1].last = result.len
+      if result.len > 0 and (item.kind != MarkdownKind.Code or item.body.len > 0): result.add Line()
+      if ranges != nil: ranges[].add (result.len,result.len)
     if item.kind == MarkdownKind.Code and item.body.len == 0: continue
-    if result.len > 0 and not (previous == item.kind and item.kind in {MarkdownKind.Item,MarkdownKind.Quote}):
-      result.add Line()
     previous = item.kind
     if md.renderBlock != nil:
       let custom = md.renderBlock(item,width)
@@ -425,6 +468,7 @@ proc layout(md: Markdown, width, depth: int): seq[Line] =
       if item.kind == MarkdownKind.Code and md.highlighter != nil:
         var source = initCode(body,item.language,md.highlighter)
         source.wrap = CodeWrap.Word
+        if md.concealCode: source.conceal = md.codeReplacements
         for row in source.lines(width):
           var styled = row
           styled.style = style.patch(md.codeStyle)
@@ -458,6 +502,8 @@ proc layout(md: Markdown, width, depth: int): seq[Line] =
         nested.conceal = md.conceal
         nested.grid = md.grid
         nested.highlighter = md.highlighter
+        nested.concealCode = md.concealCode
+        nested.codeReplacements = md.codeReplacements
         nested.inlineHook = md.inlineHook
         nested.renderBlock = md.renderBlock
         for row in nested.layout(max(1,width-2),depth+1):
@@ -473,6 +519,20 @@ proc layout(md: Markdown, width, depth: int): seq[Line] =
       var line = initLine(if i == 0: prefix else: repeat(' ',indent))
       line.spans.add row.spans
       result.add line
+
+  if ranges != nil and ranges[].len > 0: ranges[][^1].last = result.len
+
+proc blockRows*(md: Markdown, width: int): seq[BlockRows] =
+  ## Measure top-level blocks, treating a list as one block.
+  discard md.layout(width,0,addr result)
+
+proc commit*[B](surface: var ScrollbackSurface, terminal: var Terminal[B], md: Markdown, width: int) =
+  ## Commit only finalized blocks. Keep the same width throughout this surface's lifetime.
+  if width < 1: return
+  var ranges: seq[BlockRows]
+  let rows = md.layout(width,0,addr ranges)
+  let count = min(md.committedBlockCount,ranges.len)
+  if count > 0: surface.commit(terminal,rows,ranges[count-1].last)
 
 proc lines*(md: Markdown, width: int): seq[Line] = md.layout(width,0)
 

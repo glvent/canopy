@@ -1,12 +1,21 @@
 # OpenTUI conformance fixtures
 
-Canopy checks five behaviors against OpenTUI's own conformance vectors. OpenTUI is MIT licensed;
+Canopy checks interaction, terminal and document behavior against OpenTUI's own conformance vectors. OpenTUI is MIT licensed;
 `licenses/opentui-MIT.txt` keeps its notice. The vectors are data from its repository,
 <https://github.com/anomalyco/opentui>, pinned to commit
-`c958ac51041445e0ba03ddfa9487d48846f948a5`. No OpenTUI code runs in Canopy or in its tests.
+`c958ac51041445e0ba03ddfa9487d48846f948a5`. Canopy tests consume checked-in JSON and require no OpenTUI checkout.
 
 | Fixture in `tests/fixtures/opentui/` | OpenTUI source | Cases | Canopy test |
 |---|---|---|---|
+| `markdown.json` | `packages/core/src/renderables/markdown.conformance.json` | 870 | `tests/content/test_markdown.nim` |
+| `markdown_tasks.json` | `packages/core/src/renderables/markdown-task-markers.conformance.json` | 7 | `tests/content/test_markdown.nim` |
+| `markdown_blocks.json` | `packages/core/src/tests/markdown-block-rows.conformance.json` | 1 | `tests/content/test_markdown.nim` |
+| `diff.json` | `packages/core/src/renderables/diff.conformance.json` | 15 | `tests/content/test_diff_table.nim` |
+| `editor_controls.json` | `packages/core/src/renderables/editor-controls.conformance.json` | 10 | `tests/content/test_editor_view.nim` |
+| `input_max_length.json` | `packages/core/src/renderables/input-max-length.conformance.json` | 14 | `tests/content/test_editor_view.nim` |
+| `qr.json` | `packages/qrcode/src/lib/qrcode.ts` | 9 | `tests/content/test_qrcode.nim` |
+| `interaction_machines.json` | `packages/core/src/tests/fixtures/interaction-machines.json` | 3 | ScrollBox and selection tests |
+| `select.json` | `packages/native/src/tests/fixtures/text-corpus.json` | 10 | Selection tests |
 | `terminal_replies.json` | `packages/native/src/tests/fixtures/terminal-replies.json` | 209 | `tests/runtime/test_protocols.nim` |
 | `stdin_parser.json` | `packages/core/src/lib/stdin-parser.conformance.json` | 663 | `tests/runtime/test_opentui_parser.nim` |
 | `paste.json` | `packages/core/src/renderables/paste.conformance.json` | 18 | `tests/interaction/test_opentui_paste.nim` |
@@ -58,10 +67,10 @@ otherwise. `themeModeOf` in `canopy/runtime/terminal/state` is that rule.
 (`packages/rust/crates/opentui/src/app/tick.rs`): the fastest rate wakes the loop at its own due
 times, and slower rates tick on the wake nearest theirs. All 14 schedules match, and the last case bounds the wakes a schedule may use.
 
-The terminal test feeds every reply stream through the incremental parser. It compares 44
-assertions for focus tracking, pixel mouse mode, synchronized output, theme updates,
-notifications and program status. Width probing and OpenTUI's terminal-specific guesses
-are outside these assertions.
+The terminal test feeds every reply stream through the incremental parser. It compares all 366
+expectations for terminal identity, modes, graphics, colors, clipboard support,
+notifications, width methods and program status. The unchanged cases ignore the
+separate default background field that Canopy records from OSC 11.
 
 The importer also converts the selection and scroll machines from
 packages/core/src/tests/fixtures/interaction-machines.json. The scroll test walks every
@@ -84,3 +93,6 @@ generate the nine complete matrices. Kanji optimization is enabled in both
 encoders. Tests also check numeric, alphanumeric and Kanji bit streams,
 ECI boundaries, Reed-Solomon codewords and maximum capacity.
 Run python3 tools/opentui/matrices.py to extract the 14 row-major RGBA presets.
+
+The Markdown block-row case checks the committed prefix and all six top-level
+row ranges. Tests also compare all 159 published frames across 110 documents.

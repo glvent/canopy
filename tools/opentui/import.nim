@@ -7,6 +7,7 @@ import std/[json, os, osproc, strutils]
 const
   PinnedCommit* = "c958ac51041445e0ba03ddfa9487d48846f948a5"
   Sources = [
+    ("packages/core/src/tests/markdown-block-rows.conformance.json", "markdown_blocks.json"),
     ("packages/core/src/renderables/editor-controls.conformance.json", "editor_controls.json"),
     ("packages/core/src/renderables/input-max-length.conformance.json", "input_max_length.json"),
     ("packages/core/src/renderables/diff.conformance.json", "diff.json"),
@@ -115,6 +116,13 @@ proc main() =
           for i in 1..<last: args.add row[i]
           edits.add %*{"kind": "opentui-edit", "name": row[0], "input": args, "expected": row[last]}
         edits
+      of "markdown_blocks.json":
+        var blocks = newJArray()
+        for row in source["rows"]:
+          blocks.add %*{"kind": "opentui-block-rows", "name": row[0],
+            "input": {"chunks": row[1], "width": row[2]},
+            "expected": {"committed": row[3], "rows": row[4]}}
+        blocks
       of "diff.json":
         var patches = newJArray()
         for row in source["rows"]:

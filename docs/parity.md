@@ -61,7 +61,7 @@ Rust adapters map to native backend capabilities. Rust ABI/integrations, experim
 
 | Feature | Coverage |
 |---|---|
-| Markdown | Streaming Markdown, task lists, tables, math, HTML5 references and OSC 8 links. Tests compare 110 final terminal frames, seven task cases and fresh parsing against streaming for 870 inputs. HTML equivalence and intermediate frames are not verified. |
+| Markdown | Streaming Markdown, task lists, tables, math, HTML5 references and OSC 8 links. Tests compare 159 terminal frames from 110 documents, seven task cases and fresh parsing against streaming for 870 inputs. HTML equivalence is unverified. |
 
 ## Syntax highlighting
 

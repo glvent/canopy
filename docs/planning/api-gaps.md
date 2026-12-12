@@ -275,8 +275,7 @@ not Ratatui compatibility claims. See [animation contracts](../animation.md) and
 ## Terminal protocols
 
 Mouse shape, notification detection, program reports and theme subscriptions extend the
-backend contract. Unsupported optional operations are ignored. OpenTUI width probing
-and terminal-specific inference are outside the shared capability checks.
+backend contract. Unsupported optional operations are ignored. The reported width method describes terminal behavior. The application still chooses how to measure text.
 
 ## Layered key sequences
 
@@ -300,7 +299,7 @@ selection is unsupported. Clipboard helpers are optional system commands.
 
 ## Markdown (roadmap 20)
 
-Tests compare 110 final terminal frames, seven task cases and fresh parsing against streaming for 870 inputs. HTML equivalence and intermediate frames are not verified.
+Tests compare 159 terminal frames from 110 documents, seven task cases and fresh parsing against streaming for 870 inputs. HTML equivalence is unverified.
 
 ## Syntax highlighting (roadmap 21)
 

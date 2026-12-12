@@ -130,7 +130,7 @@ See [interaction contracts](../interaction.md) and the [executed validation reco
 
 - [x] Extended probes, theme refresh, notification selection and pointer restoration.
 - [x] Status and resume packets, SHA-256 vectors and multiplexer framing.
-- [x] Import 209 terminal streams and verify 44 shared capability assertions.
+- [x] Import 209 terminal streams and verify 366 capability expectations.
 - [ ] Verify native platform CI and record run IDs.
 
 ## Canopy roadmap 16 — key sequences
