@@ -17,6 +17,7 @@ task bench, "Run native benchmarks":
   exec "nim c -r -d:release --path:src --out:build/benchmarks benchmarks/benchmarks.nim"
   exec "nim c -r -d:release --path:src --out:build/animation_benchmarks benchmarks/animation_benchmarks.nim"
   exec "nim c -r -d:release --path:src --out:build/interaction_benchmarks benchmarks/interaction_benchmarks.nim"
+  exec "nim c -r -d:release --path:src --out:build/content_benchmarks benchmarks/content_benchmarks.nim"
 
 task docs, "Generate API documentation into build/docs":
   # One tree rooted at src, so each module has one page and theindex.html covers all of them.

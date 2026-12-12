@@ -110,8 +110,10 @@ proc apply*(effect: Effect,buf: var Buffer,region: Rect,elapsed = DurationZero,
   let time = if reducedMotion or effect.kind notin animated: 0.0
     else: max(0.0,elapsed.inMicroseconds.float/1e6)
   var source: Buffer
+  var input = addr buf
   if effect.kind in {EffectKind.Bloom,EffectKind.ChromaticAberration,EffectKind.Distortion}:
     source = buf
+    input = addr source
   for y in area.y..<area.bottom:
     var x = buf.area.x
     while x < area.x: x += max(1,buf[x,y].cellWidth)
@@ -153,11 +155,10 @@ proc apply*(effect: Effect,buf: var Buffer,region: Rect,elapsed = DurationZero,
             let i = (int(rgb[0])*3+int(rgb[1])*6+int(rgb[2]))*ramp.high div 2550
             buf[x,y].setChar(ramp[i])
         else:
-          template input: untyped = (if source.content.len > 0: source else: buf)
           if effect.target != EffectTarget.Background:
-            buf[x,y].setFg(effect.shade(input,area,x,y,ColorChannel.Foreground,time,strength))
+            buf[x,y].setFg(effect.shade(input[],area,x,y,ColorChannel.Foreground,time,strength))
           if effect.target != EffectTarget.Foreground:
-            buf[x,y].setBg(effect.shade(input,area,x,y,ColorChannel.Background,time,strength))
+            buf[x,y].setBg(effect.shade(input[],area,x,y,ColorChannel.Background,time,strength))
       x += width
 
 proc applyMatrix*(buf: var Buffer,area: Rect,matrix: ColorMatrix,strength = 1.0,

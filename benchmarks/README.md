@@ -132,3 +132,25 @@ identical 47-line, 10,186-byte UTF-8 output.
 `nimble bench` also runs `animation_benchmarks.nim`: 1,000 active tweens and
 80×24 Unicode fade/slide/wipe/dissolve regions. Separate ARC/ORC measurements,
 checksums and timing boundaries are in [animation validation](../docs/validation/animation.md).
+
+## Content and presentation workloads
+
+Run `nim c -r -d:release --mm:orc --out:build/content_benchmarks benchmarks/content_benchmarks.nim`.
+The following measurements are from a single local run on macOS arm64 with
+Nim 2.2.10 and ORC, on 2026-12-11. They are descriptive, with no timing gate.
+The checksum was 567850.
+
+| Workload | Iterations | Mean µs |
+|---|---:|---:|
+| Layout and scroll 1,000 children | 1,000 | 0.58 |
+| Append 100 Markdown blocks and render at 60 columns | 100 | 629.39 |
+| Highlight 100 lines of Nim | 200 | 134.69 |
+| Split diff of 120 lines with one change | 100 | 428.99 |
+| Build and lay out 100 flex leaves | 1,000 | 10.52 |
+| Encode a URL with automatic QR mask selection | 100 | 58.64 |
+| Apply an invert matrix to a 100 × 30 buffer | 100 | 244.26 |
+
+An initial matrix implementation copied the entire frame when selecting the
+read buffer for each color lookup. Borrowing the buffer brought the workload
+from 213,907 µs to under 300 µs with the same checksum. Neighborhood filters
+still take one snapshot to keep results independent of traversal order.

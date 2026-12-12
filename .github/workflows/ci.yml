@@ -68,7 +68,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p build/bench-results
-          for name in benchmarks animation_benchmarks interaction_benchmarks layout_benchmark; do
+          for name in benchmarks animation_benchmarks interaction_benchmarks content_benchmarks layout_benchmark; do
             nim c -d:release --mm:orc --hints:off --path:src --nimcache:build/nimcache/$name \
               --out:build/$name benchmarks/$name.nim
             build/$name | tee build/bench-results/$name.txt
