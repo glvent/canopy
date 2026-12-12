@@ -425,3 +425,7 @@ uses the source text, omitting bullets, panel borders and soft line breaks. See
 ## Markdown
 
 Import canopy/ui/widgets/markdown and call initMarkdown(streaming = true). Append chunks, then call finish. Use lines(width) for layout and targetAt(x, y, width) for links. A blank line outside a fence commits the preceding blocks.
+
+## Syntax highlighting
+
+Import canopy/ui/widgets/code and gutter. Set code.gutter to initLineNumbers() and choose CodeWrap.Char or CodeWrap.Word. The Highlighter callback returns half-open byte ranges. Assign the same callback to Markdown.highlighter for fences.

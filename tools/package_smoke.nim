@@ -18,6 +18,12 @@ import canopy/ui/timers
 import canopy/runtime/terminal/state
 import canopy/ui/widgets/markdown
 static: doAssert declared(Markdown)
+import canopy/ui/widgets/code
+static: doAssert declared(Code)
+import canopy/ui/widgets/gutter
+static: doAssert declared(LineNumbers)
+import canopy/ext/treesitter/treesitter
+static: doAssert declared(TreeGrammar)
 import canopy/ext/smoke/smoke
 import canopy/runtime/backends/recording
 doAssert displayWidth("👩‍🔬界") == 4

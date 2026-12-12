@@ -301,3 +301,7 @@ selection is unsupported. Clipboard helpers are optional system commands.
 ## Markdown (roadmap 20)
 
 Tests compare 110 final terminal frames, seven task cases and fresh parsing against streaming for 870 inputs. HTML equivalence and intermediate frames are not verified.
+
+## Syntax highlighting (roadmap 21)
+
+The companion package under tools/grammars prepares 14 languages from pinned revisions. The query evaluator supports common equality, membership and anchored character tests. It does not implement arbitrary regular expressions or local binding analysis.

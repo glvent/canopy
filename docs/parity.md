@@ -62,3 +62,9 @@ Rust adapters map to native backend capabilities. Rust ABI/integrations, experim
 | Feature | Coverage |
 |---|---|
 | Markdown | Streaming Markdown, task lists, tables, math, HTML5 references and OSC 8 links. Tests compare 110 final terminal frames, seven task cases and fresh parsing against streaming for 870 inputs. HTML equivalence and intermediate frames are not verified. |
+
+## Syntax highlighting
+
+| Feature | Coverage |
+|---|---|
+| Syntax highlighting | Code, line number gutters, Nim, shell and JSON lexers, and an optional tree-sitter runtime. The companion package under tools/grammars prepares 14 languages from pinned revisions. The query evaluator supports common equality, membership and anchored character tests. It does not implement arbitrary regular expressions or local binding analysis. |

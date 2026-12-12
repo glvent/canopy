@@ -5,6 +5,7 @@ from std/unicode import Rune, toUTF8, runeAt, isWhiteSpace
 import ../../core/rendering/buffer
 import ../../core/text/[wrap, unicode]
 import ../../internal/markdown/entities
+import ./code
 
 type
   LinkRange* = tuple[first,last: int, url: string]
@@ -18,6 +19,7 @@ type
     conceal*, concealCode*, math*, grid*, fullWidth*: bool
     unchecked*, checked*: string
     style*, codeStyle*, linkStyle*: Style
+    highlighter*: Highlighter
     inlineHook*: proc(span: Span): Span {.closure.}
     renderBlock*: proc(item: MarkdownBlock, width: int): seq[Line] {.closure.}
     blocks*: seq[MarkdownBlock]
@@ -445,6 +447,14 @@ proc layout(md: Markdown, width, depth: int): seq[Line] =
       result.add initLine(repeat("─",width))
       continue
     of MarkdownKind.Code, MarkdownKind.Math:
+      if item.kind == MarkdownKind.Code and md.highlighter != nil:
+        var source = initCode(body,item.language,md.highlighter)
+        source.wrap = CodeWrap.Word
+        for row in source.lines(width):
+          var styled = row
+          styled.style = style.patch(md.codeStyle)
+          result.add styled
+        continue
       for row in body.split('\n'):
         for part in wrapCode(row.replace("\t","    "),width):
           result.add initLine(initSpan(part,style.patch(md.codeStyle)))
@@ -472,6 +482,7 @@ proc layout(md: Markdown, width, depth: int): seq[Line] =
         nested.style = md.style
         nested.conceal = md.conceal
         nested.grid = md.grid
+        nested.highlighter = md.highlighter
         nested.inlineHook = md.inlineHook
         nested.renderBlock = md.renderBlock
         for row in nested.layout(max(1,width-2),depth+1):

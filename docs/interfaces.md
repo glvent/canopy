@@ -74,3 +74,10 @@ Recording (Canopy extension). `RecordingTerminal[B]` holds `inner: B` and `recor
 
 ## Reference schema (reference worker)
 Checked-in JSON fixtures: versioned root with pinned dependencies and cases. Each case has `name`, `kind`, `input`, and `expected`. Rendering expected includes `area`, row-major complete cells (`symbol`, named/tagged colors, modifiers, `skip`), `cursor` nullable, and `state` when applicable. Layout expected includes segments and spacers. Unicode expected includes graphemes and width. Define exact serialization in `docs/reference.md`; reference adapter tests translate JSON explicitly, independent of runtime JSON format.
+
+## Highlighters
+
+Highlighter receives the whole source and normalized language and returns Capture
+values with UTF-8 byte offsets. Endpoints are exclusive. The most specific dotted
+scope wins overlaps. Retain a treeHighlighter closure between calls on one thread
+to reuse syntax trees on append.

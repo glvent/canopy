@@ -8,6 +8,8 @@ All notable changes to Canopy are recorded here. The format follows
 
 ### Added
 
+- Code, line number gutters, Nim, shell and JSON lexers, and an optional tree-sitter runtime.
+
 - Streaming Markdown, task lists, tables, math, HTML5 references and OSC 8 links.
 
 - Logical selection, source mapping and clipboard routing for wrapped content.

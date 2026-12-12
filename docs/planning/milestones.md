@@ -163,3 +163,8 @@ See [interaction contracts](../interaction.md) and the [executed validation reco
 
 - [x] Streaming Markdown, task lists, tables, math, HTML5 references and OSC 8 links.
 - [ ] Validate on the full CI matrix before release.
+
+## Syntax highlighting (roadmap 21)
+
+- [x] Code, line number gutters, Nim, shell and JSON lexers, and an optional tree-sitter runtime.
+- [ ] Validate on the full CI matrix before release.
