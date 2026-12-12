@@ -3,6 +3,6 @@
 ## `drawInteractive`. Re-exports the interaction layer. Not re-exported by `import canopy`. See
 ## `docs/interaction.md`.
 import ./[common, editing, textinput, textarea, form, palette, tree, dialog, checkbox, menu, select,
-  toast, splitpane]
+  toast, splitpane, scrollbox]
 export common, editing, textinput, textarea, form, palette, tree, dialog, checkbox, menu, select,
-  toast, splitpane
+  toast, splitpane, scrollbox

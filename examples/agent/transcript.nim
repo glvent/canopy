@@ -5,6 +5,7 @@
 import std/[monotimes, options, strutils, times]
 
 import canopy
+import canopy/ui/controls/scrollbox
 import canopy/ui/animation/index as animation
 import style, session
 
@@ -16,7 +17,7 @@ type
     fillFrom: int ## First column the fill covers.
   Chip* = tuple[area: Rect, prompt: string]
   Transcript* = object
-    scroll*: ScrollState ## Follows the tail while new rows arrive.
+    box*: ScrollBox ## Follows the tail while new rows arrive.
     selected*: int ## Selected entry while the transcript has focus, or -1.
     area*: Rect ## Rows area of the last render.
     chips*: seq[Chip] ## Suggestion chips on the welcome screen.
@@ -28,7 +29,7 @@ const
   gutter = "  ⎿ " ## Leads the first line of a tool's or thought's body.
   indent = "    " ## Leads the lines after it.
 
-func initTranscript*(): Transcript = Transcript(scroll: initScrollState(follow = true),
+func initTranscript*(): Transcript = Transcript(box: initScrollBox(StickyEdge.End),
   selected: -1)
 
 proc codeStyle(): Style = fg(scheme.info)
@@ -234,7 +235,7 @@ proc reveal(t: var Transcript, entry: int) =
   if entry < 0 or entry >= t.heights.len: return
   var row = if entry > 0: 1 else: 0
   for h in t.heights[0..<entry]: row += h
-  t.scroll.reveal(row, 1)
+  t.box.scroll.reveal(row, 1)
 
 func selectable(entry: Entry): bool = entry.kind in {EntryKind.Tool, EntryKind.Thinking}
 
@@ -269,7 +270,7 @@ proc anyCollapsed*(s: Session): bool =
 proc entryAt*(t: Transcript, position: Position): Option[int] =
   ## The entry whose header row is under `position`.
   if not t.area.contains(position): return
-  let hit = itemAt(t.heights, t.scroll.offset, position.y - t.area.y)
+  let hit = t.box.childAt(position)
   if hit.isSome and t.entries[hit.get.item][hit.get.row].header: some(hit.get.item)
   else: none(int)
 
@@ -321,11 +322,12 @@ proc render*(t: var Transcript, frame: var Frame, area: Rect, s: Session, focuse
   if s.entries.len == 0:
     t.entries.setLen(0)
     t.heights.setLen(0)
-    t.scroll.setExtent(0, content.height)
+    t.box.layout(content, [])
     t.renderWelcome(frame, area)
     return
-  t.scroll.setExtent(t.build(s, content.width, focused), content.height)
-  for slice in visibleSlices(t.heights, t.scroll.offset, content.height):
+  discard t.build(s, content.width, focused)
+  t.box.layout(content, t.heights)
+  for slice in t.box.visible:
     for i in 0..<slice.rows:
       let row = t.entries[slice.item][slice.skip + i]
       let y = content.y + slice.y + i
@@ -336,8 +338,8 @@ proc render*(t: var Transcript, frame: var Frame, area: Rect, s: Session, focuse
       if row.header and s.entries[slice.item].expandable and
           initRect(content.x, y, content.width, 1).hovered:
         frame.tint(initRect(content.x, y, content.width, 1), scheme.surface)
-  if t.scroll.contentLength > content.height:
-    var state = t.scroll.toScrollbarState
+  if t.box.scroll.contentLength > content.height:
+    var state = t.box.scroll.toScrollbarState
     frame.renderStatefulWidget(initScrollbar(ScrollbarOrientation.VerticalRight)
       .withThumbSymbol("│").withTrackSymbol(" ").withBeginSymbol(none(string))
       .withEndSymbol(none(string)).withThumbStyle(faintStyle()).withTrackStyle(initStyle()),

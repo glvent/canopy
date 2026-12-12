@@ -7,6 +7,7 @@ import std/[json, os, osproc, strutils]
 const
   PinnedCommit* = "c958ac51041445e0ba03ddfa9487d48846f948a5"
   Sources = [
+    ("packages/core/src/tests/fixtures/interaction-machines.json", "interaction_machines.json"),
     ("packages/native/src/tests/fixtures/terminal-replies.json", "terminal_replies.json"),
     ("packages/core/src/lib/stdin-parser.conformance.json", "stdin_parser.json"),
     ("packages/core/src/renderables/paste.conformance.json", "paste.json"),
@@ -83,7 +84,16 @@ proc main() =
   createDir(output)
   for (path, name) in Sources:
     let source = parseFile(checkout / path)
+    if name == "interaction_machines.json": source["format"] = %"State maps to [expected value, transitions]"
     let cases = case name
+      of "interaction_machines.json":
+        var machines = newJArray()
+        for name in ["scroll-top", "scroll-bottom", "selection"]:
+          let machine = source["machines"][name]
+          machines.add %*{"kind": "opentui-machine", "name": name,
+            "input": {"depth": source["depth"], "initial": machine["initial"]},
+            "expected": machine["states"]}
+        machines
       of "terminal_replies.json": replyCases(source)
       of "stdin_parser.json": parserCases(source)
       of "paste.json": pasteCases(source)

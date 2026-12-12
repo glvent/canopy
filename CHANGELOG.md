@@ -8,6 +8,8 @@ All notable changes to Canopy are recorded here. The format follows
 
 ### Added
 
+- ScrollBox with sticky edges, anchoring, wheel chaining and draggable scrollbars.
+
 - Layered key sequences, timed prefixes, shortcut hints and colon commands.
 
 - Terminal mode, cursor, Sixel, notification and termcap probes, live theme updates,

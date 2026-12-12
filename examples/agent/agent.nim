@@ -110,7 +110,7 @@ proc send(text: string, now: MonoTime, scenario = none(Scenario)) =
     notify("The agent is busy. Press Esc to stop it first.", now)
     return
   agent.submit(text, now, scenario)
-  view.scroll.scrollToEnd()
+  view.box.scroll.scrollToEnd()
   view.selected = -1
 
 # Permission dialog.
@@ -367,10 +367,7 @@ proc perform(r: EventResult, now: MonoTime) =
 proc handleTranscript(route: Route, now: MonoTime): EventResult =
   let event = route.event
   if event.kind == input.EventKind.Mouse:
-    case event.mouse.kind
-    of MouseEventKind.ScrollUp: view.scroll.scrollBy(-3); return consumed()
-    of MouseEventKind.ScrollDown: view.scroll.scrollBy(3); return consumed()
-    else: discard
+    if view.box.handleScroll(event, now, step = 3): return consumed()
     let click = event.clickPosition
     if click.isNone: return consumed(false)
     let chip = view.chipAt(click.get)
@@ -384,14 +381,11 @@ proc handleTranscript(route: Route, now: MonoTime): EventResult =
       discard agent.toggle(entry.get)
     return consumed()
   if not event.isPress: return
-  let page = max(1, view.area.height - 2)
   case event.key.code
   of KeyCode.Up: view.moveSelection(agent, -1)
   of KeyCode.Down: view.moveSelection(agent, 1)
-  of KeyCode.PageUp: view.scroll.scrollBy(-page)
-  of KeyCode.PageDown: view.scroll.scrollBy(page)
-  of KeyCode.Home: view.scroll.scrollTo(0)
-  of KeyCode.End: view.scroll.scrollToEnd()
+  of KeyCode.PageUp, KeyCode.PageDown, KeyCode.Home, KeyCode.End:
+    discard view.box.handleScroll(event, now)
   of KeyCode.Enter:
     if not agent.toggle(view.selected): return
   else:

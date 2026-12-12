@@ -454,3 +454,16 @@ removes one chord. Use pendingHints to show completions and conflicts to inspect
 An ExLine exposes a TextInputState. Render and edit it like any other input. complete uses
 the palette matcher over names and aliases. execute returns an action and whitespace-separated
 arguments or an error. nargs accepts 0, 1, ?, * and +. No shell command runs.
+
+## ScrollBox
+
+Create a ScrollBox with a StickyEdge on either axis. Each frame, pass layout the viewport,
+child heights and optional content width. Iterate visible to draw the intersecting slices
+yourself, or call render with a callback that draws each visible child in local coordinates
+through the clipped Frame. Use childAt for pointer mapping. Call anchor before a height
+change to preserve a child's screen position, or scrollChildIntoView to reveal it.
+
+Route wheel events through handleScroll from the deepest box first. A false result lets
+the parent try. Shift switches axes. For a draggable bar, pass the same rectangle to
+renderBar and handleBar, including drag and release events outside it. Call repeatBar
+on timer wakes during an arrow hold. The initial delay is 500 ms and repeats are 200 ms apart.

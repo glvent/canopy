@@ -1,0 +1,211 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "kind": "opentui-machine",
+      "name": "scroll-top",
+      "input": {
+        "depth": 4,
+        "initial": "smallTop"
+      },
+      "expected": {
+        "smallTop": [
+          "0",
+          {
+            "grow": "bigTop",
+            "top": "smallTop"
+          }
+        ],
+        "bigTop": [
+          "0",
+          {
+            "shrink": "smallTop",
+            "end": "atEnd",
+            "middle": "middle"
+          }
+        ],
+        "atEnd": [
+          "4",
+          {
+            "growAgain": "away",
+            "top": "bigTop"
+          }
+        ],
+        "away": [
+          "4",
+          {
+            "shrink": "smallAway"
+          }
+        ],
+        "smallAway": [
+          "1",
+          {
+            "top": "smallTop",
+            "grow": "bigAway"
+          }
+        ],
+        "bigAway": [
+          "1",
+          {
+            "top": "bigTop"
+          }
+        ],
+        "middle": [
+          "2",
+          {
+            "end": "atEnd",
+            "top": "bigTop"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "opentui-machine",
+      "name": "scroll-bottom",
+      "input": {
+        "depth": 4,
+        "initial": "smallEnd"
+      },
+      "expected": {
+        "smallEnd": [
+          "1",
+          {
+            "top": "noise",
+            "grow": "bigEnd",
+            "end": "smallEnd"
+          }
+        ],
+        "noise": [
+          "0",
+          {
+            "grow": "bigEnd",
+            "end": "smallEnd",
+            "top": "noise"
+          }
+        ],
+        "bigEnd": [
+          "4",
+          {
+            "shrink": "smallEnd",
+            "middle": "reader",
+            "top": "readerTop"
+          }
+        ],
+        "reader": [
+          "2",
+          {
+            "end": "bigEnd",
+            "shrink": "clamped",
+            "top": "readerTop"
+          }
+        ],
+        "clamped": [
+          "1",
+          {
+            "grow": "readerOne",
+            "top": "noise",
+            "end": "smallEnd"
+          }
+        ],
+        "readerOne": [
+          "1",
+          {
+            "end": "bigEnd",
+            "middle": "reader"
+          }
+        ],
+        "readerTop": [
+          "0",
+          {
+            "middle": "reader",
+            "end": "bigEnd"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "opentui-machine",
+      "name": "selection",
+      "input": {
+        "depth": 4,
+        "initial": "idle"
+      },
+      "expected": {
+        "idle": [
+          "/",
+          {
+            "press": "pressed",
+            "drag": "held",
+            "line": "line",
+            "clear": "idle"
+          }
+        ],
+        "pressed": [
+          "/",
+          {
+            "extend": "drag",
+            "clear": "idle"
+          }
+        ],
+        "drag": [
+          "ab/ab",
+          {
+            "release": "held",
+            "extend": "drag"
+          }
+        ],
+        "held": [
+          "ab/ab",
+          {
+            "clear": "idle",
+            "disable": "disabled",
+            "press": "pressed"
+          }
+        ],
+        "line": [
+          "abc/abc",
+          {
+            "replace": "longLine",
+            "clear": "idle",
+            "disable": "disabledLine"
+          }
+        ],
+        "longLine": [
+          "abcd/abcd",
+          {
+            "replace": "longLine"
+          }
+        ],
+        "disabled": [
+          "ab/ab",
+          {
+            "enable": "held",
+            "clear": "emptyDisabled"
+          }
+        ],
+        "disabledLine": [
+          "abc/abc",
+          {
+            "enable": "line",
+            "clear": "emptyDisabled"
+          }
+        ],
+        "emptyDisabled": [
+          "/",
+          {
+            "enable": "idle",
+            "clear": "emptyDisabled"
+          }
+        ]
+      }
+    }
+  ],
+  "format": "State maps to [expected value, transitions]",
+  "dependencies": {
+    "opentui": "c958ac51041445e0ba03ddfa9487d48846f948a5"
+  },
+  "generatedBy": {
+    "command": "nim r tools/opentui/import.nim <opentui-checkout>",
+    "source": "packages/core/src/tests/fixtures/interaction-machines.json"
+  }
+}

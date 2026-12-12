@@ -139,3 +139,9 @@ See [interaction contracts](../interaction.md) and the [executed validation reco
 - [x] Command line aliases, completion and argument counts.
 - [x] Pending hints and completion in the showcase harness.
 - [ ] Verify native platform CI and record run IDs.
+
+## Canopy roadmap 17 — scrolling
+
+- [x] Two-axis child culling, anchoring, sticky edges and nested wheel handling.
+- [x] Agent transcript migration and both OpenTUI scroll machines on both axes.
+- [ ] Verify native platform CI and record run IDs.

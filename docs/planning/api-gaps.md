@@ -282,3 +282,8 @@ and terminal-specific inference are outside the shared capability checks.
 
 The opt-in interaction layer adds timed sequences and focus-aware layers. Existing Keymap
 lookups keep their caller-supplied order. ExLine parses arguments without shell quoting.
+
+## ScrollBox
+
+ScrollBox extends ScrollState with child coordinates and input handling. Its half-cell
+bar is separate from the Ratatui-compatible Scrollbar.

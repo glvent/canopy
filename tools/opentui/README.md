@@ -62,3 +62,7 @@ The terminal test feeds every reply stream through the incremental parser. It co
 assertions for focus tracking, pixel mouse mode, synchronized output, theme updates,
 notifications and program status. Width probing and OpenTUI's terminal-specific guesses
 are outside these assertions.
+
+The importer also converts the selection and scroll machines from
+packages/core/src/tests/fixtures/interaction-machines.json. The scroll test walks every
+legal four-operation path on both axes. A range of one cell keeps following at next layout.

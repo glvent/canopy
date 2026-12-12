@@ -404,3 +404,8 @@ The showcase changes its surface colors this way. See [terminal protocols](backe
 
 On the Input page, press g to see the next key hint and g again to clear the log. Space
 then t changes the theme. See [key sequences](interaction.md#layered-key-sequences).
+
+## Scrolling a transcript
+
+See the [ScrollBox example](../examples/agent/transcript.nim) for a variable-height
+transcript that follows streamed output until the reader scrolls away.
