@@ -80,3 +80,9 @@ Rust adapters map to native backend capabilities. Rust ABI/integrations, experim
 | Feature | Coverage |
 |---|---|
 | Editor annotations | Moving extmarks, virtual text, linked and highlighted text areas, gutters and UTF-16 limits. Virtual text overlays existing cells and never changes document offsets. Replacing the full document clears extmarks. The UTF-16 limit is independent of maxGraphemes. |
+
+## Flexbox
+
+| Feature | Coverage |
+|---|---|
+| Flexbox | Flex and list layout, measured leaves, cached rectangles and z-ordered focus layers. Twenty pinned Yoga cases cover flat flex, distribution and alignment. The solver does not infer all intrinsic sizes of nested containers. Scroll overflow preserves child geometry for a caller-owned viewport. |

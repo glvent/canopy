@@ -8,6 +8,8 @@ All notable changes to Canopy are recorded here. The format follows
 
 ### Added
 
+- Flex and list layout, measured leaves, cached rectangles and z-ordered focus layers.
+
 - Moving extmarks, virtual text, linked and highlighted text areas, gutters and UTF-16 limits.
 
 - Unified and split diff views, Myers edit scripts, wrapped text grids and TSV copying.

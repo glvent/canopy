@@ -178,3 +178,8 @@ See [interaction contracts](../interaction.md) and the [executed validation reco
 
 - [x] Moving extmarks, virtual text, linked and highlighted text areas, gutters and UTF-16 limits.
 - [ ] Validate on the full CI matrix before release.
+
+## Flexbox (roadmap 24)
+
+- [x] Flex and list layout, measured leaves, cached rectangles and z-ordered focus layers.
+- [ ] Validate on the full CI matrix before release.

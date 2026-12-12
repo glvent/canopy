@@ -81,3 +81,8 @@ Highlighter receives the whole source and normalized language and returns Captur
 values with UTF-8 byte offsets. Endpoints are exclusive. The most specific dotted
 scope wins overlaps. Retain a treeHighlighter closure between calls on one thread
 to reuse syntax trees on append.
+
+A flex tree owns per-frame nodes. Layout returns one rectangle per insertion,
+including empty placeholders for hidden nodes and contents wrappers. The cache
+uses styles, geometry, child order and explicit measurement revisions. A measured
+node with no revision disables caching for that tree.

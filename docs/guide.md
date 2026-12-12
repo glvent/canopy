@@ -437,3 +437,7 @@ Use initDiff(patch) or diffTexts(before, after, split = true). Set concealed to 
 ## Editor annotations
 
 Use addExtmark on a TextAreaState editor with half-open byte offsets. Set TextArea.gutter, highlighter, language and detectLinks as needed. Pass maxUtf16 to initEditor or use setMaxUtf16 when changing it. The separate insertLiteral path preserves application-supplied controls. Paste still uses insertText.
+
+## Flexbox
+
+Create initFlexTree(root), add children by parent index and call layout(area). Node zero fills the supplied area. Use cells or percent for lengths. Pass measured(widget) to a leaf, and a revision if caching measured content. Import canopy/ui/interaction/layers for stable paint and hit order.

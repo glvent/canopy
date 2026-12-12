@@ -23,3 +23,9 @@ The parser displays the first patch. Myers bounds trace memory by rejecting edit
 Use addExtmark on a TextAreaState editor with half-open byte offsets. Set TextArea.gutter, highlighter, language and detectLinks as needed. Pass maxUtf16 to initEditor or use setMaxUtf16 when changing it. The separate insertLiteral path preserves application-supplied controls. Paste still uses insertText.
 
 Virtual text overlays existing cells and never changes document offsets. Replacing the full document clears extmarks. The UTF-16 limit is independent of maxGraphemes.
+
+## Flexbox
+
+Create initFlexTree(root), add children by parent index and call layout(area). Node zero fills the supplied area. Use cells or percent for lengths. Pass measured(widget) to a leaf, and a revision if caching measured content. Import canopy/ui/interaction/layers for stable paint and hit order.
+
+Twenty pinned Yoga cases cover flat flex, distribution and alignment. The solver does not infer all intrinsic sizes of nested containers. Scroll overflow preserves child geometry for a caller-owned viewport.

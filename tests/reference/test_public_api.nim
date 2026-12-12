@@ -13,6 +13,8 @@ static:
   doAssert not declared(TreeGrammar)
   doAssert not declared(Diff)
   doAssert not declared(TextTable)
+  doAssert not declared(FlexTree)
+  doAssert not declared(Layers)
   doAssert not declared(Input)
   doAssert not declared(InputParser)
   doAssert not declared(Animator)

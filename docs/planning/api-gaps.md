@@ -313,3 +313,7 @@ The parser displays the first patch. Myers bounds trace memory by rejecting edit
 ## Editor annotations (roadmap 23)
 
 Virtual text overlays existing cells and never changes document offsets. Replacing the full document clears extmarks. The UTF-16 limit is independent of maxGraphemes.
+
+## Flexbox (roadmap 24)
+
+Twenty pinned Yoga cases cover flat flex, distribution and alignment. The solver does not infer all intrinsic sizes of nested containers. Scroll overflow preserves child geometry for a caller-owned viewport.
