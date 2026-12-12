@@ -176,3 +176,17 @@ restoring the terminal. Close the capture after restoration. See examples/agent/
 for the order. The reader drops overflowing lines at 64 MiB and reports their count.
 Capture is process-wide. Child processes that inherit the pipe must exit or close their
 writers before stopCapture can finish. Use one capture at a time.
+
+### Width probes and terminal identity
+
+TerminalCapabilities.version retains the raw XTVERSION response. Use terminalName
+and terminalVersion for its components and widthMethod for the selected measurement
+policy. The optional widthProbeSequence writes two OSC 66 samples on row two. Use
+it only on a newly entered alternate screen with at least three rows, request a
+cursor report from the input parser and feed the replies into the same capability
+object through DA1. Normal startup never writes these samples.
+
+CANOPY_FORCE_WCWIDTH, CANOPY_FORCE_UNICODE and CANOPY_FORCE_NOZWJ override the
+reported policy. CANOPY_FORCE_EXPLICIT_WIDTH=0 disables explicit width hints.
+CANOPY_GRAPHICS=0 disables graphics inference. Direct probes and identity hints
+are separate so a later identity change can discard stale hints.

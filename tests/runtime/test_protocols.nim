@@ -88,21 +88,55 @@ suite "terminal protocols":
       let env = row["input"]["context"]{"env"}
       var caps = fromEnvironment(proc(key: string): string =
         if not env.isNil: result = env{key.replace("CANOPY_", "OPENTUI_")}.getStr)
+      let context = row["input"]["context"]
+      if context{"screen"}.getStr != "main": discard caps.widthProbeSequence()
+      let initial = caps
       var parser = initInputParser()
       parser.awaitReplies(true)
-      parser.expectCursorReport()
+      if context{"keys"}.getStr != "host": parser.expectCursorReport()
       for chunk in row["input"]["reads"]: parser.feed(unhex(chunk.getStr))
       for reply in parser.takeReplies: discard caps.applyReply(reply)
       for item in row["expected"]:
         let flag = item.getStr
+        if '=' in flag:
+          let parts = flag.split('=',1)
+          let actual = case parts[0]
+            of "width": $caps.widthMethod
+            of "name": caps.terminalName
+            of "version": caps.terminalVersion
+            of "multiplexer": caps.multiplexer
+            of "osc52": (if caps.osc52Confirmed: "supported" else: "unknown")
+            else: raise newException(ValueError,flag)
+          check actual == parts[1]
+          inc assertions
+          continue
+        if flag == "unchanged":
+          # Canopy records OSC 11 separately even when capability flags are unchanged.
+          var comparison = caps
+          comparison.background = initial.background
+          check comparison == initial
+          inc assertions
+          continue
         let actual = case flag[1..^1]
+          of "explicit_width": caps.explicitWidth
+          of "scaled_text": caps.scaledText
+          of "osc52": caps.osc52
+          of "rgb": caps.trueColor
+          of "ansi256": caps.colorDepth in {ColorDepth.TrueColor,ColorDepth.Ansi256}
+          of "sixel": caps.sixel
+          of "kitty_graphics": caps.kittyGraphics
+          of "kitty_keyboard": caps.kittyKeyboard.isSome
+          of "xtversion": caps.version.len > 0
+          of "hyperlinks": caps.hyperlinks
+          of "explicit_cursor_positioning": caps.explicitCursorPositioning
           of "sync": caps.synchronizedOutput
           of "focus_tracking": caps.focusTracking
           of "sgr_pixels": caps.sgrPixels
           of "color_scheme_updates": caps.themeUpdates
           of "notifications": caps.notification != NotificationProtocol.Disabled
           of "program_status": caps.programStatus
-          else: continue
+          else: raise newException(ValueError,flag)
         inc assertions
+        checkpoint flag
         check actual == (flag[0] == '+')
-    check assertions == 44
+    check assertions == 366
