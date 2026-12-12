@@ -44,7 +44,8 @@ suite "Canopy Agent harness":
       events.press(KeyCode.Enter)
       events.wait(20_000)
       app.step()
-      terminal.expectScreen("Allow edit?", "src/duration.nim")
+      terminal.expectScreen("Allow edit?", "src/duration.nim",
+        "- of 'h': return value * 3600", "+ of 'h': total += value * 3600")
 
       events.press(KeyCode.Enter)
       events.wait(20_000)

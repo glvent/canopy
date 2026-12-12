@@ -4,7 +4,7 @@ Drives the compiled agent binary through every UI path in a pseudo-terminal: the
 screen at full and short heights, the command palette and each of its commands, every
 scenario, permission dialogs (allow, always allow, deny, Escape) and their diff previews,
 stopping a run, the fallback reply, multi-line input, transcript navigation with keys and
-mouse, the side panel, Ctrl+O, number keys, resizing, autoplay, --record and terminal cleanup.
+mouse, the side panel, Ctrl+O, number keys, resizing, autoplay, --split, --record and terminal cleanup.
 
 POSIX only, stock python3, no packages. Usually run through the launcher, which builds first:
 
@@ -226,6 +226,7 @@ class App:
 
     def __init__(self, binary, args=(), cols=COLS, rows=ROWS):
         self.term = Terminal(cols, rows)
+        self.split = "--split" in args
         self.raw = bytearray()
         self.master, self.slave = pty.openpty()
         self.size(cols, rows)
@@ -436,7 +437,8 @@ class App:
         if restored != self.original:
             self.fail("terminal modes were not restored")
         tail = bytes(self.raw[-400:])
-        missing = [sequence for sequence in CLEANUP if sequence not in tail]
+        required = CLEANUP[1:] if self.split else CLEANUP
+        missing = [sequence for sequence in required if sequence not in tail]
         if missing:
             self.fail(f"missing cleanup sequences at exit: {missing}")
 
@@ -887,6 +889,20 @@ def autoplay(app):
     app.expect("Allow shell command?", "$ nimble test", timeout=RUN_TIMEOUT)
     app.expect("Allow", "Always allow", "Deny")
     app.quit()
+
+
+@case("--split", "--reduced-motion")
+def split_footer(app):
+    """Commit history on the main screen, then exit while a permission dialog is open."""
+    app.type("1")
+    app.expect("Allow shell command?", timeout=RUN_TIMEOUT)
+    app.quit()
+    if b"\x1b[?1049h" in app.raw or b"\x1b[?1049l" in app.raw:
+        app.fail("split view switched to the alternate screen")
+    if not re.search(rb"\x1b\[1;20r\x1b\[\d+S\x1b\[r", app.raw):
+        app.fail("split view did not scroll and reset the 20-row history region")
+    if b"Fix the failing duration test" not in app.raw:
+        app.fail("the prompt was not written to history")
 
 
 @case("--record", RECORD_PATH)

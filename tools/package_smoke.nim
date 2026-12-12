@@ -182,3 +182,19 @@ block:
   doAssert recording.stats.cellsChanged == 3
   doAssert recording.toSvg().contains(">r</text>")
   doAssert recording.toAsciicast().startsWith("{\"version\":2")
+
+# Exercise the installed opt-in content and interaction modules as a consumer.
+block:
+  doAssert newSelection().selectedText == ""
+  doAssert hostAllowed(allowRemote = true)
+  doAssert initMarkdown("**a**").measure(5) == 1
+  var source = initCode("let x = 1","nim")
+  source.gutter = initLineNumbers()
+  doAssert source.lines(30).len == 1
+  doAssert diffTexts("a","b").lines(12).len == 2
+  doAssert initTextTable(@[@["a","b"]]).lines(10).len == 3
+  doAssert encodeQr("A").modules.len == 21
+  doAssert initBigText("A").measure(8) == 5
+  var b = initBuffer(initRect(0,0,4,1))
+  initEffect(EffectKind.Invert).apply(b,b.area)
+  doAssert b[0,0].fg.kind == ColorKind.Rgb
