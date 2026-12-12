@@ -159,3 +159,20 @@ reportStatus sends an OSC 7501 ProgramStatus. Only Working and Blocked accept pr
 terminal token. Neither report passes through a multiplexer. Resume arguments are visible
 in the terminal byte stream and in recordings. Keep secrets out of them. The token itself
 is never serialized. Invalid fields raise ValueError before the first byte is written.
+
+## Split footer
+
+Pass splitFooter() as the viewport of a main-screen terminal. Its default height is 12
+rows, capped by the screen. setFooterHeight moves the live region. writeToScrollback
+queues styled lines or plain strings. A frame drains eight snapshots. Request another
+frame while pendingScrollback is positive. A ScrollbackSurface can commit a growing
+stable prefix without reprinting previous rows. Restoration drains the queue, clears
+the live rows and puts the cursor below the last committed row.
+
+The optional canopy/runtime/terminal/capture module redirects process stdout and stderr
+to one pipe. Use startCapture before terminal setup. Pass its output to both initAnsiBackend
+and initInput. Call drain while polling and submit the rows from stopCapture before
+restoring the terminal. Close the capture after restoration. See examples/agent/agent.nim
+for the order. The reader drops overflowing lines at 64 MiB and reports their count.
+Capture is process-wide. Child processes that inherit the pipe must exit or close their
+writers before stopCapture can finish. Use one capture at a time.

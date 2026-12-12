@@ -145,3 +145,9 @@ See [interaction contracts](../interaction.md) and the [executed validation reco
 - [x] Two-axis child culling, anchoring, sticky edges and nested wheel handling.
 - [x] Agent transcript migration and both OpenTUI scroll machines on both axes.
 - [ ] Verify native platform CI and record run IDs.
+
+## Canopy roadmap 18 — split footer
+
+- [x] Styled scrollback, footer resize, stable row commits and exit cleanup.
+- [x] Bounded output capture and a local Agent --split session.
+- [ ] Exercise captured standard handles on native Windows and run the CI matrix.

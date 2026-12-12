@@ -4,6 +4,7 @@ import std/[unittest, json, options]
 import canopy
 
 static:
+  doAssert not declared(OutputCapture)
   doAssert not declared(Input)
   doAssert not declared(InputParser)
   doAssert not declared(Animator)

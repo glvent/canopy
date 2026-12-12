@@ -344,3 +344,9 @@ proc render*(t: var Transcript, frame: var Frame, area: Rect, s: Session, focuse
       .withThumbSymbol("│").withTrackSymbol(" ").withBeginSymbol(none(string))
       .withEndSymbol(none(string)).withThumbStyle(faintStyle()).withTrackStyle(initStyle()),
       initRect(area.right - 1, area.y, 1, area.height), state)
+
+proc historyRows*(entry: Entry, width: int): seq[Line] =
+  ## Reuse the transcript formatter when a completed entry leaves the live footer.
+  var rows: seq[Row]
+  rows.entryRows(entry, max(1,width), false)
+  for row in rows: result.add initLine(row.spans)

@@ -409,3 +409,9 @@ then t changes the theme. See [key sequences](interaction.md#layered-key-sequenc
 
 See the [ScrollBox example](../examples/agent/transcript.nim) for a variable-height
 transcript that follows streamed output until the reader scrolls away.
+
+## Agent in scrollback
+
+Run scripts/agent.sh --split for a main-screen session. Finished entries leave the
+live footer and remain in terminal history on exit. The default fullscreen session
+keeps the whole transcript interactive. See [split footer](backends.md#split-footer).

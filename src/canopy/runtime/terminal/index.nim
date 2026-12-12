@@ -1,5 +1,5 @@
 ## Generic immediate-mode terminal. A frame commits only after successful output.
-import std/options
+import std/[options, strutils, deques]
 
 import ../../core/layout/geometry
 import ../../core/rendering/buffer
@@ -8,9 +8,14 @@ export geometry, buffer
 export types
 
 type
+  ScreenMode* {.pure.} = enum Standard, SplitFooter
+  ScrollbackSurface* = object
+    ## The stable prefix already accepted from an append-only document.
+    committedRows*: int
   ViewportKind* {.pure.} = enum Fullscreen, Fixed, Inline
   Viewport* = object
     kind*: ViewportKind
+    mode*: ScreenMode
     area*: Rect
     height*: int
   TerminalOptions* = object
@@ -59,6 +64,7 @@ type
     initialized*: bool
     hooks: seq[FrameHook]
     nextHook: int
+    snapshots: Deque[seq[Line]]
 
 var noBuffer: Buffer
 
@@ -71,6 +77,15 @@ func fullscreenViewport*(): Viewport = Viewport(kind: ViewportKind.Fullscreen)
 func fixedViewport*(area: Rect): Viewport = Viewport(kind: ViewportKind.Fixed, area: area)
 func inlineViewport*(height: int): Viewport = Viewport(
     kind: ViewportKind.Inline, height: clamp(height, 0, MaxCoordinate))
+func splitFooter*(height = 12): Viewport =
+  ## Reserve a footer on the main screen. Use an ANSI backend without alternate screen.
+  Viewport(kind: ViewportKind.Inline, mode: ScreenMode.SplitFooter,
+    height: clamp(height, 1, MaxCoordinate))
+
+func footerArea(dimensions: Size, height: int): Rect =
+  let rows = min(dimensions.height, height)
+  initRect(0, dimensions.height-rows, dimensions.width, rows)
+
 proc renderWidget*[W](frame: var Frame, widget: W, area: Rect) =
   mixin render
   render(widget, area, frame.buffer[])
@@ -156,13 +171,17 @@ proc initTerminal*[B](backend: sink B, viewport: Viewport = fullscreenViewport()
       result.viewportArea = viewport.area
       result.lastCursor = viewport.area.asPosition
     of ViewportKind.Inline:
-      let computed = inlineArea(result.backend, viewport.height,
-          result.lastSize, 0)
-      result.viewportArea = computed.area
-      result.lastCursor = computed.cursor
+      if viewport.mode == ScreenMode.SplitFooter:
+        result.viewportArea = footerArea(result.lastSize, viewport.height)
+        result.lastCursor = result.viewportArea.asPosition
+        result.invalidated = true
+      else:
+        let computed = inlineArea(result.backend, viewport.height,
+            result.lastSize, 0)
+        result.viewportArea = computed.area
+        result.lastCursor = computed.cursor
     result.previous = initBuffer(result.viewportArea)
     result.current = initBuffer(result.viewportArea)
-    result.invalidated = false
     result.initialized = true
   except:
     try: restore(result.backend)
@@ -172,11 +191,17 @@ proc initTerminal*[B](backend: sink B, viewport: Viewport = fullscreenViewport()
 proc initTerminal*[B](backend: sink B, options: TerminalOptions): Terminal[
     B] = initTerminal(backend, options.viewport)
 
+proc flushScrollback*[B](terminal: var Terminal[B], limit = 8)
+proc finishFooter[B](terminal: var Terminal[B])
+
 proc restore*[B](terminal: var Terminal[B]) =
   mixin restore
   if terminal.initialized:
-    restore(terminal.backend)
-    terminal.initialized = false
+    try:
+      if terminal.viewport.mode == ScreenMode.SplitFooter: terminal.finishFooter()
+    finally:
+      restore(terminal.backend)
+      terminal.initialized = false
 
 proc resume*[B](terminal: var Terminal[B]) =
   ## Takes the terminal back after `restore` gave it up, for a suspended process or an editor
@@ -271,6 +296,21 @@ proc resize*[B](terminal: var Terminal[B], area: Rect) =
   ## the top and the screen cleared rather than diffed against stale content.
   mixin clear, clearRegion, setCursorPosition
   terminal.invalidated = true
+  if terminal.viewport.mode == ScreenMode.SplitFooter:
+    let next = footerArea(area.asSize, terminal.viewport.height)
+    let old = terminal.viewportArea
+    mixin scrollRegionUp
+    if next.y < old.y:
+      when compiles(scrollRegionUp(terminal.backend, 0, old.y, old.y-next.y)):
+        scrollRegionUp(terminal.backend, 0, min(old.y,area.height), old.y-next.y)
+    terminal.lastSize = area.asSize
+    terminal.lastArea = area
+    terminal.setViewportArea(next)
+    if next.y > old.y:
+      setCursorPosition(terminal.backend, initPosition(0,old.y))
+      when compiles(clearRegion(terminal.backend, ClearType.AfterCursor)):
+        clearRegion(terminal.backend, ClearType.AfterCursor)
+    return
   var next = area
   var cursor = none(Position)
   if terminal.viewport.kind == ViewportKind.Inline:
@@ -339,6 +379,7 @@ proc beginFrame*[B](terminal: var Terminal[B]): Frame =
   ## loop draws into the frame and commits with `applyBufferWithCursor`.
   if not terminal.initialized: raise newException(IOError, "Terminal is not initialized")
   terminal.autoresize()
+  if terminal.snapshots.len > 0: terminal.flushScrollback()
   if terminal.dirty:
     terminal.current.reset()
     terminal.dirty = false
@@ -505,6 +546,66 @@ proc insertBefore*[B](terminal: var Terminal[B], height: int, callback: proc(
   except:
     terminal.invalidated = true
     raise
+
+proc setFooterHeight*[B](terminal: var Terminal[B], height: int) =
+  ## Grow or shrink a split footer while retaining the rows above it.
+  if terminal.viewport.mode != ScreenMode.SplitFooter:
+    raise newException(ValueError, "expected a split footer")
+  terminal.viewport.height = clamp(height, 1, MaxCoordinate)
+  terminal.resize(terminal.lastArea)
+
+proc writeToScrollback*[B](terminal: var Terminal[B], rows: openArray[Line]) =
+  ## Queue a snapshot for insertion above the footer before the next draw.
+  if terminal.viewport.mode != ScreenMode.SplitFooter:
+    raise newException(ValueError, "expected a split footer")
+  var snapshot = @rows
+  for row in snapshot.mitems:
+    while row.spans.len > 0:
+      let last = row.spans.high
+      row.spans[last].content = row.spans[last].content.strip(leading = false, chars = {' '})
+      if row.spans[last].content.len > 0: break
+      row.spans.setLen(last)
+  if snapshot.len > 0: terminal.snapshots.addLast(move(snapshot))
+
+proc writeToScrollback*[B](terminal: var Terminal[B], rows: openArray[string]) =
+  var lines: seq[Line]
+  for row in rows: lines.add initLine(row)
+  terminal.writeToScrollback(lines)
+
+proc commit*[B](surface: var ScrollbackSurface, terminal: var Terminal[B],
+    rows: openArray[Line], stableRows: int) =
+  ## Commit each stable row once. A shrinking stable prefix is a caller error.
+  if stableRows < surface.committedRows or stableRows > rows.len:
+    raise newException(ValueError, "invalid stable row count")
+  if stableRows > surface.committedRows:
+    terminal.writeToScrollback(rows.toOpenArray(surface.committedRows, stableRows-1))
+    surface.committedRows = stableRows
+
+func pendingScrollback*[B](terminal: Terminal[B]): int = terminal.snapshots.len
+
+proc flushScrollback*[B](terminal: var Terminal[B], limit = 8) =
+  ## Drain at most eight snapshots on a normal frame, keeping failed snapshots queued.
+  mixin scrollRegionUp, scrollRegionDown
+  when compiles(scrollRegionUp(terminal.backend,0,1,1)) and
+      compiles(scrollRegionDown(terminal.backend,0,1,1)):
+    if terminal.viewportArea.isEmpty: return
+    for i in 0..<min(limit,terminal.snapshots.len):
+      let rows = terminal.snapshots.peekFirst()
+      var offset = 0
+      while offset < rows.len:
+        let count = min(rows.len-offset, MaxCoordinate)
+        terminal.insertBefore(count, proc(buf: var Buffer) =
+          for y in 0..<count: buf.setLine(0, y, rows[offset+y], buf.area.width))
+        offset += count
+      discard terminal.snapshots.popFirst()
+
+proc finishFooter[B](terminal: var Terminal[B]) =
+  mixin flush, setCursorPosition
+  terminal.flushScrollback(int.high)
+  if not terminal.viewportArea.isEmpty:
+    terminal.clearViewport()
+    setCursorPosition(terminal.backend, terminal.viewportArea.asPosition)
+    flush(terminal.backend)
 
 template withTerminal*(name: untyped, backend: untyped, body: untyped) =
   block:

@@ -7,6 +7,8 @@ import canopy/ui/controls/index as controls
 import canopy/runtime/terminal/[capabilities, graphics]
 import canopy/ui/app
 import canopy/runtime/terminal/scripted
+import canopy/runtime/terminal/capture
+doAssert plainRows("ok\n") == @["ok"]
 import canopy/ui/widgets/image
 import canopy/ui/timers
 import canopy/runtime/terminal/state

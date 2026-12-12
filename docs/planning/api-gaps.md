@@ -287,3 +287,8 @@ lookups keep their caller-supplied order. ExLine parses arguments without shell 
 
 ScrollBox extends ScrollState with child coordinates and input handling. Its half-cell
 bar is separate from the Ratatui-compatible Scrollbar.
+
+## Split footer
+
+A split footer extends the inline viewport. Committed rows are no longer interactive.
+Output capture is explicit and affects the entire process.

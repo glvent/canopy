@@ -12,7 +12,7 @@
 import std/[json, os, monotimes, options, strutils, times]
 
 import canopy
-import canopy/runtime/terminal/input
+import canopy/runtime/terminal/[input, capture]
 import canopy/ui/animation/index as animation
 import canopy/ui/controls/index as controls
 import canopy/ui/app
@@ -62,6 +62,7 @@ var
   dialogTitle = ""
   dialogBody: Text
   dialogFor = -1 ## Entry the permission dialog was opened for.
+  committed = 0
   agent = initSession(getMonoTime())
   view = initTranscript()
   showSidebar = false
@@ -309,8 +310,11 @@ proc render(frame: var Frame) =
   frame.header(l.header)
   let focused = fm.isFocused(transcriptId)
   if not l.panel.isEmpty: frame.render(l.panel, agent, contextMeter.value)
-  fm.register(transcriptId, l.transcript)
-  view.render(frame, l.transcript, agent, focused)
+  if committed == 0: fm.register(transcriptId, l.transcript)
+  if committed == 0: view.render(frame, l.transcript, agent, focused)
+  elif committed < agent.entries.len:
+    var live = Session(entries: agent.entries[committed..^1])
+    view.render(frame, l.transcript, live, focused)
   frame.promptBox(l.prompt, t)
   frame.statusBar(l.status)
   let commands = initPalette(placeholder = "Search commands", theme = t)
@@ -341,6 +345,7 @@ proc perform(r: EventResult, now: MonoTime) =
   elif a == denyTool: agent.deny(now)
   elif a == cmdNew:
     agent.clear(now)
+    committed = 0
     view = initTranscript()
     fm.focus(promptId)
   elif a == cmdRun:
@@ -413,7 +418,7 @@ proc handle(event: input.Event): bool =
       r = consumed()
   if not r.consumed and route.allowsApplication:
     r = prompt.handle(route, keys)
-    if not r.consumed and route.targets(transcriptId): r = handleTranscript(route, now)
+    if committed == 0 and not r.consumed and route.targets(transcriptId): r = handleTranscript(route, now)
   if not r.consumed: r = fm.handleTraversal(route, keys)
   if not r.consumed and route.modal.isNone:
     # App shortcuts wait while a dialog or the palette is open.
@@ -446,7 +451,7 @@ proc autoplay*(now: MonoTime) =
   ## Starts the first scenario.
   send(library[0].prompt, now, some(library[0]))
 
-proc runLoop*[B, S](app: var App[B, S]) =
+proc runLoop*[B, S](app: var App[B, S], captured: OutputCapture = nil) =
   ## Runs until the user quits or input ends. `App` owns the clock and every animator advance.
   while not app.done:
     clock = app.now
@@ -455,8 +460,17 @@ proc runLoop*[B, S](app: var App[B, S]) =
       openPermission(agent.entries.high)
     if not dialog.isOpen and agent.phase != Phase.Awaiting: dialogFor = -1
     syncContext()
+    if app.terminal.viewport.mode == ScreenMode.SplitFooter:
+      if captured != nil: captured.drain(app.terminal)
+      while committed < agent.entries.len:
+        let entry = agent.entries[committed]
+        if not entry.done and entry.kind in {EntryKind.Thinking, EntryKind.Assistant, EntryKind.Tool}: break
+        app.terminal.writeToScrollback(entry.historyRows(app.terminal.viewportArea.width))
+        inc committed
+      if app.terminal.pendingScrollback > 8: timeout = 0
     discard app.drawInteractive(fm, f): # Not `frame`: a generic binds that to the spinner func.
       render(f)
+    if captured != nil: timeout = earliest(timeout, 50)
     if motion() and (agent.running or agent.entries.len == 0):
       timeout = earliest(timeout, spinnerMs)
     toasts.prune(clock)
@@ -490,8 +504,16 @@ proc run() =
   let path = recordPath()
   let recording = newRecording()
   recording.paused = path.len == 0
-  withTerminal(terminal, initRecordingTerminal(initAnsiBackend(), recording)):
-    withInput(events, initInput(capabilities = capabilities, rawMode = false)):
+  let split = "--split" in commandLineParams()
+  let viewport = if split: splitFooter() else: fullscreenViewport()
+  let captured = if split: startCapture() else: nil
+  defer:
+    if captured != nil: captured.close()
+  let output = if split: captured.output else: stdout
+  withTerminal(terminal, initRecordingTerminal(initAnsiBackend(output = output, alternateScreen = not split), recording), viewport):
+    defer:
+      if captured != nil: terminal.writeToScrollback(captured.stopCapture())
+    withInput(events, initInput(output = output, capabilities = capabilities, rawMode = false)):
       discard events.enableResizeSignal()
       var app = initApp(terminal, events, animator)
       # A kill or a closed terminal restores the screen first; SIGTSTP and SIGCONT give the
@@ -499,7 +521,7 @@ proc run() =
       discard app.handleSignals()
       if path.len > 0: app.record(recording)
       if "--autoplay" in commandLineParams(): autoplay(app.now)
-      runLoop(app)
+      runLoop(app, captured)
   # Written once the terminal is restored, after a quit; a signal that ends the process skips it.
   if path.len > 0: recording.saveRecording(path)
 
