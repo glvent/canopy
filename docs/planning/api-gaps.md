@@ -271,3 +271,9 @@ scheduling, buffer transitions, spinner frames (`frameAt`, `Spinner`, `wakeIn`),
 motion. These are Canopy extensions,
 not Ratatui compatibility claims. See [animation contracts](../animation.md) and
 [validation](../validation/animation.md).
+
+## Terminal protocols
+
+Mouse shape, notification detection, program reports and theme subscriptions extend the
+backend contract. Unsupported optional operations are ignored. OpenTUI width probing
+and terminal-specific inference are outside the shared capability checks.

@@ -20,6 +20,10 @@ type
     scrollback*: seq[seq[Cell]]
     cursorStyle*: CursorStyle
     title*, clipboard*, written*: string
+    pointer*: PointerShape
+    themeUpdates*: bool
+    transport*: Passthrough
+    notificationId: uint64
 
 proc initTestBackend*(width, height: int): TestBackend =
   TestBackend(buffer: initBuffer(initRect(0, 0, width, height)), cursorVisible: true)
@@ -144,3 +148,36 @@ proc write*(backend: var TestBackend, data: string) =
   ## Appends to `written`; the bytes are not interpreted.
   backend.written.add data
   backend.operations.add("write")
+
+proc setPointer*(backend: var TestBackend, shape: PointerShape) =
+  ## Set the mouse pointer shape.
+  backend.pointer = shape
+  backend.operations.add("setPointer")
+
+proc setThemeUpdates*(backend: var TestBackend, enabled: bool) =
+  ## Subscribe to color-scheme changes for this terminal session.
+  backend.themeUpdates = enabled
+  backend.operations.add("setThemeUpdates")
+
+proc notify*(backend: var TestBackend, protocol: NotificationProtocol, body: string, title = "") =
+  ## Send a desktop notification using the selected protocol.
+  let packet = notificationSequence(protocol, body, title, backend.notificationId+1, backend.transport)
+  if packet.len == 0: return
+  inc backend.notificationId
+  backend.written.add(packet)
+  backend.operations.add("notify")
+
+proc reportStatus*(backend: var TestBackend, status: ProgramStatus) =
+  ## Report program status directly to the terminal.
+  backend.written.add(programStatusSequence(status))
+  backend.operations.add("reportStatus")
+
+proc reportResume*(backend: var TestBackend, report: ProgramResume, token: string) =
+  ## Report a resume command directly to the terminal.
+  backend.written.add(programResumeSequence(report, token))
+  backend.operations.add("reportResume")
+
+proc writeGraphics*(backend: var TestBackend, data: string) =
+  ## Send graphics commands through the configured multiplexer.
+  backend.written.add(passthrough(data, backend.transport))
+  backend.operations.add("writeGraphics")

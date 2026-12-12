@@ -192,6 +192,13 @@ proc runLoop*[B, S](app: var App[B, S]) =
     # A wake only means the jobs worker ticked; `next` returns none and the next pass picks it up.
     let event = app.next(timeout)
     input_page.themeMode = app.terminalState.themeMode
+    if TerminalChange.Theme in app.terminalState.changed:
+      scheme = defaultThemeColors()
+      if input_page.themeMode == some(ThemeMode.Light):
+        scheme.surface = color(ColorKind.White)
+        scheme.raisedSurface = color(ColorKind.Gray)
+      scheme.muted = color(ColorKind.DarkGray)
+      setTheme(themeIndex)
     controls_page.eventTime(app.now)
     if event.isSome and not handleEvent(event.get): break
 
@@ -224,6 +231,7 @@ proc run() =
       input_page.signals = app.handleSignals()
       app.record(recorder_page.recording)
       # The answers arrive in `app.terminalState` over the next polls.
+      terminal.setThemeUpdates(true)
       app.query({TerminalQuery.Background, TerminalQuery.Theme})
       runLoop(app)
 

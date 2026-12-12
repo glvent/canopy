@@ -140,3 +140,22 @@ streams and use an 80 by 24 size fallback when no console window is available.
 Custom backends may be value types. They should implement the signatures in
 `docs/interfaces.md`, treat `bottom` as exclusive in scrolling methods, and
 raise on failed operations.
+
+## Terminal protocols
+
+Use the notification protocol from the capability reply with
+    terminal.notify(caps.notification, "Build finished", "Canopy")
+
+CANOPY_NOTIFICATION_PROTOCOL accepts osc99, osc777, osc9 or off. It overrides OSC 99
+and iTerm2 replies, which take precedence over XTVERSION and environment hints. An
+unknown terminal receives no notification. Set the ANSI backend's transport to Direct,
+Tmux or Screen to override local detection. Sink backends default to Direct.
+
+Use setPointer and setThemeUpdates for mouse shape and live scheme changes. Restoration
+resets both. App refreshes foreground and background on a scheme report.
+
+reportStatus sends an OSC 7501 ProgramStatus. Only Working and Blocked accept progress
+(0 through 100). Only Blocked accepts a kind. reportResume takes a ProgramResume and a
+terminal token. Neither report passes through a multiplexer. Resume arguments are visible
+in the terminal byte stream and in recordings. Keep secrets out of them. The token itself
+is never serialized. Invalid fields raise ValueError before the first byte is written.

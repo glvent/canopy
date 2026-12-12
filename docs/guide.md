@@ -393,3 +393,9 @@ withTerminal(terminal, initTestBackend(80, 24)):
 the terminal shows it, and `mouseEvent` and `pasteEvent` build the events the parser would.
 `poll` raises after 1000 zero-timeout polls in a row with no event due, so a loop that spins
 fails instead of hanging.
+
+## Following terminal colors
+
+Call terminal.setThemeUpdates(true) and query the background and theme through App.
+Read app.terminalState.changed after each poll, including wakes without a key event.
+The showcase changes its surface colors this way. See [terminal protocols](backends.md#terminal-protocols).

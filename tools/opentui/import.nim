@@ -7,6 +7,7 @@ import std/[json, os, osproc, strutils]
 const
   PinnedCommit* = "c958ac51041445e0ba03ddfa9487d48846f948a5"
   Sources = [
+    ("packages/native/src/tests/fixtures/terminal-replies.json", "terminal_replies.json"),
     ("packages/core/src/lib/stdin-parser.conformance.json", "stdin_parser.json"),
     ("packages/core/src/renderables/paste.conformance.json", "paste.json"),
     ("packages/core/src/theme-mode.conformance.json", "theme_mode.json"),
@@ -63,6 +64,15 @@ func tickCases(source: JsonNode): JsonNode =
   result.add %*{"kind": "opentui-animation-bound", "name": "bound", "input": source["bound"],
     "expected": {}}
 
+func replyCases(source: JsonNode): JsonNode =
+  result = newJArray()
+  for row in source["rows"]:
+    var reads = newJArray()
+    for chunk in row[1]: reads.add stepNode(chunk)
+    let context = if row.len > 3: row[3] else: newJObject()
+    result.add %*{"kind": "opentui-terminal-replies", "name": row[0],
+      "input": {"reads": reads, "context": context}, "expected": row[2]}
+
 proc main() =
   if paramCount() < 1: quit("usage: import <opentui-checkout> [output-dir]", 2)
   let checkout = paramStr(1)
@@ -74,6 +84,7 @@ proc main() =
   for (path, name) in Sources:
     let source = parseFile(checkout / path)
     let cases = case name
+      of "terminal_replies.json": replyCases(source)
       of "stdin_parser.json": parserCases(source)
       of "paste.json": pasteCases(source)
       of "theme_mode.json": themeCases(source)

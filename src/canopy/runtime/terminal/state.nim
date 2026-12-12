@@ -26,6 +26,7 @@ type
   TerminalQuery* {.pure.} = enum
     ## What `stateQuerySequence` asks for. DA1 is always sent last, so the end of the answers
     ## is known.
+    CursorColor ## OSC 12: the cursor color.
     Foreground  ## OSC 10: the default foreground color.
     Background  ## OSC 11: the default background color, which also gives the theme mode.
     AnsiColors  ## OSC 4 for colors 0..15.
@@ -38,6 +39,7 @@ type
     palette*: TerminalPalette
       ## `defaultTerminalPalette` with every color the terminal reported put in. Pass it to
       ## `setTerminalPalette` to blend against the real colors.
+    cursorColor*: Option[Rgb]
     foregroundKnown*, backgroundKnown*: bool
     ansiKnown*: set[0..15]
       ## Which `palette` entries the terminal reported.
@@ -83,14 +85,15 @@ func parseReplyColor*(text: string): Option[Rgb] =
     rgb[i] = uint8(value)
   some(rgb)
 
-func stateQuerySequence*(queries: set[TerminalQuery]): string =
+func stateQuerySequence*(queries: set[TerminalQuery], transport = Passthrough.Direct): string =
   ## The bytes that ask for `queries`, ending with DA1. Empty for no query.
   if queries == {}: return
+  if TerminalQuery.CursorColor in queries: result.add "\e]12;?\e\\"
   if TerminalQuery.Foreground in queries: result.add "\e]10;?\e\\"
   if TerminalQuery.Background in queries: result.add "\e]11;?\e\\"
   if TerminalQuery.AnsiColors in queries:
     for i in 0..15: result.add "\e]4;" & $i & ";?\e\\"
-  if TerminalQuery.Clipboard in queries: result.add "\e]52;c;?\e\\"
+  if TerminalQuery.Clipboard in queries: result.add passthrough("\e]52;c;?\e\\", transport)
   if TerminalQuery.Theme in queries: result.add "\e[?996n"
   if TerminalQuery.Features in queries:
     # Without its own DA1 and without OSC 11, which Background asks.
@@ -112,11 +115,12 @@ proc apply*(state: var TerminalState, reply: string): bool =
   ## DA1 reply, which ends a query; unknown replies change nothing.
   if reply.startsWith("\e]"):
     let fields = reply.body.split(';')
-    if fields.len >= 2 and fields[0] in ["10", "11"]:
+    if fields.len >= 2 and fields[0] in ["10", "11", "12"]:
       let color = parseReplyColor(fields[1])
       if color.isNone: return
       state.changed.incl TerminalChange.Palette
-      if fields[0] == "10":
+      if fields[0] == "12": state.cursorColor = color
+      elif fields[0] == "10":
         state.palette.fg = color.get; state.foregroundKnown = true
       else:
         state.palette.bg = color.get; state.backgroundKnown = true

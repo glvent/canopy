@@ -518,3 +518,33 @@ template withTerminal*(name: untyped, backend: untyped, viewport: untyped,
     var name {.inject.} = initTerminal(backend, viewport)
     try: body
     finally: name.restore()
+
+proc setPointer*[B](terminal: var Terminal[B], shape: PointerShape) =
+  ## Set the mouse pointer shape.
+  mixin setPointer
+  when compiles(setPointer(terminal.backend, shape)): setPointer(terminal.backend, shape)
+
+proc setThemeUpdates*[B](terminal: var Terminal[B], enabled: bool) =
+  ## Subscribe to color-scheme changes for this terminal session.
+  mixin setThemeUpdates
+  when compiles(setThemeUpdates(terminal.backend, enabled)): setThemeUpdates(terminal.backend, enabled)
+
+proc notify*[B](terminal: var Terminal[B], protocol: NotificationProtocol, body: string, title = "") =
+  ## Send a desktop notification using the selected protocol.
+  mixin notify
+  when compiles(notify(terminal.backend, protocol, body, title)): notify(terminal.backend, protocol, body, title)
+
+proc reportStatus*[B](terminal: var Terminal[B], status: ProgramStatus) =
+  ## Report program status directly to the terminal.
+  mixin reportStatus
+  when compiles(reportStatus(terminal.backend, status)): reportStatus(terminal.backend, status)
+
+proc reportResume*[B](terminal: var Terminal[B], report: ProgramResume, token: string) =
+  ## Report a resume command directly to the terminal.
+  mixin reportResume
+  when compiles(reportResume(terminal.backend, report, token)): reportResume(terminal.backend, report, token)
+
+proc writeGraphics*[B](terminal: var Terminal[B], data: string) =
+  ## Send graphics commands through the configured multiplexer.
+  mixin writeGraphics
+  when compiles(writeGraphics(terminal.backend, data)): writeGraphics(terminal.backend, data)

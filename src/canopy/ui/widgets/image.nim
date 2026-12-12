@@ -156,9 +156,11 @@ proc render*(w: Image, area: Rect, buf: var Buffer, store: var ImageStore) =
 
 proc send*[B](store: var ImageStore, terminal: var Terminal[B]) =
   ## Writes the queued uploads and placements and flushes them. Call after each draw.
-  mixin flush
+  mixin flush, writeGraphics
   if store.pending.len == 0: return
-  terminal.write(store.pending)
+  when compiles(writeGraphics(terminal.backend, store.pending)):
+    terminal.writeGraphics(store.pending)
+  else: terminal.write(store.pending)
   store.pending.setLen(0)
   flush(terminal.backend)
 

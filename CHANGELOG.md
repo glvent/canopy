@@ -8,6 +8,9 @@ All notable changes to Canopy are recorded here. The format follows
 
 ### Added
 
+- Terminal mode, cursor, Sixel, notification and termcap probes, live theme updates,
+  pointer shape, desktop notifications, OSC 7501 and 7577 reports and multiplexer passthrough.
+
 - Color math in `canopy/core/styling/colors`: `toRgb` resolves any color through a per-thread
   `TerminalPalette` (`terminalPalette`, `setTerminalPalette`, `resetTerminalPalette`), and
   `blend`, `luminance` and `contrastRatio` work on the result. `parseColor` reads `#rgb`,

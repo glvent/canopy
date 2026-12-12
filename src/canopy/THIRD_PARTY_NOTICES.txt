@@ -550,6 +550,12 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+licenses/opentui-NOTICE.md
+==========================
+Canopy uses test vectors and adapts terminal protocol behavior from OpenTUI
+(https://github.com/anomalyco/opentui, commit c958ac51041445e0ba03ddfa9487d48846f948a5).
+See opentui-MIT.txt for the license and tools/opentui/README.md for provenance.
+
 licenses/palette.txt
 ====================
 The MIT License (MIT)

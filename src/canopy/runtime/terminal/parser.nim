@@ -26,7 +26,7 @@ type
     queued: seq[Event]
     replies: seq[string]
     order: seq[bool] # one entry per undelivered output, oldest first; true for a reply
-    pasteMode, awaitingReplies: bool
+    pasteMode, awaitingReplies, queryCursorPending: bool
     cursorReports, pixelReports: int
     recovering: bool # a lone ESC just timed out, so `[<...` or `[M...` may be its mouse report
     deferred: int # length of a cut-off CSI that one timeout let wait; 0 when there is none
@@ -508,9 +508,11 @@ proc step(parser: var InputParser): bool =
     pending.consume(finish+1)
     if private: parser.addReply(raw)
     else:
-      let decoded = decodeCsi(raw, parser.kittyKeyboard, parser.cursorReports > 0)
+      let decoded = decodeCsi(raw, parser.kittyKeyboard, parser.cursorReports > 0 or parser.queryCursorPending)
       if decoded.reply:
-        if final == 'R' and parser.cursorReports > 0: dec parser.cursorReports
+        if final == 'R':
+          if parser.queryCursorPending: parser.queryCursorPending = false
+          elif parser.cursorReports > 0: dec parser.cursorReports
         if final == 't' and parser.pixelReports > 0: dec parser.pixelReports
         parser.addReply(raw)
       else: emitRaw(decoded.event, raw)
@@ -558,7 +560,14 @@ proc awaitReplies*(parser: var InputParser, waiting: bool) =
   ## While waiting, DCS, APC and OSC strings are framed as replies. Turning it off decodes any
   ## unfinished string as the keys its bytes spell.
   parser.awaitingReplies = waiting
-  if not waiting: parser.parsePending()
+  if not waiting:
+    parser.queryCursorPending = false
+    parser.parsePending()
+
+proc queryCursor*(parser: var InputParser, pending: bool) =
+  ## Expect CPR only for the duration of the current query.
+  parser.queryCursorPending = pending
+
 proc feed*(parser: var InputParser, data: openArray[byte]) =
   var text = newString(data.len); for i, b in data: text[i] = char(b)
   parser.feed(text)

@@ -7,8 +7,8 @@ import std/[options, os, monotimes, times, strutils]
 
 import ../../core/styling/[style, colordepth]
 import ../backends/ansi
-import ./input
-export colordepth
+import ./[input, protocols]
+export colordepth, protocols
 
 type
   CapabilityQuery* {.pure.} = enum
@@ -18,7 +18,20 @@ type
     KittyGraphics      ## A Kitty graphics query action, which draws nothing.
     Version            ## XTVERSION: the terminal's name and version.
     Background         ## OSC 11: the default background color.
+    Modes              ## Focus, pixel mouse, paste, Unicode and theme reports.
+    Termcap            ## XTGETTCAP Ms, RGB and Tc.
+    Cursor             ## Cursor position report.
+    SixelGeometry      ## Sixel graphics dimensions.
+    Notifications      ## OSC 99 and iTerm2 capabilities.
+    ProgramStatus      ## OSC 7501 support.
   TerminalCapabilities* = object
+    focusTracking*, sgrPixels*, bracketedPaste*, unicodeMode*, themeUpdates*: bool
+    osc52*, trueColor*, sixel*, programStatus*: bool
+    cursor*: Option[Position] ## Zero-based position.
+    sixelSize*: Option[Size]
+    notification*: NotificationProtocol
+    notificationRank: int
+    zellij: bool
     complete*: bool
       ## The terminal answered DA1, which every terminal answers after the queries before it, so
       ## an unanswered query means the feature is missing. False when the wait timed out or the
@@ -33,10 +46,34 @@ type
 
 const AllCapabilityQueries* = {CapabilityQuery.low..CapabilityQuery.high}
 
+func byTerminal(value: string): NotificationProtocol =
+  let s = value.toLowerAscii
+  for term in ["kitty", "foot"]:
+    if term in s: return NotificationProtocol.Osc99
+  for term in ["wezterm", "ghostty", "vte", "warp", "hterm", "terminology"]:
+    if term in s: return NotificationProtocol.Osc777
+  if "iterm" in s or "apple_terminal" in s or "apple terminal" in s: return NotificationProtocol.Osc9
+
+proc choose(caps: var TerminalCapabilities, protocol: NotificationProtocol, rank: int) =
+  if caps.zellij and rank < 3: return
+  if rank >= caps.notificationRank:
+    caps.notification = protocol
+    caps.notificationRank = rank
+
 proc fromEnvironment*(lookup: proc(name: string): string): TerminalCapabilities =
-  ## Color depth from `detectColorDepth`; the rest stays unknown, because the environment cannot
-  ## prove support for it.
-  TerminalCapabilities(colorDepth: detectColorDepth(lookup))
+  ## Environment hints have lower priority than probes, except an explicit protocol override.
+  result.colorDepth = detectColorDepth(lookup)
+  result.zellij = lookup("ZELLIJ") != "" or lookup("ZELLIJ_PANE_ID") != ""
+  case lookup("CANOPY_NOTIFICATION_PROTOCOL").toLowerAscii
+  of "osc99", "99": result.choose(NotificationProtocol.Osc99, 4)
+  of "osc777", "777": result.choose(NotificationProtocol.Osc777, 4)
+  of "osc9", "9": result.choose(NotificationProtocol.Osc9, 4)
+  of "off", "none", "0": result.choose(NotificationProtocol.Disabled, 4)
+  else:
+    if result.zellij: return
+    result.notification = byTerminal(lookup("TERM_PROGRAM") & " " & lookup("TERM"))
+    if result.notification == NotificationProtocol.Disabled and lookup("VTE_VERSION") != "":
+      result.notification = NotificationProtocol.Osc777
 
 proc fromEnvironment*(): TerminalCapabilities =
   fromEnvironment(proc(name: string): string = getEnv(name))
@@ -49,6 +86,15 @@ func querySequence*(queries: set[CapabilityQuery]): string =
     result.add "\e_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\e\\"
   if CapabilityQuery.Version in queries: result.add "\e[>0q"
   if CapabilityQuery.Background in queries: result.add "\e]11;?\e\\"
+  if CapabilityQuery.Modes in queries:
+    for mode in [1004, 1016, 2004, 2027, 2031]: result.add "\e[?" & $mode & "$p"
+  if CapabilityQuery.Termcap in queries:
+    for code in ["4d73", "524742", "5463"]: result.add "\eP+q" & code & "\e\\"
+  if CapabilityQuery.Cursor in queries: result.add "\e[6n"
+  if CapabilityQuery.SixelGeometry in queries: result.add "\e[?2;1;0S"
+  if CapabilityQuery.Notifications in queries:
+    result.add "\e]99;i=canopy-notifications:p=?;\e\\\e]1337;Capabilities\e\\"
+  if CapabilityQuery.ProgramStatus in queries: result.add "\e]7501;?\e\\"
   result.add "\e[c"
 
 # The body of a string reply: between its introducer and its ST or BEL terminator.
@@ -70,10 +116,67 @@ func colorComponent(text: string): int =
 proc applyReply*(capabilities: var TerminalCapabilities, reply: string): bool =
   ## Records what one raw reply says. Returns true for the DA1 reply that ends a query; other
   ## and unknown replies return false.
-  if reply.startsWith("\e[?") and reply.endsWith("c"): return true
-  if reply.startsWith("\e[?2026;") and reply.endsWith("$y"):
-    # 1 and 2 are set and reset; 3 is permanently set. 0 and 4 mean unsupported or off for good.
-    capabilities.synchronizedOutput = reply[8..^3] in ["1", "2", "3"]
+  if reply.len < 3: return
+  if reply.startsWith("\e[?") and reply.endsWith("c"):
+    let fields = reply[3..^2].split(';')
+    if not reply[3..^2].allCharsInSet(Digits + {';'}): return
+    if fields.len > 1 and "4" in fields[1..^1]: capabilities.sixel = true
+    return true
+  if reply.startsWith("\e[?") and reply.endsWith("$y"):
+    let parts = reply[3..^3].split(';')
+    if parts.len != 2 or parts[1] notin ["0", "1", "2", "3", "4"]: return
+    let enabled = parts[1] in ["1", "2", "3"]
+    case parts[0]
+    of "1004": capabilities.focusTracking = enabled
+    of "1016": capabilities.sgrPixels = parts[1] == "2"
+    of "2004": capabilities.bracketedPaste = enabled
+    of "2026": capabilities.synchronizedOutput = enabled
+    of "2027": capabilities.unicodeMode = enabled
+    of "2031": capabilities.themeUpdates = enabled
+    else: discard
+  elif reply.startsWith("\eP1+r"):
+    let fields = reply.stringBody[3..^1].split('=', 1)
+    if fields.len == 2 and (fields[1].len == 0 or fields[1].len mod 2 != 0 or
+        not fields[1].allCharsInSet(HexDigits)): return
+    case fields[0].toLowerAscii
+    of "4d73": capabilities.osc52 = fields.len == 2 or capabilities.osc52
+    of "524742", "5463":
+      capabilities.trueColor = true
+      capabilities.colorDepth = ColorDepth.TrueColor
+    else: discard
+  elif reply.startsWith("\e[") and reply.endsWith("R"):
+    let parts = reply[2..^2].split(';')
+    if parts.len == 2:
+      try:
+        let y = parseInt(parts[0])
+        let x = parseInt(parts[1])
+        if x in 1..MaxCoordinate and y in 1..MaxCoordinate:
+          capabilities.cursor = some(initPosition(x-1, y-1))
+      except ValueError: discard
+  elif reply.startsWith("\e[?2;0;") and reply.endsWith("S"):
+    let parts = reply[7..^2].split(';')
+    if parts.len == 2:
+      try:
+        let w = parseInt(parts[0])
+        let h = parseInt(parts[1])
+        if w in 1..MaxCoordinate and h in 1..MaxCoordinate:
+          capabilities.sixelSize = some(initSize(w,h))
+          capabilities.sixel = true
+      except ValueError: discard
+  elif reply.startsWith("\e]99;"):
+    let data = reply.stringBody
+    if ("i=canopy-notifications" in data or "i=opentui-notifications" in data) and
+        "p=?" in data and "title" in data: capabilities.choose(NotificationProtocol.Osc99, 3)
+  elif reply.startsWith("\e]1337;Capabilities="):
+    let data = reply.stringBody[18..^1]
+    var i = 0
+    while i < data.len and data[i] in Letters + Digits:
+      let start = i
+      inc i
+      while i < data.len and data[i] in {'a'..'z'}: inc i
+      if data[start..<i] == "No": capabilities.choose(NotificationProtocol.Osc9, 2)
+  elif reply.startsWith("\e]7501;"):
+    if reply.stringBody[5..^1].split(':', 1)[0].strip == "?": capabilities.programStatus = true
   elif reply.startsWith("\e[?") and reply.endsWith("u"):
     try: capabilities.kittyKeyboard = some(parseInt(reply[3..^2]))
     except ValueError: discard
@@ -82,6 +185,12 @@ proc applyReply*(capabilities: var TerminalCapabilities, reply: string): bool =
     capabilities.kittyGraphics = body.startsWith("Gi=31;") and body.endsWith(";OK")
   elif reply.startsWith("\eP>|"):
     capabilities.version = reply.stringBody[2..^1]
+    if capabilities.version.toLowerAscii.startsWith("zellij"):
+      capabilities.zellij = true
+      if capabilities.notificationRank < 3: capabilities.notification = NotificationProtocol.Disabled
+    if capabilities.version.startsWith("tmux "): capabilities.focusTracking = true
+    let protocol = byTerminal(capabilities.version)
+    if protocol != NotificationProtocol.Disabled: capabilities.choose(protocol, 1)
   elif reply.startsWith("\e]11;"):
     let body = reply.stringBody
     var parts: seq[string]
@@ -104,6 +213,7 @@ proc queryCapabilities*(input: var Input, queries = AllCapabilityQueries,
   input.write(sequence)
   let deadline = getMonoTime() + initDuration(milliseconds = timeoutMs)
   input.parser.awaitReplies(true)
+  input.parser.queryCursor(CapabilityQuery.Cursor in queries)
   try:
     var done = false
     while not done:

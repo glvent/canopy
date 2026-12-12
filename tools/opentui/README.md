@@ -1,12 +1,13 @@
 # OpenTUI conformance fixtures
 
-Canopy checks four behaviors against OpenTUI's own conformance vectors. OpenTUI is MIT licensed;
+Canopy checks five behaviors against OpenTUI's own conformance vectors. OpenTUI is MIT licensed;
 `licenses/opentui-MIT.txt` keeps its notice. The vectors are data from its repository,
 <https://github.com/anomalyco/opentui>, pinned to commit
 `c958ac51041445e0ba03ddfa9487d48846f948a5`. No OpenTUI code runs in Canopy or in its tests.
 
 | Fixture in `tests/fixtures/opentui/` | OpenTUI source | Cases | Canopy test |
 |---|---|---|---|
+| `terminal_replies.json` | `packages/native/src/tests/fixtures/terminal-replies.json` | 209 | `tests/runtime/test_protocols.nim` |
 | `stdin_parser.json` | `packages/core/src/lib/stdin-parser.conformance.json` | 663 | `tests/runtime/test_opentui_parser.nim` |
 | `paste.json` | `packages/core/src/renderables/paste.conformance.json` | 18 | `tests/interaction/test_opentui_paste.nim` |
 | `theme_mode.json` | `packages/core/src/theme-mode.conformance.json` | 11 | `tests/runtime/test_terminal_state.nim` |
@@ -56,3 +57,8 @@ otherwise. `themeModeOf` in `canopy/runtime/terminal/state` is that rule.
 `Ticks` in `canopy/ui/timers` follows OpenTUI's `onAnimationTick` scheduler
 (`packages/rust/crates/opentui/src/app/tick.rs`): the fastest rate wakes the loop at its own due
 times, and slower rates tick on the wake nearest theirs. All 14 schedules match, and the last case bounds the wakes a schedule may use.
+
+The terminal test feeds every reply stream through the incremental parser. It compares 44
+assertions for focus tracking, pixel mouse mode, synchronized output, theme updates,
+notifications and program status. Width probing and OpenTUI's terminal-specific guesses
+are outside these assertions.

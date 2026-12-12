@@ -155,9 +155,14 @@ proc query*[B, S](app: var App[B, S], queries = AllTerminalQueries) =
   ## that lacks it, such as `ScriptedInput`, nothing is written. An empty set asks nothing.
   mixin write
   if queries == {}: return
-  when compiles(write(app.eventsRef[], "")): write(app.eventsRef[], stateQuerySequence(queries))
+  when compiles(write(app.eventsRef[], "")):
+    when compiles(app.terminalRef[].backend.transport):
+      write(app.eventsRef[], stateQuerySequence(queries, app.terminalRef[].backend.transport))
+    else: write(app.eventsRef[], stateQuerySequence(queries))
   when compiles(app.eventsRef[].parser.awaitReplies(true)):
     app.eventsRef[].parser.awaitReplies(true)
+    when compiles(app.eventsRef[].parser.queryCursor(true)):
+      if TerminalQuery.Features in queries: app.eventsRef[].parser.queryCursor(true)
   inc app.queries
   app.queryDeadline = app.now + initDuration(milliseconds = QueryTimeoutMs)
 
@@ -202,6 +207,8 @@ proc settle[B, S](app: var App[B, S]) =
   when compiles(takeReplies(app.eventsRef[])):
     for reply in takeReplies(app.eventsRef[]):
       if app.terminalState.apply(reply) and app.queries > 0: dec app.queries
+      if reply in ["\e[?997;1n", "\e[?997;2n"]:
+        app.query({TerminalQuery.Foreground, TerminalQuery.Background})
   if app.queries > 0 and app.now >= app.queryDeadline: app.queries = 0
   when compiles(app.eventsRef[].parser.awaitReplies(false)):
     if app.queries == 0 and app.eventsRef[].parser.awaitingReplies:

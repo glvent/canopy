@@ -26,7 +26,9 @@ type AnsiBackend* = object
   cursor*: Position
   cursorKnown: bool
   synchronizedActive: bool
-  cursorStyleSet, titlePushed: bool
+  cursorStyleSet, titlePushed, pointerSet, themeUpdates: bool
+  transport*: Passthrough
+  notificationId: uint64
   platformState: PlatformTerminalState
 
 const
@@ -71,7 +73,7 @@ proc initAnsiBackend*(output: File = stdout, input: File = stdin, alternateScree
   ## default because some terminals read `4:3` as plain SGR 4 and 3 and show italics.
   AnsiBackend(output: output, input: input, alternateScreen: alternateScreen, rawMode: rawMode,
     colorDepth: colorDepth, synchronizedOutput: synchronizedOutput, hyperlinks: hyperlinks,
-    underlineStyles: underlineStyles, cursorVisible: true)
+    underlineStyles: underlineStyles, cursorVisible: true, transport: detectPassthrough())
 
 proc initAnsiBackend*(sink: OutputSink, size: Size, alternateScreen = true,
     colorDepth = ColorDepth.TrueColor, synchronizedOutput = true, hyperlinks = true,
@@ -113,6 +115,8 @@ proc restore*(backend: var AnsiBackend) =
     if backend.synchronizedActive:
       backend.put(EndSynchronizedUpdate); backend.synchronizedActive = false
     backend.put("\e[0m\e[?25h")
+    if backend.themeUpdates: backend.put("\e[?2031l"); backend.themeUpdates = false
+    if backend.pointerSet: backend.put(pointerSequence(PointerShape.Default)); backend.pointerSet = false
     if backend.cursorStyleSet: backend.put("\e[0 q"); backend.cursorStyleSet = false
     if backend.titlePushed: backend.put("\e[23;0t"); backend.titlePushed = false
     if backend.alternateScreen: backend.put("\e[?1049l")
@@ -373,8 +377,8 @@ proc setTitle*(backend: var AnsiBackend, title: string) =
 
 proc copyToClipboard*(backend: var AnsiBackend, text: string) =
   ## Puts `text` on the system clipboard with OSC 52. The terminal decides whether to allow it,
-  ## and many limit the size; nothing reports failure, and reading the clipboard is not offered.
-  backend.put("\e]52;c;" & encode(text) & "\e\\")
+  ## and many limit the size. Request a read separately with TerminalQuery.Clipboard.
+  backend.put(passthrough("\e]52;c;" & encode(text) & "\e\\", backend.transport))
 
 proc write*(backend: var AnsiBackend, data: string) =
   ## Writes raw bytes, such as Kitty graphics commands. With `synchronizedOutput` the bytes open
@@ -386,3 +390,32 @@ proc write*(backend: var AnsiBackend, data: string) =
     backend.put(BeginSynchronizedUpdate & data)
   else: backend.put(data)
   backend.cursorKnown = false
+
+proc setPointer*(backend: var AnsiBackend, shape: PointerShape) =
+  ## Set the mouse pointer shape.
+  backend.put(pointerSequence(shape))
+  backend.pointerSet = shape != PointerShape.Default
+
+proc setThemeUpdates*(backend: var AnsiBackend, enabled: bool) =
+  ## Subscribe to color-scheme changes for this terminal session.
+  backend.put(if enabled: "\e[?2031h" else: "\e[?2031l")
+  backend.themeUpdates = enabled
+
+proc notify*(backend: var AnsiBackend, protocol: NotificationProtocol, body: string, title = "") =
+  ## Send a desktop notification using the selected protocol.
+  let packet = notificationSequence(protocol, body, title, backend.notificationId+1, backend.transport)
+  if packet.len == 0: return
+  inc backend.notificationId
+  backend.put(packet)
+
+proc reportStatus*(backend: var AnsiBackend, status: ProgramStatus) =
+  ## Report program status directly to the terminal.
+  backend.put(programStatusSequence(status))
+
+proc reportResume*(backend: var AnsiBackend, report: ProgramResume, token: string) =
+  ## Report a resume command directly to the terminal.
+  backend.put(programResumeSequence(report, token))
+
+proc writeGraphics*(backend: var AnsiBackend, data: string) =
+  ## Send graphics commands through the configured multiplexer.
+  backend.write(passthrough(data, backend.transport))

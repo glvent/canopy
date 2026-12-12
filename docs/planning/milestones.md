@@ -125,3 +125,10 @@ See [interaction contracts](../interaction.md) and the [executed validation reco
 - [x] Showcase Recorder page and Canopy Agent `--record`.
 - [x] Recording overhead and export benchmarks.
 - [x] Green CI run recorded: run 48044477777 passed the 12 test jobs, the 6 ext jobs and benchmarks, and API docs run 48044477896 passed.
+
+## Canopy roadmap 15 — terminal protocols
+
+- [x] Extended probes, theme refresh, notification selection and pointer restoration.
+- [x] Status and resume packets, SHA-256 vectors and multiplexer framing.
+- [x] Import 209 terminal streams and verify 44 shared capability assertions.
+- [ ] Verify native platform CI and record run IDs.
