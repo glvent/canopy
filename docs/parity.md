@@ -92,3 +92,9 @@ Rust adapters map to native backend capabilities. Rust ABI/integrations, experim
 | Feature | Coverage |
 |---|---|
 | Small widgets | Half-cell sliders, scrolling tabs, BigText, FIGlet input and Model 2 QR generation. The FIGlet reader loads the 95 printable ASCII glyphs at full width. QR supports numeric, alphanumeric, UTF-8 byte and Shift JIS Kanji encoding with ECI. It does not implement structured append or FNC1. |
+
+## Buffer effects
+
+| Feature | Coverage |
+|---|---|
+| Buffer effects | Fourteen color matrices and still and animated effects with channel targets, masks and a shared clock. The matrix input is RGBA. Terminal colors are opaque RGB, so the output alpha is only available from transform. The animated filters are native Canopy interpretations. Numerical equivalence to every upstream filter is unverified. |

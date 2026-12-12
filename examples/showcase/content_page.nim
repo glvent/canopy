@@ -1,5 +1,7 @@
 ## The document and display widgets share a flex layout and an interactive tab strip.
-import std/monotimes
+import std/[monotimes, times]
+import canopy/ui/effects/index as effects
+import canopy/ui/animation/playback
 import canopy
 import canopy/core/layout/flex as flow
 import canopy/ui/controls/[slider, tabselect, textarea]
@@ -8,6 +10,8 @@ import common
 
 const help* = "←/→: sample · ↑/↓: level"
 var
+  start: MonoTime
+  elapsed: Duration
   tabs = initTabSelect(["Document","Changes","Editor","Display"])
   level = initSlider(100,65,10)
   editor = initTextAreaState(controlId("example-editor"),
@@ -37,7 +41,7 @@ proc render*(frame: var Frame,area: Rect) =
   layout.add(0,FlexStyle(grow: 1,direction: FlexDirection.Row,gap: 2))
   layout.add(2,FlexStyle(grow: 1))
   let side = area.width >= 76
-  layout.add(2,FlexStyle(width: cells(if side: 35 else: 0)))
+  layout.add(2,FlexStyle(width: cells(if side: 39 else: 0)))
   layout.add(0,FlexStyle(height: cells(1),direction: FlexDirection.Row))
   layout.add(5,FlexStyle(width: cells(14)))
   layout.add(5,FlexStyle(grow: 1))
@@ -67,12 +71,25 @@ proc render*(frame: var Frame,area: Rect) =
   else:
     let title = initBigText("Canopy",colors = @[accent()])
     title.render(body,frame.buffer[])
+    let strength = level.value.float/100
+    let logo = initRect(body.x,body.y,min(23,body.width),min(5,body.height))
+    initEffect(EffectKind.RainbowText,strength).apply(frame.buffer[],logo,elapsed,animator.reducedMotion)
+    let field = initRect(body.x,body.y+7,body.width,min(7,max(0,body.height-7)))
+    initEffect(EffectKind.Clouds,strength,target = EffectTarget.Background).apply(
+      frame.buffer[],field,elapsed,animator.reducedMotion)
+    if body.height > 15:
+      frame.buffer[].setStringn(body.x,body.y+15,"Rainbow text and clouds",body.width,muted())
   if side:
     let card = panel(if tabs.selected == 3: "QR · nim-lang.org" else: "Text table")
     frame.renderWidget(card,r[4])
     let inner = card.inner(r[4])
     if tabs.selected == 3:
-      qr.render(inner,frame.buffer[])
+      let width = qr.modules.len+8
+      let height = qr.measure(width)
+      if inner.height >= height:
+        qr.render(initRect(inner.x+(inner.width-width) div 2,inner.y,width,height),frame.buffer[])
+      elif inner.height > 0:
+        frame.buffer[].setStringn(inner.x,inner.y,"Resize to show the QR code",inner.width,muted())
     else:
       var grid = initTextTable(@[@["Module","Output"],@["Markdown","Styled blocks"],
         @["Diff","Split or unified"],@["Editor","Anchored marks"],@["QR","Terminal or SVG"]])
@@ -88,4 +105,8 @@ proc render*(frame: var Frame,area: Rect) =
 proc handle*(event: Event): bool =
   tabs.handle(event) or level.handle(event)
 
-proc update*(now: MonoTime, active: bool): int = -1
+proc update*(now: MonoTime, active: bool): int =
+  if not active or tabs.selected != 3: return -1
+  if start == default(MonoTime): start = now
+  elapsed = now-start
+  if animator.reducedMotion: -1 else: 50

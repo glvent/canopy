@@ -225,3 +225,28 @@ suite "showcase harness":
       runLoop(app)
       check terminal.backend.inner.clipboard == "Paragraph"
       resume = events.inputClock
+
+  test "Lab switches samples and adjusts effect strength":
+    var events = initScriptedInput(resume)
+    withTerminal(terminal, initRecordingBackend(initTestBackend(110, 34))):
+      var app = initApp(terminal, events, animator)
+      events.typeText("9")
+      events.press(KeyCode.Home)
+      for expected in ["sleepAsync","entry point","Rainbow text and clouds"]:
+        events.press(KeyCode.Right)
+        events.wait(400)
+        runLoop(app)
+        check terminal.backend.inner.buffer.findText(expected).isSome
+        app.done = false
+        events.eof = false
+      let displayed = terminal.backend.inner.buffer
+      var darkModules = 0
+      for y in 0..<displayed.area.height:
+        for x in 75..<displayed.area.width:
+          if displayed[x,y].symbol in ["█","▀","▄"]: inc darkModules
+      check darkModules > 100
+      events.press(KeyCode.Down)
+      events.wait(100)
+      runLoop(app)
+      check terminal.backend.inner.buffer.findText("70%").isSome
+      resume = events.inputClock

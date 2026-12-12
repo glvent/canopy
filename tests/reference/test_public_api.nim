@@ -19,6 +19,7 @@ static:
   doAssert not declared(BigText)
   doAssert not declared(Slider)
   doAssert not declared(TabSelect)
+  doAssert not declared(EffectKind)
   doAssert not declared(Input)
   doAssert not declared(InputParser)
   doAssert not declared(Animator)

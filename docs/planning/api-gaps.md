@@ -321,3 +321,7 @@ Twenty pinned Yoga cases cover flat flex, distribution and alignment. The solver
 ## Small widgets (roadmap 25)
 
 The FIGlet reader loads the 95 printable ASCII glyphs at full width. QR supports numeric, alphanumeric, UTF-8 byte and Shift JIS Kanji encoding with ECI. It does not implement structured append or FNC1.
+
+## Buffer effects (roadmap 26)
+
+The matrix input is RGBA. Terminal colors are opaque RGB, so the output alpha is only available from transform. The animated filters are native Canopy interpretations. Numerical equivalence to every upstream filter is unverified.

@@ -83,3 +83,4 @@ tables and Python Shift JIS lookup. Run bun tools/opentui/qr_vectors.ts to
 generate the nine complete matrices. Kanji optimization is enabled in both
 encoders. Tests also check numeric, alphanumeric and Kanji bit streams,
 ECI boundaries, Reed-Solomon codewords and maximum capacity.
+Run python3 tools/opentui/matrices.py to extract the 14 row-major RGBA presets.

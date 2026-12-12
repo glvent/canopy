@@ -188,3 +188,8 @@ See [interaction contracts](../interaction.md) and the [executed validation reco
 
 - [x] Half-cell sliders, scrolling tabs, BigText, FIGlet input and Model 2 QR generation.
 - [ ] Validate on the full CI matrix before release.
+
+## Buffer effects (roadmap 26)
+
+- [x] Fourteen color matrices and still and animated effects with channel targets, masks and a shared clock.
+- [ ] Validate on the full CI matrix before release.

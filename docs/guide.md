@@ -445,3 +445,7 @@ Create initFlexTree(root), add children by parent index and call layout(area). N
 ## Small widgets
 
 Open Lab with 9 in the showcase. Left and Right cycle the samples. Import canopy/ui/widgets/qrcode for encodeQr, halfBlocks and svg. Use BigText with the original pixelFont, jsonFont or figletFont. Slider and TabSelect are separate control imports.
+
+## Buffer effects
+
+Import canopy/ui/effects/index and apply an Effect after drawing, before frame diffing. Supply app.now minus the start time and the reduced-motion preference. The Lab display sample uses RainbowText and Clouds. The slider sets their strength.

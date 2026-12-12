@@ -40,6 +40,8 @@ import canopy/ui/controls/slider
 static: doAssert declared(Slider)
 import canopy/ui/controls/tabselect
 static: doAssert declared(TabSelect)
+import canopy/ui/effects/index
+static: doAssert declared(EffectKind)
 import canopy/ext/smoke/smoke
 import canopy/runtime/backends/recording
 doAssert displayWidth("👩‍🔬界") == 4

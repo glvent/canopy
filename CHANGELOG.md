@@ -8,6 +8,8 @@ All notable changes to Canopy are recorded here. The format follows
 
 ### Added
 
+- Fourteen color matrices and still and animated effects with channel targets, masks and a shared clock.
+
 - Half-cell sliders, scrolling tabs, BigText, FIGlet input and Model 2 QR generation.
 
 - Flex and list layout, measured leaves, cached rectangles and z-ordered focus layers.
