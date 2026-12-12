@@ -62,7 +62,7 @@ opt-in `App` in `canopy/ui/app` merges animation and application deadlines into 
 - **Unicode 17**: native grapheme segmentation and display widths, tested against every
   official grapheme case.
 - **Terminal backends** for POSIX and Windows consoles, and a `TestBackend` for deterministic
-  tests. Synchronized output, cursor shapes, window titles, OSC 52 clipboard writes, OSC 8
+  tests. Synchronized output, cursor shapes, window titles, OSC 52 clipboard requests and writes, OSC 8
   hyperlinks, curly and dotted underlines, and Kitty graphics builders are all opt-in.
 - **Input** decoding for keys, mouse, paste, focus and resize, with the Kitty keyboard
   protocol, a capability query, a `Waker` for background threads and an opt-in SIGWINCH
@@ -71,14 +71,19 @@ opt-in `App` in `canopy/ui/app` merges animation and application deadlines into 
   spinners, buffer transitions and shared reduced motion. See [animation](docs/animation.md).
 - **Interaction** (`canopy/ui/controls/index`): focus, hover, keymaps, text inputs and text
   areas with soft wrap, forms, a command palette, a tree, dialogs, checkboxes, radio groups,
-  menus, selects, split panes and toasts. See
+  menus, selects, split panes, scroll boxes, key sequences and toasts. See
   [interaction](docs/interaction.md).
+- **Documents and layout** include streaming Markdown, syntax highlighting,
+  unified and split diffs, wrapped tables, editor annotations and flex trees.
+  [Content modules](docs/content.md) also cover big text, QR codes and color effects.
+  Tree-sitter users can prepare the [companion grammars](tools/grammars/README.md)
+  and import only the languages their app uses.
 
 ## More
 
 `import canopy` provides rendering, geometry, styles, text, buffers, widgets, terminal management
-and backends. Import `canopy/runtime/terminal/input` for input. The library keeps no global state
-beyond two thread-local tables, the layout cache and the hyperlink URLs. Focused imports such as
+and backends. Import `canopy/runtime/terminal/input` for input. Layout caches, terminal palettes and hyperlink URLs are thread-local.
+Optional output capture redirects stdout and stderr for the entire process. Focused imports such as
 `canopy/core/layout/index` and `canopy/core/rendering/buffer` are supported.
 
 - Start with the [usage guide](docs/guide.md) and the [Ratatui migration guide](docs/migration.md).
@@ -89,7 +94,9 @@ beyond two thread-local tables, the layout cache and the hyperlink URLs. Focused
   style, layout, animation, input and control. `scripts/agent.sh` runs Canopy Agent, a scripted
   coding-agent harness built with Canopy, and `scripts/agent.sh test` drives it through every UI
   path in a pseudo-terminal. The showcase Recorder page and `scripts/agent.sh --record FILE`
-  record a session as an asciicast or SVG.
+  record a session as an asciicast or SVG. Use `scripts/agent.sh --split` to keep finished
+  turns in terminal scrollback. In the showcase, press **9** for the Lab and use Left
+  and Right to switch samples. A 100 × 32 terminal fits the complete QR sample.
 - `nimble test` runs the tests, `nimble examples` compiles the examples, and `nimble bench` runs
   the recorded benchmark workloads.
 - [CHANGELOG](CHANGELOG.md), [milestones](docs/planning/milestones.md),

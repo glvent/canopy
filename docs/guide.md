@@ -18,7 +18,7 @@ withTerminal(terminal, initAnsiBackend()):
 
 `event.isPress`, `event.clickPosition` and `event.wheel(area)` answer the usual questions about an event: a key press that is not a release, where the left button went down, and which way the wheel turned over an area. See [input](input.md). With the interaction layer, `fm.route(event)` also records the pointer, so `fm.hovered(id)` and `fm.hovered(area)` drive hover feedback without a global of your own; see [interaction](interaction.md). For background work, attach a `Waker` to the input: `wake(waker)` from any thread makes the loop's `poll` return a `Wake` event so it can redraw; see [waking a poll](input.md#waking-a-poll).
 
-`withTerminal` initializes the backend and restores its modes in `finally`. `withInput` does the same for event capabilities. Here the terminal owns raw mode, so input uses `rawMode=false`. Ctrl-C is a key event in raw mode; applications decide how to handle it. Examples explicitly handle exit keys. No library-owned event loop is installed (the opt-in `App` step object in `canopy/ui/app` only does one step of a loop you write), and no signal handler unless an application asks for one with `enableResizeSignal`. The library's only global state is two thread-local tables: the layout cache and the hyperlink URLs that `link` interns. Interrupt handlers that unwind through the scoped helpers get the same cleanup as exceptions.
+`withTerminal` initializes the backend and restores its modes in `finally`. `withInput` does the same for event capabilities. Here the terminal owns raw mode, so input uses `rawMode=false`. Ctrl-C is a key event in raw mode; applications decide how to handle it. Examples explicitly handle exit keys. No library-owned event loop is installed (the opt-in `App` step object in `canopy/ui/app` only does one step of a loop you write), and no signal handler unless an application asks for one with `enableResizeSignal`. Layout caches, terminal palettes and hyperlink URLs are thread-local. Optional output capture redirects stdout and stderr process-wide. Interrupt handlers that unwind through the scoped helpers get the same cleanup as exceptions.
 
 Each `draw` starts with a clean current buffer. Render the complete UI every time. Canopy sends cell differences to the backend, then applies the frame cursor and flushes output. It commits the frame only after those operations succeed. Failed output invalidates the display for a full repaint on retry; the frame count does not advance. A `CompletedFrame` reads the terminal's committed buffer in place: it shows the latest committed frame, so copy `completed.buffer` to keep one. A `Frame` contains a pointer into the terminal and must stay inside its render scope; do not retain it across draws or move the terminal while it is borrowed.
 
@@ -424,28 +424,28 @@ uses the source text, omitting bullets, panel borders and soft line breaks. See
 
 ## Markdown
 
-Import canopy/ui/widgets/markdown and call initMarkdown(streaming = true). Append chunks, then call finish. Use lines(width) for layout and targetAt(x, y, width) for links. A blank line outside a fence commits the preceding blocks.
+Import `canopy/ui/widgets/markdown` and call `initMarkdown(streaming = true)`. Append chunks, then call finish. Use `lines(width)` for layout and `targetAt(x, y, width)` for links. A blank line seals preceding blocks outside a fence. A trailing list stays pending while it can still grow.
 
 ## Syntax highlighting
 
-Import canopy/ui/widgets/code and gutter. Set code.gutter to initLineNumbers() and choose CodeWrap.Char or CodeWrap.Word. The Highlighter callback returns half-open byte ranges. Assign the same callback to Markdown.highlighter for fences.
+Import `canopy/ui/widgets/code` and gutter. Set `code.gutter` to `initLineNumbers()` and choose `CodeWrap.Char` or `CodeWrap.Word`. The Highlighter callback returns half-open byte ranges. Assign the same callback to `Markdown.highlighter` for fences.
 
 ## Diff and TextTable
 
-Use initDiff(patch) or diffTexts(before, after, split = true). Set concealed to signed row indices. Import canopy/ui/widgets/texttable for initTextTable. Set selected to a logical cell rectangle and call tsv to copy.
+Use `initDiff(patch)` or `diffTexts(before, after, split = true)`. Set concealed to signed row indices. Import `canopy/ui/widgets/texttable` for initTextTable. Set selected to a logical cell rectangle and call tsv to copy.
 
 ## Editor annotations
 
-Use addExtmark on a TextAreaState editor with half-open byte offsets. Set TextArea.gutter, highlighter, language and detectLinks as needed. Pass maxUtf16 to initEditor or use setMaxUtf16 when changing it. The separate insertLiteral path preserves application-supplied controls. Paste still uses insertText.
+Use `addExtmark` on a `TextAreaState` editor with half-open byte offsets. Set `TextArea.gutter`, highlighter, language and detectLinks as needed. Pass `maxUtf16` to initEditor or use `setMaxUtf16` when changing it. The separate `insertLiteral` path preserves application-supplied controls. Paste still uses `insertText`.
 
 ## Flexbox
 
-Create initFlexTree(root), add children by parent index and call layout(area). Node zero fills the supplied area. Use cells or percent for lengths. Pass measured(widget) to a leaf, and a revision if caching measured content. Import canopy/ui/interaction/layers for stable paint and hit order.
+Create `initFlexTree(root)`, add children by parent index and call `layout(area)`. Node zero fills the supplied area. Use cells or percent for lengths. Pass `measured(widget)` to a leaf, and a revision if caching measured content. Import `canopy/ui/interaction/layers` for stable paint and hit order.
 
 ## Small widgets
 
-Open Lab with 9 in the showcase. Left and Right cycle the samples. Import canopy/ui/widgets/qrcode for encodeQr, halfBlocks and svg. Use BigText with the original pixelFont, jsonFont or figletFont. Slider and TabSelect are separate control imports.
+Open Lab with 9 in the showcase. Left and Right cycle the samples. Import `canopy/ui/widgets/qrcode` for `encodeQr`, `halfBlocks` and svg. Use BigText with the original `pixelFont`, `jsonFont` or `figletFont`. Slider and TabSelect are separate control imports.
 
 ## Buffer effects
 
-Import canopy/ui/effects/index and apply an Effect after drawing, before frame diffing. Supply app.now minus the start time and the reduced-motion preference. The Lab display sample uses RainbowText and Clouds. The slider sets their strength.
+Import `canopy/ui/effects/index` and apply an Effect after drawing, before frame diffing. Supply `app.now` minus the start time and the reduced-motion preference. The Lab display sample uses RainbowText and Clouds. The slider sets their strength.
