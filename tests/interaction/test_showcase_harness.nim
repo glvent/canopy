@@ -208,3 +208,19 @@ suite "showcase harness":
       runLoop(app)
       check terminal.backend.inner.buffer.findText("Waiting for input").isSome
       resume = events.inputClock
+
+  test "the Text page copies notes without the bullet":
+    var events = initScriptedInput(resume)
+    withTerminal(terminal, initRecordingBackend(initTestBackend(100, 32))):
+      var app = initApp(terminal, events, animator)
+      events.typeText("3")
+      events.wait(500)
+      runLoop(app)
+      let word = terminal.backend.inner.buffer.findText("Paragraph,").get
+      app.done = false
+      events.eof = false
+      events.drag(word.x, word.y, word.x+8, word.y)
+      events.typeText("y")
+      runLoop(app)
+      check terminal.backend.inner.clipboard == "Paragraph"
+      resume = events.inputClock

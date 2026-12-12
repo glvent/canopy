@@ -7,6 +7,7 @@ import std/[json, os, osproc, strutils]
 const
   PinnedCommit* = "c958ac51041445e0ba03ddfa9487d48846f948a5"
   Sources = [
+    ("packages/native/src/tests/fixtures/text-corpus.json", "select.json"),
     ("packages/core/src/tests/fixtures/interaction-machines.json", "interaction_machines.json"),
     ("packages/native/src/tests/fixtures/terminal-replies.json", "terminal_replies.json"),
     ("packages/core/src/lib/stdin-parser.conformance.json", "stdin_parser.json"),
@@ -86,6 +87,15 @@ proc main() =
     let source = parseFile(checkout / path)
     if name == "interaction_machines.json": source["format"] = %"State maps to [expected value, transitions]"
     let cases = case name
+      of "select.json":
+        var selections = newJArray()
+        for row in source["rows"]:
+          if not row.hasKey("select"): continue
+          for pair in row["select"]:
+            selections.add %*{"kind": "opentui-select", "name": row["id"],
+              "input": {"text": row["text"], "first": pair[0], "last": pair[1]},
+              "expected": pair[2]}
+        selections
       of "interaction_machines.json":
         var machines = newJArray()
         for name in ["scroll-top", "scroll-bottom", "selection"]:

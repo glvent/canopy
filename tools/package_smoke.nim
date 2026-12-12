@@ -7,6 +7,10 @@ import canopy/ui/controls/index as controls
 import canopy/runtime/terminal/[capabilities, graphics]
 import canopy/ui/app
 import canopy/runtime/terminal/scripted
+import canopy/ui/interaction/clipboard
+static: doAssert declared(ClipboardDestination)
+import canopy/ui/interaction/selection
+static: doAssert declared(Selection)
 import canopy/runtime/terminal/capture
 doAssert plainRows("ok\n") == @["ok"]
 import canopy/ui/widgets/image

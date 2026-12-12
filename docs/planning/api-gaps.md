@@ -292,3 +292,8 @@ bar is separate from the Ratatui-compatible Scrollbar.
 
 A split footer extends the inline viewport. Committed rows are no longer interactive.
 Output capture is explicit and affects the entire process.
+
+## Selection
+
+Frame hooks map viewport cells to the source for one logical region. Cross-region
+selection is unsupported. Clipboard helpers are optional system commands.

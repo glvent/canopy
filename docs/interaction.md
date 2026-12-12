@@ -467,3 +467,20 @@ Route wheel events through handleScroll from the deepest box first. A false resu
 the parent try. Shift switches axes. For a draggable bar, pass the same rectangle to
 renderBar and handleBar, including drag and release events outside it. Call repeatBar
 on timer wakes during an arrow hold. The initial delay is 500 ms and repeats are 200 ms apart.
+
+## Logical selection
+
+Import canopy/ui/interaction/selection. Attach a newSelection to a terminal and keep
+the returned FrameHookId to detach it. Register each source during drawing with
+registerText, or supply a CellOffset map to register. Each grapheme maps its visible
+rectangle to a half-open UTF-8 byte range. Omit chrome. Register the entire source
+even when only part is visible so selectedText can include rows outside the viewport.
+Pass pointer events and app.now to handle. A single click selects a cell on release,
+a double click selects a word and a triple click trims a logical line. Ctrl-click extends
+the selection. The default highlight reverses the cells. Pass your ControlTheme's
+selection style to override it.
+
+Import canopy/ui/interaction/clipboard for copyText and pasteHost. BestAvailable tries
+a host helper then OSC 52. TerminalOnly, HostOnly and AllAvailable give explicit routing.
+Remote sessions skip host tools unless allowRemote is true. Terminal requests have no
+acknowledgment. Request terminal reads separately with TerminalQuery.Clipboard.

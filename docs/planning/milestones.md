@@ -151,3 +151,10 @@ See [interaction contracts](../interaction.md) and the [executed validation reco
 - [x] Styled scrollback, footer resize, stable row commits and exit cleanup.
 - [x] Bounded output capture and a local Agent --split session.
 - [ ] Exercise captured standard handles on native Windows and run the CI matrix.
+
+## Canopy roadmap 19 — selection
+
+- [x] Frame registration, selection gestures and logical copy across wraps and scrolling.
+- [x] Clipboard routing and a showcase copy check with TestBackend.
+- [x] OpenTUI selection machine and ten text corpus ranges.
+- [ ] Validate native clipboard helpers and the CI matrix before release.

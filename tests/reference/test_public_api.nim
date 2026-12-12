@@ -5,6 +5,8 @@ import canopy
 
 static:
   doAssert not declared(OutputCapture)
+  doAssert not declared(Selection)
+  doAssert not declared(ClipboardDestination)
   doAssert not declared(Input)
   doAssert not declared(InputParser)
   doAssert not declared(Animator)

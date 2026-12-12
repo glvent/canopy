@@ -14,6 +14,7 @@ import canopy/runtime/terminal/[input, capabilities]
 import canopy/ui/animation/index as animation
 import canopy/ui/interaction/index as interaction
 import canopy/ui/app
+import canopy/ui/interaction/selection
 import canopy/ui/widgets/image
 import common, recording
 import ../shared/kitty_corners
@@ -173,6 +174,8 @@ proc handleEvent(event: input.Event): bool =
 
 proc runLoop*[B, S](app: var App[B, S]) =
   ## Runs until the user quits or input ends. `App` owns every animator advance.
+  let selectionHook = noteSelection.attach(app.terminal)
+  defer: discard app.terminal.removeFrameHook(selectionHook)
   var shortcuts = initKeyLayer()
   shortcuts.bindKey("input", "g g", actionId("clear"))
   shortcuts.bindKey("input", "<leader> t", actionId("theme"))
@@ -207,6 +210,12 @@ proc runLoop*[B, S](app: var App[B, S]) =
       scheme.muted = color(ColorKind.DarkGray)
       setTheme(themeIndex)
     controls_page.eventTime(app.now)
+    if page == 2 and event.isSome:
+      let ev = event.get
+      if noteSelection.handle(ev, app.now): continue
+      if ev.isPress and ev.key.text == "y" and noteSelection.selectedText.len > 0:
+        app.terminal.copyToClipboard(noteSelection.selectedText)
+        continue
     discard sequence.expire(app.timers, app.fired)
     if page == 5 and event.isSome:
       let match = sequence.resolve([shortcuts], ["input"], event.get, app.timers, app.now)

@@ -66,3 +66,8 @@ are outside these assertions.
 The importer also converts the selection and scroll machines from
 packages/core/src/tests/fixtures/interaction-machines.json. The scroll test walks every
 legal four-operation path on both axes. A range of one cell keeps following at next layout.
+
+select.json extracts all ten selection checks from six of the 437 rows of
+packages/native/src/tests/fixtures/text-corpus.json. One deliberately wrong expectation
+checks the harness. Two wcwidth-only examples use Canopy's grapheme widths. The selection
+machine runs every legal depth-four path.

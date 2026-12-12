@@ -415,3 +415,9 @@ transcript that follows streamed output until the reader scrolls away.
 Run scripts/agent.sh --split for a main-screen session. Finished entries leave the
 live footer and remain in terminal history on exit. The default fullscreen session
 keeps the whole transcript interactive. See [split footer](backends.md#split-footer).
+
+## Selecting wrapped text
+
+On the showcase Text & color page, drag over the notes and press y. The OSC 52 copy
+uses the source text, omitting bullets, panel borders and soft line breaks. See
+[logical selection](interaction.md#logical-selection).

@@ -70,3 +70,7 @@ proc writeGraphics*[B](backend: var RecordingBackend[B], data: string) =
   ## Send graphics commands through the configured multiplexer.
   mixin writeGraphics
   when compiles(writeGraphics(backend.inner, data)): writeGraphics(backend.inner, data)
+
+proc copyToClipboard*[B](backend: var RecordingBackend[B], text: string) =
+  mixin copyToClipboard
+  when compiles(copyToClipboard(backend.inner, text)): copyToClipboard(backend.inner, text)
