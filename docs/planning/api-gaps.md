@@ -317,3 +317,7 @@ Virtual text overlays existing cells and never changes document offsets. Replaci
 ## Flexbox (roadmap 24)
 
 Twenty pinned Yoga cases cover flat flex, distribution and alignment. The solver does not infer all intrinsic sizes of nested containers. Scroll overflow preserves child geometry for a caller-owned viewport.
+
+## Small widgets (roadmap 25)
+
+The FIGlet reader loads the 95 printable ASCII glyphs at full width. QR supports numeric, alphanumeric, UTF-8 byte and Shift JIS Kanji encoding with ECI. It does not implement structured append or FNC1.

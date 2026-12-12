@@ -86,3 +86,9 @@ Rust adapters map to native backend capabilities. Rust ABI/integrations, experim
 | Feature | Coverage |
 |---|---|
 | Flexbox | Flex and list layout, measured leaves, cached rectangles and z-ordered focus layers. Twenty pinned Yoga cases cover flat flex, distribution and alignment. The solver does not infer all intrinsic sizes of nested containers. Scroll overflow preserves child geometry for a caller-owned viewport. |
+
+## Small widgets
+
+| Feature | Coverage |
+|---|---|
+| Small widgets | Half-cell sliders, scrolling tabs, BigText, FIGlet input and Model 2 QR generation. The FIGlet reader loads the 95 printable ASCII glyphs at full width. QR supports numeric, alphanumeric, UTF-8 byte and Shift JIS Kanji encoding with ECI. It does not implement structured append or FNC1. |

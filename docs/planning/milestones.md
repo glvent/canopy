@@ -183,3 +183,8 @@ See [interaction contracts](../interaction.md) and the [executed validation reco
 
 - [x] Flex and list layout, measured leaves, cached rectangles and z-ordered focus layers.
 - [ ] Validate on the full CI matrix before release.
+
+## Small widgets (roadmap 25)
+
+- [x] Half-cell sliders, scrolling tabs, BigText, FIGlet input and Model 2 QR generation.
+- [ ] Validate on the full CI matrix before release.

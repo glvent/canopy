@@ -77,3 +77,9 @@ license and attribution live next to the fixtures. Run python3 tools/opentui/ent
 to regenerate the HTML5 reference table from Python's standard library.
 Diff tests cover all 15 first-file and hunk-boundary vectors including five known upstream defects.
 The editor fixtures contain 10 application-control cases and 14 UTF-16 limit cases.
+
+Use python3 tools/opentui/qr_tables.py build/opentui-reference for the block
+tables and Python Shift JIS lookup. Run bun tools/opentui/qr_vectors.ts to
+generate the nine complete matrices. Kanji optimization is enabled in both
+encoders. Tests also check numeric, alphanumeric and Kanji bit streams,
+ECI boundaries, Reed-Solomon codewords and maximum capacity.

@@ -14,7 +14,8 @@ import ../../examples/showcase/[common, recording, recorder_page]
 
 const pages = [("1", "List + Scrollbar"), ("2", "Chart · line + scatter"),
   ("3", "Unicode widths"), ("4", "Outgoing canopy"), ("5", "Compile"),
-  ("6", "Event log · newest first"), ("7", "Profile"), ("8", "Cells per frame")]
+  ("6", "Event log · newest first"), ("7", "Profile"), ("8", "Cells per frame"),
+  ("9", "Release notes")]
 
 var resume = getMonoTime()
   ## Where the last test's virtual clock stopped: the shared animator cannot go back in time.

@@ -20,10 +20,10 @@ import common, recording
 import ../shared/kitty_corners
 import canopy/runtime/backends/recording as recorder
 import widgets_page, charts_page, text_page, motion_page, jobs_page, input_page, controls_page,
-  recorder_page
+  recorder_page, content_page
 
 const pageNames = ["Widgets", "Charts", "Text & color", "Motion", "Jobs", "Input", "Controls",
-  "Recorder"]
+  "Recorder", "Lab"]
 
 var
   page = 0
@@ -43,7 +43,8 @@ proc pageHelp(): string =
   of 4: jobs_page.help
   of 5: input_page.help
   of 6: controls_page.help
-  else: recorder_page.help
+  of 7: recorder_page.help
+  else: content_page.help
 
 proc renderPage(frame: var Frame, area: Rect) =
   case page
@@ -54,7 +55,8 @@ proc renderPage(frame: var Frame, area: Rect) =
   of 4: jobs_page.render(frame, area)
   of 5: input_page.render(frame, area)
   of 6: controls_page.render(frame, area)
-  else: recorder_page.render(frame, area)
+  of 7: recorder_page.render(frame, area)
+  else: content_page.render(frame, area)
 
 proc handlePage(event: input.Event): bool =
   case page
@@ -65,7 +67,8 @@ proc handlePage(event: input.Event): bool =
   of 4: jobs_page.handle(event)
   of 5: input_page.handle(event)
   of 6: controls_page.handle(event)
-  else: recorder_page.handle(event)
+  of 7: recorder_page.handle(event)
+  else: content_page.handle(event)
 
 proc updatePages(now: MonoTime): int =
   ## Every page updates, so jobs keep running in the background; the result is the soonest
@@ -73,10 +76,11 @@ proc updatePages(now: MonoTime): int =
   earliest([widgets_page.update(now, page == 0), charts_page.update(now, page == 1),
     text_page.update(now, page == 2), motion_page.update(now, page == 3),
     jobs_page.update(now, page == 4), input_page.update(now, page == 5),
-    controls_page.update(now, page == 6), recorder_page.update(now, page == 7)])
+    controls_page.update(now, page == 6), recorder_page.update(now, page == 7),
+    content_page.update(now, page == 8)])
 
 proc showcase(frame: var Frame) =
-  let global = initLine(keyHints("Tab/1-8: page · t: theme · m: motion · q: quit") &
+  let global = initLine(keyHints("Tab/1-9: page · t: theme · m: motion · q: quit") &
     @[initSpan(" ", muted())]).rightAligned()
   var local = initLine(@[initSpan(" ")] & keyHints(pageHelp()))
   if local.width > frame.area.width: local = initLine(pageHelp())
@@ -167,7 +171,7 @@ proc handleEvent(event: input.Event): bool =
   of KeyCode.BackTab: showPage(page - 1)
   else:
     case event.key.text
-    of "1", "2", "3", "4", "5", "6", "7", "8": showPage(ord(event.key.text[0]) - ord('1'))
+    of "1", "2", "3", "4", "5", "6", "7", "8", "9": showPage(ord(event.key.text[0]) - ord('1'))
     of "t": cycleTheme()
     of "m": animator.reducedMotion = not animator.reducedMotion
     else: discard

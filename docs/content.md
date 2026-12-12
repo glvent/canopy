@@ -29,3 +29,9 @@ Virtual text overlays existing cells and never changes document offsets. Replaci
 Create initFlexTree(root), add children by parent index and call layout(area). Node zero fills the supplied area. Use cells or percent for lengths. Pass measured(widget) to a leaf, and a revision if caching measured content. Import canopy/ui/interaction/layers for stable paint and hit order.
 
 Twenty pinned Yoga cases cover flat flex, distribution and alignment. The solver does not infer all intrinsic sizes of nested containers. Scroll overflow preserves child geometry for a caller-owned viewport.
+
+## Small widgets
+
+Open Lab with 9 in the showcase. Left and Right cycle the samples. Import canopy/ui/widgets/qrcode for encodeQr, halfBlocks and svg. Use BigText with the original pixelFont, jsonFont or figletFont. Slider and TabSelect are separate control imports.
+
+The FIGlet reader loads the 95 printable ASCII glyphs at full width. QR supports numeric, alphanumeric, UTF-8 byte and Shift JIS Kanji encoding with ECI. It does not implement structured append or FNC1.

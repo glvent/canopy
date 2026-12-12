@@ -8,6 +8,8 @@ All notable changes to Canopy are recorded here. The format follows
 
 ### Added
 
+- Half-cell sliders, scrolling tabs, BigText, FIGlet input and Model 2 QR generation.
+
 - Flex and list layout, measured leaves, cached rectangles and z-ordered focus layers.
 
 - Moving extmarks, virtual text, linked and highlighted text areas, gutters and UTF-16 limits.

@@ -32,6 +32,14 @@ import canopy/core/layout/flex
 static: doAssert declared(FlexTree)
 import canopy/ui/interaction/layers
 static: doAssert declared(Layers)
+import canopy/ui/widgets/qrcode
+static: doAssert declared(QrCode)
+import canopy/ui/widgets/bigtext
+static: doAssert declared(BigText)
+import canopy/ui/controls/slider
+static: doAssert declared(Slider)
+import canopy/ui/controls/tabselect
+static: doAssert declared(TabSelect)
 import canopy/ext/smoke/smoke
 import canopy/runtime/backends/recording
 doAssert displayWidth("👩‍🔬界") == 4

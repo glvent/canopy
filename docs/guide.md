@@ -441,3 +441,7 @@ Use addExtmark on a TextAreaState editor with half-open byte offsets. Set TextAr
 ## Flexbox
 
 Create initFlexTree(root), add children by parent index and call layout(area). Node zero fills the supplied area. Use cells or percent for lengths. Pass measured(widget) to a leaf, and a revision if caching measured content. Import canopy/ui/interaction/layers for stable paint and hit order.
+
+## Small widgets
+
+Open Lab with 9 in the showcase. Left and Right cycle the samples. Import canopy/ui/widgets/qrcode for encodeQr, halfBlocks and svg. Use BigText with the original pixelFont, jsonFont or figletFont. Slider and TabSelect are separate control imports.
