@@ -297,3 +297,7 @@ Output capture is explicit and affects the entire process.
 
 Frame hooks map viewport cells to the source for one logical region. Cross-region
 selection is unsupported. Clipboard helpers are optional system commands.
+
+## Markdown (roadmap 20)
+
+Tests compare 110 final terminal frames, seven task cases and fresh parsing against streaming for 870 inputs. HTML equivalence and intermediate frames are not verified.

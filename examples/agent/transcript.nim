@@ -5,6 +5,7 @@
 import std/[monotimes, options, strutils, times]
 
 import canopy
+import canopy/ui/widgets/markdown
 import canopy/ui/controls/scrollbox
 import canopy/ui/animation/index as animation
 import style, session
@@ -32,34 +33,10 @@ const
 func initTranscript*(): Transcript = Transcript(box: initScrollBox(StickyEdge.End),
   selected: -1)
 
-proc codeStyle(): Style = fg(scheme.info)
-
-# Inline markup and wrapping.
-
 proc inline(text: string, base: Style): seq[Span] =
-  ## `**bold**` and `` `code` `` spans; everything else keeps `base`.
-  var i = 0
-  var plain = ""
-  template flush() =
-    if plain.len > 0: result.add(initSpan(plain, base)); plain = ""
-  while i < text.len:
-    if text.continuesWith("**", i):
-      let close = text.find("**", i + 2)
-      if close > i + 2:
-        flush()
-        result.add(initSpan(text[i + 2..<close], base.withFg(scheme.text).bold()))
-        i = close + 2
-        continue
-    elif text[i] == '`':
-      let close = text.find('`', i + 1)
-      if close > i + 1:
-        flush()
-        result.add(initSpan(text[i + 1..<close], codeStyle()))
-        i = close + 1
-        continue
-    plain.add(text[i])
-    inc i
-  flush()
+  var md = initMarkdown()
+  md.codeStyle = fg(scheme.info)
+  md.inlineMarkdown(text, base)
 
 proc wrap(spans: seq[Span], width: int): seq[seq[Span]] =
   for row in wrappedRows(initLine(spans), initStyle(), Alignment.Left, max(1, width), trim = true):

@@ -1,0 +1,127 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "kind": "opentui-tasks",
+      "name": "conceal shows the default boxes",
+      "input": {
+        "width": 30,
+        "conceal": true,
+        "markers": null,
+        "source": "- [ ] todo\n- [x] done\n"
+      },
+      "expected": {
+        "frame": "- ☐ todo\n- ☑ done"
+      }
+    },
+    {
+      "kind": "opentui-tasks",
+      "name": "conceal shows the boxes the option sets",
+      "input": {
+        "width": 30,
+        "conceal": true,
+        "markers": {
+          "unchecked": "[ ]",
+          "checked": "[x]"
+        },
+        "source": "- [ ] todo\n- [x] done\n"
+      },
+      "expected": {
+        "frame": "- [ ] todo\n- [x] done"
+      }
+    },
+    {
+      "kind": "opentui-tasks",
+      "name": "without conceal the source boxes show",
+      "input": {
+        "width": 30,
+        "conceal": false,
+        "markers": null,
+        "source": "- [ ] todo\n- [X] done\n"
+      },
+      "expected": {
+        "frame": "- [ ] todo\n- [x] done"
+      }
+    },
+    {
+      "kind": "opentui-tasks",
+      "name": "without conceal the option changes nothing",
+      "input": {
+        "width": 30,
+        "conceal": false,
+        "markers": {
+          "unchecked": "( )",
+          "checked": "(*)"
+        },
+        "source": "- [ ] todo\n- [x] done\n"
+      },
+      "expected": {
+        "frame": "- [ ] todo\n- [x] done"
+      }
+    },
+    {
+      "kind": "opentui-tasks",
+      "name": "ordered and nested task items",
+      "input": {
+        "width": 30,
+        "conceal": true,
+        "markers": {
+          "unchecked": "[ ]",
+          "checked": "[x]"
+        },
+        "source": "9. [x] nine\n10. [ ] ten\n    - [ ] inner\n    - plain\n"
+      },
+      "expected": {
+        "frame": " 9. [x] nine\n10. [ ] ten\n        - [ ] inner\n        - plain"
+      }
+    },
+    {
+      "kind": "opentui-tasks",
+      "name": "a long item wraps under its text",
+      "input": {
+        "width": 20,
+        "conceal": true,
+        "markers": {
+          "unchecked": "[ ]",
+          "checked": "[x]"
+        },
+        "source": "- [ ] alpha beta gamma delta epsilon\n"
+      },
+      "expected": {
+        "frame": "- [ ] alpha beta\n      gamma delta\n      epsilon"
+      }
+    },
+    {
+      "kind": "opentui-tasks",
+      "name": "a change while streaming marks and wraps the items again",
+      "input": {
+        "width": 20,
+        "conceal": true,
+        "markers": null,
+        "source": "- [ ] alpha beta gamma delta epsilon\n- [x] b\n"
+      },
+      "expected": {
+        "frame": "- ☐ alpha beta gamma\n    delta epsilon\n- ☑ b",
+        "then": [
+          {
+            "unchecked": "[ ]",
+            "checked": "[x]"
+          },
+          "- [ ] alpha beta\n      gamma delta\n      epsilon\n- [x] b"
+        ]
+      }
+    }
+  ],
+  "format": [
+    "Markdown task box conformance vectors. Core (__tests__/Markdown.test.ts) and Rust (tests/markdown.rs) run this file. A row is [name, width, conceal, markers, source, frame, then?].",
+    "markers is the task box text option (Core's taskMarkers, Rust's task_markers) as { unchecked, checked }, or null to leave it unset. frame is the document drawn width columns wide, each line trimmed at its end.",
+    "then, when present, is [markers, frame]: the document streams its source, and after the first frame the option changes while it still streams; frame is the next frame."
+  ],
+  "dependencies": {
+    "opentui": "c958ac51041445e0ba03ddfa9487d48846f948a5"
+  },
+  "generatedBy": {
+    "command": "nim r tools/opentui/import.nim <opentui-checkout>",
+    "source": "packages/core/src/renderables/markdown-task-markers.conformance.json"
+  }
+}

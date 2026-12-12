@@ -16,6 +16,8 @@ doAssert plainRows("ok\n") == @["ok"]
 import canopy/ui/widgets/image
 import canopy/ui/timers
 import canopy/runtime/terminal/state
+import canopy/ui/widgets/markdown
+static: doAssert declared(Markdown)
 import canopy/ext/smoke/smoke
 import canopy/runtime/backends/recording
 doAssert displayWidth("👩‍🔬界") == 4

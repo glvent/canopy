@@ -8,6 +8,8 @@ All notable changes to Canopy are recorded here. The format follows
 
 ### Added
 
+- Streaming Markdown, task lists, tables, math, HTML5 references and OSC 8 links.
+
 - Logical selection, source mapping and clipboard routing for wrapped content.
 
 - Main-screen split footer, bounded process output capture and Agent --split.

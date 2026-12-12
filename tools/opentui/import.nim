@@ -7,6 +7,8 @@ import std/[json, os, osproc, strutils]
 const
   PinnedCommit* = "c958ac51041445e0ba03ddfa9487d48846f948a5"
   Sources = [
+    ("packages/core/src/renderables/markdown.conformance.json", "markdown.json"),
+    ("packages/core/src/renderables/markdown-task-markers.conformance.json", "markdown_tasks.json"),
     ("packages/native/src/tests/fixtures/text-corpus.json", "select.json"),
     ("packages/core/src/tests/fixtures/interaction-machines.json", "interaction_machines.json"),
     ("packages/native/src/tests/fixtures/terminal-replies.json", "terminal_replies.json"),
@@ -87,6 +89,21 @@ proc main() =
     let source = parseFile(checkout / path)
     if name == "interaction_machines.json": source["format"] = %"State maps to [expected value, transitions]"
     let cases = case name
+      of "markdown.json", "markdown_tasks.json":
+        var documents = newJArray()
+        for row in source["rows"]:
+          if name == "markdown.json":
+            var expected = %*{"html": row[2], "fails": row[3]}
+            if row.len > 4: expected["frames"] = row[4]
+            documents.add %*{"kind": "opentui-markdown", "name": row[0],
+              "input": {"chunks": row[1]}, "expected": expected}
+          else:
+            var expected = %*{"frame": row[5]}
+            if row.len > 6: expected["then"] = row[6]
+            documents.add %*{"kind": "opentui-tasks", "name": row[0],
+              "input": {"width": row[1], "conceal": row[2], "markers": row[3],
+                "source": row[4]}, "expected": expected}
+        documents
       of "select.json":
         var selections = newJArray()
         for row in source["rows"]:

@@ -56,3 +56,9 @@ All comparisons use independently generated pinned upstream results. Runtime and
 - All four Windows CI combinations ran the native suites and compiled the showcase. See [Windows validation](validation/windows.md).
 
 Rust adapters map to native backend capabilities. Rust ABI/integrations, experimental APIs, embedded no_std and third-party widgets are excluded by the accepted plan.
+
+## Markdown
+
+| Feature | Coverage |
+|---|---|
+| Markdown | Streaming Markdown, task lists, tables, math, HTML5 references and OSC 8 links. Tests compare 110 final terminal frames, seven task cases and fresh parsing against streaming for 870 inputs. HTML equivalence and intermediate frames are not verified. |

@@ -158,3 +158,8 @@ See [interaction contracts](../interaction.md) and the [executed validation reco
 - [x] Clipboard routing and a showcase copy check with TestBackend.
 - [x] OpenTUI selection machine and ten text corpus ranges.
 - [ ] Validate native clipboard helpers and the CI matrix before release.
+
+## Markdown (roadmap 20)
+
+- [x] Streaming Markdown, task lists, tables, math, HTML5 references and OSC 8 links.
+- [ ] Validate on the full CI matrix before release.

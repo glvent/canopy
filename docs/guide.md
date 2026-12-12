@@ -421,3 +421,7 @@ keeps the whole transcript interactive. See [split footer](backends.md#split-foo
 On the showcase Text & color page, drag over the notes and press y. The OSC 52 copy
 uses the source text, omitting bullets, panel borders and soft line breaks. See
 [logical selection](interaction.md#logical-selection).
+
+## Markdown
+
+Import canopy/ui/widgets/markdown and call initMarkdown(streaming = true). Append chunks, then call finish. Use lines(width) for layout and targetAt(x, y, width) for links. A blank line outside a fence commits the preceding blocks.
