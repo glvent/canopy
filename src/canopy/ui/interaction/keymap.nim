@@ -3,7 +3,9 @@
 ## A `Keymap` is a plain value: copy `defaultKeymap()` and edit it to customize bindings.
 ## Matching normalizes the terminal's report so equivalent encodings compare equal; see
 ## `docs/interaction.md` for the rules and legacy-terminal limits.
-import std/[options, sequtils, strutils, unicode]
+import std/[algorithm, monotimes, options, sequtils, strutils, times, unicode]
+import ../timers
+import ./focus
 
 import ../../runtime/terminal/events
 import ./ids
@@ -131,6 +133,9 @@ func parseChord*(spec: string): KeyChord =
   var modifiers: KeyModifiers
   for i in 0..<parts.high:
     case parts[i].toLowerAscii
+    of "mod":
+      when defined(macosx): modifiers.incl KeyModifier.Super
+      else: modifiers.incl KeyModifier.Control
     of "ctrl", "control": modifiers.incl KeyModifier.Control
     of "alt", "option", "opt": modifiers.incl KeyModifier.Alt
     of "shift": modifiers.incl KeyModifier.Shift
@@ -439,3 +444,202 @@ proc defaultKeymap*(): Keymap =
 
 let standardKeymap* = defaultKeymap()
   ## Shared default bindings. Copy it (`var keys = standardKeymap`) to customize.
+
+type
+  SequenceBinding* = object
+    context*, spec*: string
+    keys*: seq[KeyChord]
+    leader*, counted*, fallthrough*, repeat*: bool
+    action*: ActionId
+  KeyHandler* = proc(action: ActionId, count: int): bool {.closure.}
+  KeyLayer* = object
+    ## Layers are supplied oldest first. A focus target may be a control or a scope.
+    priority*: int
+    target*: ControlId
+    within*: bool
+    leader*: KeyChord
+    timeoutMs*: int
+    bindings: seq[SequenceBinding]
+    handler*: KeyHandler
+  KeyResolution* = object
+    consumed*, pending*: bool
+    action*: Option[ActionId]
+    count*: int
+  KeySequenceState* = object
+    pressed: seq[KeyChord]
+    hints: seq[string]
+    deferred: seq[tuple[binding: SequenceBinding, handler: KeyHandler, count: int]]
+    timer: TimerId
+    focus: Option[ControlId]
+    contexts: seq[string]
+  KeyDiagnostic* = object
+    kind*, spec*: string
+    action*: ActionId
+
+func initKeyLayer*(priority = 0, target = ControlId(""), within = false,
+    leader = parseChord("space"), timeoutMs = 0, handler: KeyHandler = nil): KeyLayer =
+  ## Set timeoutMs to 300 to allow a binding that is also a prefix.
+  if timeoutMs < 0: raise newException(ValueError, "negative sequence timeout")
+  KeyLayer(priority: priority, target: target, within: within, leader: leader,
+    timeoutMs: timeoutMs, handler: handler)
+
+func prefixOf(a, b: seq[KeyChord]): bool =
+  if a.len > b.len: return false
+  for i, key in a:
+    if key != b[i]: return false
+  true
+
+proc bindKey*(layer: var KeyLayer, context, spec: string, action: ActionId,
+    repeat = false, fallthrough = false, replace = false) =
+  ## Bind a space-separated sequence, optionally prefixed by <leader> or {count}.
+  var binding = SequenceBinding(spec: spec, context: context, action: action,
+    fallthrough: fallthrough, repeat: repeat)
+  var text = strutils.strip(spec)
+  if text.startsWith("{count}"):
+    binding.counted = true
+    text = text[7..^1]
+  for part in strutils.splitWhitespace(text):
+    if part == "<leader>" and binding.keys.len == 0:
+      binding.leader = true
+      binding.keys.add layer.leader
+    else: binding.keys.add parseChord(part)
+  if binding.keys.len == 0: raise newException(ValueError, "empty key sequence")
+  for old in layer.bindings.mitems:
+    if old.context != context or old.counted != binding.counted: continue
+    if old.keys == binding.keys:
+      if old.action != action and not replace:
+        raise newException(KeymapConflictError, "duplicate key sequence: " & spec)
+      old = binding
+      return
+    if layer.timeoutMs == 0 and (old.keys.prefixOf(binding.keys) or binding.keys.prefixOf(old.keys)):
+      raise newException(KeymapConflictError, "ambiguous key sequence: " & spec)
+  layer.bindings.add binding
+
+func asLayer*(map: Keymap, priority = 0): KeyLayer =
+  ## Use existing single-chord bindings alongside sequences.
+  result = initKeyLayer(priority)
+  for b in map:
+    result.bindings.add SequenceBinding(context: b.context, spec: $b.chord,
+      action: b.action, keys: @[b.chord], repeat: b.repeat)
+
+func pendingHints*(state: KeySequenceState): seq[string] = state.hints
+func pending*(state: KeySequenceState): bool = state.pressed.len > 0
+
+proc clear*(state: var KeySequenceState, timers: var Timers) =
+  if state.pending: timers.cancel(state.timer)
+  state = KeySequenceState()
+
+proc dispatch(state: var KeySequenceState, timers: var Timers): KeyResolution =
+  let matches = move(state.deferred)
+  state.clear(timers)
+  for entry in matches:
+    let b = entry.binding
+    if b.action == Disabled: return KeyResolution(consumed: true)
+    if not entry.handler.isNil and not entry.handler(b.action, entry.count): continue
+    result = KeyResolution(action: some(b.action), count: entry.count, consumed: not b.fallthrough)
+    if not b.fallthrough: return
+
+proc expire*(state: var KeySequenceState, timers: var Timers,
+    fired: openArray[TimerId]): KeyResolution =
+  ## Pass App.fired after each poll. Stale timers cannot fire a newer binding.
+  if state.pending and state.timer in fired: return state.dispatch(timers)
+
+func ordered(layers: openArray[KeyLayer]): seq[int] =
+  var order: seq[tuple[priority, index: int]]
+  for i, layer in layers: order.add (layer.priority, i)
+  order.sort(SortOrder.Descending)
+  for entry in order: result.add entry.index
+
+func active(layer: KeyLayer, fm: FocusManager): bool =
+  if layer.target.len == 0: return true
+  if fm.focused.isNone: return false
+  if fm.focused.get == layer.target: return true
+  let registration = fm.registration(fm.focused.get)
+  layer.within and registration.isSome and layer.target in registration.get.scopes
+
+func matchPrefix(binding: SequenceBinding, pressed: seq[KeyChord]): tuple[matched, count: int] =
+  ## A negative match is a mismatch. Zero keys can match while entering a count.
+  var first = 0
+  result.count = 1
+  if binding.counted:
+    var count = 0
+    while first < pressed.len:
+      let key = pressed[first]
+      if key.modifiers != {} or key.text.len != 1 or key.text[0] notin Digits: break
+      count = min(999999, count*10 + ord(key.text[0])-ord('0'))
+      inc first
+    result.count = max(1, count)
+  result.matched = pressed.len - first
+  if result.matched > binding.keys.len: return (-1, 0)
+  for i in 0..<result.matched:
+    if pressed[first+i] != binding.keys[i]: return (-1, 0)
+
+proc resolve*(state: var KeySequenceState, layers: openArray[KeyLayer],
+    contexts: openArray[string], event: Event, timers: var Timers, now: MonoTime,
+    fm = FocusManager(), textEntry = false): KeyResolution =
+  ## Resolve one press. A partial sequence owns the next key, including a mismatch.
+  if state.pending and (state.focus != fm.focused or state.contexts != @contexts):
+    state.clear(timers)
+  if not event.isPress: return
+  let key = event.key.chordOf
+  let wasPending = state.pending
+  if not wasPending and textEntry and key.isPrintable: return
+  if wasPending:
+    timers.cancel(state.timer)
+    state.deferred.setLen(0)
+    state.hints.setLen(0)
+  if wasPending and key == chord(KeyCode.Escape):
+    state.clear(timers)
+    return KeyResolution(consumed: true)
+  let popping = wasPending and key == chord(KeyCode.Backspace)
+  if popping:
+    state.pressed.setLen(state.pressed.len-1)
+    if not state.pending:
+      state.clear(timers)
+      return KeyResolution(consumed: true)
+  else: state.pressed.add key
+  state.focus = fm.focused
+  state.contexts = @contexts
+  var timeout = 1500
+  for i in ordered(layers):
+    let layer = layers[i]
+    if not layer.active(fm): continue
+    for context in contexts:
+      for b in layer.bindings:
+        if b.context != context or (event.key.kind == KeyEventKind.Repeat and not b.repeat): continue
+        let (n, count) = b.matchPrefix(state.pressed)
+        if n < 0: continue
+        if n == b.keys.len:
+          state.deferred.add (b, layer.handler, count)
+          if layer.timeoutMs > 0: timeout = layer.timeoutMs
+        elif state.deferred.len == 0 or layer.timeoutMs > 0:
+          let hint = $b.keys[n] & "  " & $b.action
+          if hint notin state.hints: state.hints.add hint
+      if state.hints.len > 0: break
+    if state.hints.len > 0: break
+  if state.hints.len > 0:
+    state.timer = timers.after(now, initDuration(milliseconds = timeout))
+    return KeyResolution(consumed: true, pending: true)
+  if state.deferred.len > 0: return state.dispatch(timers)
+  state.clear(timers)
+  result.consumed = wasPending
+
+func conflicts*(layers: openArray[KeyLayer], knownActions: openArray[ActionId] = []): seq[KeyDiagnostic] =
+  ## Report unreachable and shadowed bindings and references to missing actions.
+  var seen: seq[tuple[target: ControlId, within: bool, binding: SequenceBinding]]
+  for index in ordered(layers):
+    let layer = layers[index]
+    for b in layer.bindings:
+      var kind = ""
+      if b.action.len == 0 or b.context == "": kind = "dead"
+      elif knownActions.len > 0 and b.action != Disabled and b.action notin knownActions:
+        kind = "unresolved"
+      else:
+        for prior in seen:
+          if prior.target == layer.target and prior.within == layer.within and
+              prior.binding.context == b.context and prior.binding.keys == b.keys and
+              prior.binding.counted == b.counted and not prior.binding.fallthrough:
+            kind = "shadowed"
+            break
+      if kind != "": result.add KeyDiagnostic(kind: kind, spec: b.spec, action: b.action)
+      seen.add (layer.target, layer.within, b)

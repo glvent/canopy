@@ -190,3 +190,21 @@ suite "showcase harness":
       check readFile(dir / "canopy-showcase.cast").startsWith("{\"version\":2")
       check screen.findText("Saved").isSome
       resume = events.inputClock
+
+  test "Input shows a pending chord and clears the log on completion":
+    var events = initScriptedInput(resume)
+    withTerminal(terminal, initRecordingBackend(initTestBackend(100, 32))):
+      var app = initApp(terminal, events, animator)
+      events.typeText("6")
+      events.wait(500)
+      events.typeText("g")
+      events.wait(50)
+      runLoop(app)
+      check terminal.backend.inner.buffer.findText("Next key").isSome
+      app.done = false
+      events.eof = false
+      events.typeText("gg")
+      events.wait(50)
+      runLoop(app)
+      check terminal.backend.inner.buffer.findText("Waiting for input").isSome
+      resume = events.inputClock

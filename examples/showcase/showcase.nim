@@ -173,6 +173,13 @@ proc handleEvent(event: input.Event): bool =
 
 proc runLoop*[B, S](app: var App[B, S]) =
   ## Runs until the user quits or input ends. `App` owns every animator advance.
+  var shortcuts = initKeyLayer()
+  shortcuts.bindKey("input", "g g", actionId("clear"))
+  shortcuts.bindKey("input", "<leader> t", actionId("theme"))
+  var sequence: KeySequenceState
+  defer:
+    sequence.clear(app.timers)
+    input_page.shortcutHint = ""
   while not app.done:
     let timeout = updatePages(app.now)
     let window = app.terminal.windowSize()
@@ -200,6 +207,18 @@ proc runLoop*[B, S](app: var App[B, S]) =
       scheme.muted = color(ColorKind.DarkGray)
       setTheme(themeIndex)
     controls_page.eventTime(app.now)
+    discard sequence.expire(app.timers, app.fired)
+    if page == 5 and event.isSome:
+      let match = sequence.resolve([shortcuts], ["input"], event.get, app.timers, app.now)
+      input_page.shortcutHint = if sequence.pending: sequence.pendingHints[0] else: ""
+      if match.consumed:
+        input_page.record(event.get)
+        if match.action == some(actionId("clear")): input_page.clearLog()
+        if match.action == some(actionId("theme")): cycleTheme()
+        continue
+    else:
+      if page != 5: sequence.clear(app.timers)
+      if not sequence.pending: input_page.shortcutHint = ""
     if event.isSome and not handleEvent(event.get): break
 
 proc run() =

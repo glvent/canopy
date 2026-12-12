@@ -8,11 +8,12 @@ import canopy/runtime/terminal/[input, capabilities, state]
 import common
 
 const
-  help* = "Press keys, click, drag, scroll, paste or switch windows · c: clear log"
+  help* = "g g or c: clear log · Space t: theme · click, drag or paste"
   maxLog = 200
 
 var
   log: seq[string]
+  shortcutHint*: string
   pointer = none(Position)
   pointerArea: Rect
   counts: array[input.EventKind, int]
@@ -75,7 +76,7 @@ proc renderTerminal(frame: var Frame, area: Rect) =
 
 proc render*(frame: var Frame, area: Rect) =
   let columns = horizontal([fill(), length(32)]).split(area)
-  let logBlock = panel("Event log · newest first")
+  let logBlock = panel(if shortcutHint.len > 0: "Next key · " & shortcutHint else: "Event log · newest first")
   let visible = logBlock.inner(columns[0]).height
   var lines: seq[Line]
   for i in countdown(log.high, max(0, log.len - visible)):
@@ -103,10 +104,13 @@ proc render*(frame: var Frame, area: Rect) =
   for box in [columns[0], side[0], side[1]]: frame.hoverPanel(box)
   frame.hoverRow(logBlock.inner(columns[0]))
 
+proc clearLog*() =
+  log.setLen(0)
+  for kind in input.EventKind: counts[kind] = 0
+
 proc handle*(event: input.Event): bool =
   if event.isPress and event.key.text == "c":
-    log.setLen(0)
-    for kind in input.EventKind: counts[kind] = 0
+    clearLog()
     return true
   false
 

@@ -333,3 +333,60 @@ proc handle*(state: var PaletteState, registry: CommandRegistry, fm: var FocusMa
       result = state.query.handle(route, keymap)
       if result.changed: state.refresh(registry)
   else: discard
+
+type
+  ExCommand* = object
+    name*: string
+    aliases*: seq[string]
+    nargs*: string ## One of 0, 1, ?, * or +.
+    action*: ActionId
+  ExResult* = object
+    action*: Option[ActionId]
+    args*: seq[string]
+    error*: string ## Empty on success, "unknown-command" or "invalid-args" otherwise.
+  ExLine* = object
+    input*: TextInputState
+    commands: seq[ExCommand]
+    names: CommandRegistry
+
+func initExLine*(id: ControlId, commands: openArray[ExCommand]): ExLine =
+  ## A command line backed by a normal TextInput. Names and aliases share one namespace.
+  result.input = initTextInputState(id, ":")
+  for c in commands:
+    if c.nargs notin ["0", "1", "?", "*", "+"]: raise newException(ValueError, "invalid nargs")
+    for name in @[c.name] & c.aliases:
+      if name == "" or ':' in name or name.find(Whitespace) >= 0:
+        raise newException(ValueError, "invalid command name")
+      result.names.add command(name, name, c.action)
+    result.commands.add c
+
+func completions*(line: ExLine): seq[string] =
+  ## Rank names and aliases using the command palette's grapheme matcher.
+  let raw = line.input.text
+  let query = if raw.startsWith(":"): raw[1..^1] else: raw
+  if query.find(Whitespace) >= 0: return
+  for m in line.names.rank(query): result.add line.names[m.index].label
+
+proc complete*(line: var ExLine, index = 0): bool =
+  let names = line.completions
+  if index notin 0..<names.len: return false
+  line.input.setText(":" & names[index] & " ")
+  true
+
+func execute*(line: ExLine): ExResult =
+  ## Parse a colon command with whitespace-separated arguments. No shell expansion.
+  let parts = strutils.splitWhitespace(line.input.text)
+  result.error = "unknown-command"
+  if parts.len == 0 or not parts[0].startsWith(":"): return
+  let name = parts[0][1..^1]
+  for c in line.commands:
+    if name != c.name and name notin c.aliases: continue
+    result.args = parts[1..^1]
+    let count = result.args.len
+    if (c.nargs == "0" and count != 0) or (c.nargs == "1" and count != 1) or
+        (c.nargs == "?" and count > 1) or (c.nargs == "+" and count == 0):
+      result.error = "invalid-args"
+    else:
+      result.action = some(c.action)
+      result.error = ""
+    return

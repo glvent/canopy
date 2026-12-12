@@ -435,3 +435,22 @@ always byte offsets on grapheme boundaries.
 - Soft wrap in text areas (`wrap`) breaks at word boundaries only; there is no
   hyphenation.
 - Keymaps have no multi-chord sequences or configuration file format.
+
+## Layered key sequences
+
+Keep one KeySequenceState per input surface. Build layers with initKeyLayer or
+asLayer(existingKeymap). Pass layers oldest first to state.resolve with the active contexts,
+event, app.timers, app.now and focus manager. Higher priority wins, with the newest layer
+first on ties. A handler may decline by returning false. A fallthrough binding allows lower
+layers to run even when handled. A target matches focus exactly or, with within enabled,
+a registered enclosing scope. Printable input can be reserved for an editor with textEntry.
+
+Bind "g g", "ctrl+x ctrl+s", "<leader> f" or "{count}j" with bindKey. The default leader
+is Space. Pending keys expire after 1500 ms. Set timeoutMs to 300 for ambiguous bindings
+such as "g" alongside "g g". Call state.expire(app.timers, app.fired) after every poll to
+obtain a deferred action. A mismatch cancels without replay. Escape cancels and Backspace
+removes one chord. Use pendingHints to show completions and conflicts to inspect layers.
+
+An ExLine exposes a TextInputState. Render and edit it like any other input. complete uses
+the palette matcher over names and aliases. execute returns an action and whitespace-separated
+arguments or an error. nargs accepts 0, 1, ?, * and +. No shell command runs.

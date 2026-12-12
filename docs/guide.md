@@ -399,3 +399,8 @@ fails instead of hanging.
 Call terminal.setThemeUpdates(true) and query the background and theme through App.
 Read app.terminalState.changed after each poll, including wakes without a key event.
 The showcase changes its surface colors this way. See [terminal protocols](backends.md#terminal-protocols).
+
+## Sequence shortcuts
+
+On the Input page, press g to see the next key hint and g again to clear the log. Space
+then t changes the theme. See [key sequences](interaction.md#layered-key-sequences).

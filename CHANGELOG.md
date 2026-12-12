@@ -8,6 +8,8 @@ All notable changes to Canopy are recorded here. The format follows
 
 ### Added
 
+- Layered key sequences, timed prefixes, shortcut hints and colon commands.
+
 - Terminal mode, cursor, Sixel, notification and termcap probes, live theme updates,
   pointer shape, desktop notifications, OSC 7501 and 7577 reports and multiplexer passthrough.
 

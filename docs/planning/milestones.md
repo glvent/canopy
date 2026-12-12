@@ -132,3 +132,10 @@ See [interaction contracts](../interaction.md) and the [executed validation reco
 - [x] Status and resume packets, SHA-256 vectors and multiplexer framing.
 - [x] Import 209 terminal streams and verify 44 shared capability assertions.
 - [ ] Verify native platform CI and record run IDs.
+
+## Canopy roadmap 16 — key sequences
+
+- [x] Sequence resolution, layer priority, focus scopes, counts and timed prefixes.
+- [x] Command line aliases, completion and argument counts.
+- [x] Pending hints and completion in the showcase harness.
+- [ ] Verify native platform CI and record run IDs.

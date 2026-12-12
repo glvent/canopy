@@ -277,3 +277,8 @@ not Ratatui compatibility claims. See [animation contracts](../animation.md) and
 Mouse shape, notification detection, program reports and theme subscriptions extend the
 backend contract. Unsupported optional operations are ignored. OpenTUI width probing
 and terminal-specific inference are outside the shared capability checks.
+
+## Layered key sequences
+
+The opt-in interaction layer adds timed sequences and focus-aware layers. Existing Keymap
+lookups keep their caller-supplied order. ExLine parses arguments without shell quoting.
