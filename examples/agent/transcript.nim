@@ -2,10 +2,10 @@
 ## draws the visible slice with a scrollbar. Rows are rebuilt every frame from the entries, so
 ## streaming text, spinners and expand/collapse need no bookkeeping beyond the scroll state. Each
 ## entry is one scroll item whose height is its row count.
-import std/[monotimes, options, strutils, times]
+import std/[monotimes, options, strutils, tables, times]
 
 import canopy
-import canopy/ui/widgets/markdown
+import canopy/ui/widgets/[markdown, code]
 import canopy/ui/controls/scrollbox
 import canopy/ui/animation/index as animation
 import style, session
@@ -161,7 +161,10 @@ proc toolRows(rows: var seq[Row], entry: Entry, width: int, selected: bool) =
         rows.add(@[lead, initSpan("… " & $(step.output.len - outputLimit) & " more lines",
           faintStyle().italic())])
         break
-      rows.add(@[lead, initSpan(clip(line, max(1, width - 4)), outputStyle(line))])
+      let language = if step.tool == ToolKind.Shell: "bash" else: filetype(step.target)
+      var code = initCode(clip(line, max(1, width - 4)), language)
+      code.theme["default"] = outputStyle(line)
+      rows.add(@[lead] & code.highlighted[0].spans)
 
 proc entryRows(rows: var seq[Row], entry: Entry, width: int, selected: bool) =
   case entry.kind

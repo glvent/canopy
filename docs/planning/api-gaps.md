@@ -305,3 +305,7 @@ Tests compare 110 final terminal frames, seven task cases and fresh parsing agai
 ## Syntax highlighting (roadmap 21)
 
 The companion package under tools/grammars prepares 14 languages from pinned revisions. The query evaluator supports common equality, membership and anchored character tests. It does not implement arbitrary regular expressions or local binding analysis.
+
+## Diff and TextTable (roadmap 22)
+
+The parser displays the first patch. Myers bounds trace memory by rejecting edit distances over 4096. Intraline emphasis covers the changed middle between equal prefix and suffix graphemes.

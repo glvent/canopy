@@ -75,3 +75,4 @@ machine runs every legal depth-four path.
 Markdown includes all 870 inputs, published frames and seven task marker cases. The spec
 license and attribution live next to the fixtures. Run python3 tools/opentui/entities.py
 to regenerate the HTML5 reference table from Python's standard library.
+Diff tests cover all 15 first-file and hunk-boundary vectors including five known upstream defects.

@@ -11,3 +11,9 @@ Tests compare 110 final terminal frames, seven task cases and fresh parsing agai
 Import canopy/ui/widgets/code and gutter. Set code.gutter to initLineNumbers() and choose CodeWrap.Char or CodeWrap.Word. The Highlighter callback returns half-open byte ranges. Assign the same callback to Markdown.highlighter for fences.
 
 The companion package under tools/grammars prepares 14 languages from pinned revisions. The query evaluator supports common equality, membership and anchored character tests. It does not implement arbitrary regular expressions or local binding analysis.
+
+## Diff and TextTable
+
+Use initDiff(patch) or diffTexts(before, after, split = true). Set concealed to signed row indices. Import canopy/ui/widgets/texttable for initTextTable. Set selected to a logical cell rectangle and call tsv to copy.
+
+The parser displays the first patch. Myers bounds trace memory by rejecting edit distances over 4096. Intraline emphasis covers the changed middle between equal prefix and suffix graphemes.

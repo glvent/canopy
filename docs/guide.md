@@ -429,3 +429,7 @@ Import canopy/ui/widgets/markdown and call initMarkdown(streaming = true). Appen
 ## Syntax highlighting
 
 Import canopy/ui/widgets/code and gutter. Set code.gutter to initLineNumbers() and choose CodeWrap.Char or CodeWrap.Word. The Highlighter callback returns half-open byte ranges. Assign the same callback to Markdown.highlighter for fences.
+
+## Diff and TextTable
+
+Use initDiff(patch) or diffTexts(before, after, split = true). Set concealed to signed row indices. Import canopy/ui/widgets/texttable for initTextTable. Set selected to a logical cell rectangle and call tsv to copy.

@@ -1,0 +1,182 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "kind": "opentui-diff",
+      "name": "counts match",
+      "input": "@@ -1,2 +1,2 @@\n a\n-b\n+c\n",
+      "expected": [
+        [
+          " a",
+          "-b",
+          "+c"
+        ]
+      ]
+    },
+    {
+      "kind": "opentui-diff",
+      "name": "two hunks",
+      "input": "@@ -1,2 +1,2 @@\n a\n-b\n+b2\n@@ -10 +10,2 @@\n x\n+y\n",
+      "expected": [
+        [
+          " a",
+          "-b",
+          "+b2"
+        ],
+        [
+          " x",
+          "+y"
+        ]
+      ]
+    },
+    {
+      "kind": "opentui-diff",
+      "name": "file headers",
+      "input": "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n",
+      "expected": [
+        [
+          "-a",
+          "+b"
+        ]
+      ]
+    },
+    {
+      "kind": "opentui-diff",
+      "name": "only the first file",
+      "input": "--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n--- a/y\n+++ b/y\n@@ -1 +1 @@\n-c\n+d\n",
+      "expected": [
+        [
+          "-a",
+          "+b"
+        ]
+      ]
+    },
+    {
+      "kind": "opentui-diff",
+      "name": "only the first file, headers separated by tabs",
+      "input": "--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n---\ta/y\n+++\tb/y\n@@ -1 +1 @@\n-c\n+d\n",
+      "expected": [
+        [
+          "-a",
+          "+b"
+        ]
+      ]
+    },
+    {
+      "kind": "opentui-diff",
+      "name": "blank context line without its space",
+      "input": "@@ -1,3 +1,3 @@\n a\n\n-b\n+c\n",
+      "expected": [
+        [
+          " a",
+          " ",
+          "-b",
+          "+c"
+        ]
+      ]
+    },
+    {
+      "kind": "opentui-diff",
+      "name": "no newline markers",
+      "input": "@@ -1 +1 @@\n-a\n\\ No newline at end of file\n+b\n\\ No newline at end of file\n",
+      "expected": [
+        [
+          "-a",
+          "+b"
+        ]
+      ]
+    },
+    {
+      "kind": "opentui-diff",
+      "name": "indented prose after a blank line",
+      "input": "@@ -1 +1 @@\n-a\n+b\n\n  some prose\n",
+      "expected": [
+        [
+          "-a",
+          "+b"
+        ]
+      ]
+    },
+    {
+      "kind": "opentui-diff",
+      "name": "counts too large",
+      "input": "@@ -1,3 +1,3 @@\n a\n-b\n+c\n",
+      "expected": "error"
+    },
+    {
+      "kind": "opentui-diff",
+      "name": "unknown line in a hunk",
+      "input": "@@ -1,2 +1,2 @@\n a\n*b\n+c\n",
+      "expected": "error"
+    },
+    {
+      "kind": "opentui-diff",
+      "name": "an added line after the counts",
+      "input": "@@ -1 +1 @@\n-a\n+b\n+e\n",
+      "expected": [
+        [
+          "-a",
+          "+b"
+        ]
+      ]
+    },
+    {
+      "kind": "opentui-diff",
+      "name": "a context line after the counts",
+      "input": "@@ -1 +1 @@\n-a\n+b\n e\n",
+      "expected": [
+        [
+          "-a",
+          "+b"
+        ]
+      ]
+    },
+    {
+      "kind": "opentui-diff",
+      "name": "a line after the counts and a no newline marker",
+      "input": "@@ -1 +1 @@\n-a\n+b\n\\ No newline at end of file\n+c\n",
+      "expected": [
+        [
+          "-a",
+          "+b"
+        ]
+      ]
+    },
+    {
+      "kind": "opentui-diff",
+      "name": "git format-patch signature",
+      "input": "--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n-- \n2.56.0\n",
+      "expected": [
+        [
+          "-a",
+          "+b"
+        ]
+      ]
+    },
+    {
+      "kind": "opentui-diff",
+      "name": "a removed line that looks like a file header",
+      "input": "@@ -1 +1 @@\n-a\n+b\n--- comment\n+next\n",
+      "expected": [
+        [
+          "-a",
+          "+b"
+        ]
+      ]
+    }
+  ],
+  "format": [
+    "Unified diff conformance vectors. Core (Diff.test.ts) and Rust (widget/diff.rs) run this file. A row is [name, diff, shown, coreDefect?].",
+    "shown is \"error\" when the diff view shows a parse error. Otherwise it lists the hunks of the first file, each as its lines with their sign.",
+    "A blank line inside a hunk is the context line \" \". `\\ No newline at end of file` markers are left out.",
+    "Lines after a hunk's counts, up to the next hunk or file, are ignored, as `git apply` and GNU `patch` ignore them.",
+    "coreDefect names a known Core defect that gives another result; Core runs that row as test.todo until it is fixed."
+  ],
+  "dependencies": {
+    "opentui": "c958ac51041445e0ba03ddfa9487d48846f948a5"
+  },
+  "generatedBy": {
+    "command": "nim r tools/opentui/import.nim <opentui-checkout>",
+    "source": "packages/core/src/renderables/diff.conformance.json"
+  }
+}

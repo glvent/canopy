@@ -33,7 +33,7 @@ task docs, "Generate API documentation into build/docs":
   for module in ["runtime/terminal/input", "runtime/terminal/parser", "runtime/terminal/events",
       "runtime/terminal/capabilities", "runtime/terminal/graphics", "runtime/terminal/waker",
       "ui/interaction/selection", "ui/interaction/clipboard", "runtime/terminal/capture", "runtime/terminal/scripted", "runtime/terminal/state", "runtime/backends/sink", "runtime/backends/recording", "ui/app",
-      "ui/timers", "ui/widgets/image", "ui/widgets/markdown", "ui/widgets/code", "ui/widgets/gutter", "ext/treesitter/treesitter", "ext/smoke/smoke"]:
+      "ui/timers", "ui/widgets/image", "ui/widgets/markdown", "ui/widgets/code", "ui/widgets/gutter", "ext/treesitter/treesitter", "ui/widgets/diff", "ui/widgets/texttable", "ext/smoke/smoke"]:
     exec "nim doc " & flags & " src/canopy/" & module & ".nim"
   exec "nim buildIndex -o:build/docs/theindex.html build/docs"
   cpFile "docs/api-index.html", "build/docs/index.html"

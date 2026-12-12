@@ -12,6 +12,7 @@
 import std/[json, os, monotimes, options, strutils, times]
 
 import canopy
+import canopy/ui/widgets/diff
 import canopy/runtime/terminal/[input, capture]
 import canopy/ui/animation/index as animation
 import canopy/ui/controls/index as controls
@@ -133,11 +134,9 @@ proc openPermission(index: int) =
       if line.sign notin {'+', '-'}: continue
       if changed == previewRows: break
       inc changed
-      let (fore, back) = if line.sign == '+': (addFg, addBg) else: (delFg, delBg)
-      var text = $line.sign & " " & line.text
-      if displayWidth(text) > previewWidth: text = truncateWidth(text, previewWidth - 1) & "…"
-      text.add(spaces(previewWidth - displayWidth(text)))
-      lines.add(initLine(initSpan(text, initStyle().withFg(fore).withBg(back))))
+      lines.add initLine(changedSpan(line.sign, line.text,
+        initStyle().withFg(addFg).withBg(addBg), initStyle().withFg(delFg).withBg(delBg),
+        previewWidth))
     var rest = 0
     for line in step.diff:
       if line.sign in {'+', '-'}: inc rest

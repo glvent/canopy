@@ -168,3 +168,8 @@ See [interaction contracts](../interaction.md) and the [executed validation reco
 
 - [x] Code, line number gutters, Nim, shell and JSON lexers, and an optional tree-sitter runtime.
 - [ ] Validate on the full CI matrix before release.
+
+## Diff and TextTable (roadmap 22)
+
+- [x] Unified and split diff views, Myers edit scripts, wrapped text grids and TSV copying.
+- [ ] Validate on the full CI matrix before release.

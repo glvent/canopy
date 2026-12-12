@@ -24,6 +24,10 @@ import canopy/ui/widgets/gutter
 static: doAssert declared(LineNumbers)
 import canopy/ext/treesitter/treesitter
 static: doAssert declared(TreeGrammar)
+import canopy/ui/widgets/diff
+static: doAssert declared(Diff)
+import canopy/ui/widgets/texttable
+static: doAssert declared(TextTable)
 import canopy/ext/smoke/smoke
 import canopy/runtime/backends/recording
 doAssert displayWidth("👩‍🔬界") == 4

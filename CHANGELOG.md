@@ -8,6 +8,8 @@ All notable changes to Canopy are recorded here. The format follows
 
 ### Added
 
+- Unified and split diff views, Myers edit scripts, wrapped text grids and TSV copying.
+
 - Code, line number gutters, Nim, shell and JSON lexers, and an optional tree-sitter runtime.
 
 - Streaming Markdown, task lists, tables, math, HTML5 references and OSC 8 links.

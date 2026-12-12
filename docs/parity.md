@@ -68,3 +68,9 @@ Rust adapters map to native backend capabilities. Rust ABI/integrations, experim
 | Feature | Coverage |
 |---|---|
 | Syntax highlighting | Code, line number gutters, Nim, shell and JSON lexers, and an optional tree-sitter runtime. The companion package under tools/grammars prepares 14 languages from pinned revisions. The query evaluator supports common equality, membership and anchored character tests. It does not implement arbitrary regular expressions or local binding analysis. |
+
+## Diff and TextTable
+
+| Feature | Coverage |
+|---|---|
+| Diff and TextTable | Unified and split diff views, Myers edit scripts, wrapped text grids and TSV copying. The parser displays the first patch. Myers bounds trace memory by rejecting edit distances over 4096. Intraline emphasis covers the changed middle between equal prefix and suffix graphemes. |
