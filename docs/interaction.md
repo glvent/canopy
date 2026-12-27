@@ -420,11 +420,17 @@ always byte offsets on grapheme boundaries.
   moves it with the pointer; both return a consumed, `changed` result with no
   action.
 - **Toast** (`ToastQueue`, `ToastView`): short timed notices. `push(text,
-  now, durationMs)` adds one and drops the oldest beyond `limit`;
-  `prune(now)` removes expired ones and reports whether any went;
-  `msLeft(now)` is the milliseconds until the next expiry, -1 when empty, to
-  merge into the poll deadline. `ToastView.render` stacks them at the bottom
-  right of the area, newest lowest. Toasts take no input and no focus.
+  now, durationMs, kind, id)` adds one and drops the oldest beyond `limit`; a
+  nonempty `id` replaces the queued toast with that ID. `prune(now)` removes
+  expired ones and reports whether any went; `msLeft(now)` is the milliseconds
+  until the next expiry, -1 when empty, to merge into the poll deadline.
+  `ToastView.render` stacks them away from the `anchor` corner of the area,
+  the bottom right by default, with the newest in the corner. Each is one row,
+  or with `boxed` a rounded box of up to `maxLines` wrapped rows. `Success`
+  and `Error` toasts start with `✓` and `✗`; `withStyle` changes a kind's mark
+  and colors. Toasts take no focus. To dismiss one on a click, find it with
+  `layout(area, queue)`, which returns the rectangles `render` draws, and call
+  `dismiss(index)`.
 
 ## Limitations
 

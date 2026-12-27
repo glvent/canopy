@@ -8,6 +8,9 @@ All notable changes to Canopy are recorded here. The format follows
 
 ### Added
 
+- Toast kinds, replacement by ID, `dismiss`, boxed and wrapped toasts at any corner, per-kind
+  styles, and `layout` for the rectangles a `ToastView` draws.
+
 - Fourteen color matrices and still and animated effects with channel targets, masks and a shared clock.
 
 - Half-cell sliders, scrolling tabs, BigText, FIGlet input and Model 2 QR generation.

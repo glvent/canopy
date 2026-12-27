@@ -246,7 +246,7 @@ compatibility claims.
 ## Canopy split pane and toasts
 
 `canopy/ui/controls/splitpane` adds a two-pane layout with a movable divider, and `toast` a
-queue of timed notices with a renderer. Ratatui leaves both to applications; these are
+queue of timed notices with a renderer that draws rows or boxes at any corner. Ratatui leaves both to applications; these are
 extensions, not compatibility claims.
 
 ## Canopy image widget
