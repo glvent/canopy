@@ -1,5 +1,7 @@
 # Validation record
 
+[Roadmap steps 15–26](roadmap-15-26.md) records local checks, fixture coverage and pending platform validation.
+
 The interaction extension's native CI matrix, PTY, Windows console and
 benchmark results are in [interaction validation](interaction.md).
 

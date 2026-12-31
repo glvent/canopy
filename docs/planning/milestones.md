@@ -94,5 +94,102 @@ See [interaction contracts](../interaction.md) and the [executed validation reco
 
 ## Canopy waker follow-up
 
-- [ ] Wake Windows polls at once: wait on the console handle and an event object with
-  `WaitForMultipleObjects` instead of checking the waker's flag every 50 ms.
+- [x] Wake Windows polls at once: wait on the console handle and an event object with
+  `WaitForMultipleObjects` instead of checking the waker's flag every 50 ms. CI run
+  47929205387 passed on `windows-latest`.
+
+## Canopy roadmap 12: render seams
+
+- [x] Color math, the terminal palette and hex colors with alpha.
+- [x] `Style.fgAlpha`/`bgAlpha`, composited when written; JSON keys.
+- [x] `blit`, `blitIf` and off-screen frames.
+- [x] The `measure` contract, frame hooks and horizontal scrolling.
+- [x] `rowText`, `rows` and `findText` in the buffer module.
+- [x] Green 12-job CI run recorded: run 47997382859 passed the 12 test jobs and benchmarks, and API docs run 47997382899 passed.
+
+## Canopy roadmap 13: runtime seams
+
+- [x] Sink output for `AnsiBackend` and fed bytes for `Input`.
+- [x] Reply timeouts, `TerminalState` and `App.query`.
+- [x] `App` timers and ticks on the scripted clock; `ScriptedInput.drag`, `scroll` and `report`.
+- [x] Lifecycle signals, suspend and resume, and `App.suspend`.
+- [x] OpenTUI stdin-parser, paste, theme-mode and animation-tick fixtures with their importer.
+- [x] Vendored-C policy, the smoke ext module and the `ext` CI job.
+- [x] Green CI run recorded: run 48011860836 passed the 12 test jobs, the 6 ext jobs and benchmarks, and API docs run 48011860824 passed.
+
+## Canopy roadmap 14: recording
+
+- [x] `RecordingTerminal` records frames, clears, cursors, draw times and sink bytes.
+- [x] `App.record` records events on the event source's clock; `paused` keeps nothing.
+- [x] Replay, `frameBuffer`, frame stats, SVG, asciicast v2 and JSON.
+- [x] Showcase Recorder page and Canopy Agent `--record`.
+- [x] Recording overhead and export benchmarks.
+- [x] Green CI run recorded: run 48044477777 passed the 12 test jobs, the 6 ext jobs and benchmarks, and API docs run 48044477896 passed.
+
+## Canopy roadmap 15 — terminal protocols
+
+- [x] Extended probes, theme refresh, notification selection and pointer restoration.
+- [x] Status and resume packets, SHA-256 vectors and multiplexer framing.
+- [x] Import 209 terminal streams and verify 366 capability expectations.
+- [ ] Verify native platform CI and record run IDs.
+
+## Canopy roadmap 16 — key sequences
+
+- [x] Sequence resolution, layer priority, focus scopes, counts and timed prefixes.
+- [x] Command line aliases, completion and argument counts.
+- [x] Pending hints and completion in the showcase harness.
+- [ ] Verify native platform CI and record run IDs.
+
+## Canopy roadmap 17 — scrolling
+
+- [x] Two-axis child culling, anchoring, sticky edges and nested wheel handling.
+- [x] Agent transcript migration and both OpenTUI scroll machines on both axes.
+- [ ] Verify native platform CI and record run IDs.
+
+## Canopy roadmap 18 — split footer
+
+- [x] Styled scrollback, footer resize, stable row commits and exit cleanup.
+- [x] Bounded output capture and a local Agent --split session.
+- [ ] Exercise captured standard handles on native Windows and run the CI matrix.
+
+## Canopy roadmap 19 — selection
+
+- [x] Frame registration, selection gestures and logical copy across wraps and scrolling.
+- [x] Clipboard routing and a showcase copy check with TestBackend.
+- [x] OpenTUI selection machine and ten text corpus ranges.
+- [ ] Validate native clipboard helpers and the CI matrix before release.
+
+## Markdown (roadmap 20)
+
+- [x] Streaming Markdown, task lists, tables, math, HTML5 references and OSC 8 links.
+- [ ] Validate on the full CI matrix before release.
+
+## Syntax highlighting (roadmap 21)
+
+- [x] Code, line number gutters, Nim, shell and JSON lexers, and an optional tree-sitter runtime.
+- [ ] Validate on the full CI matrix before release.
+
+## Diff and TextTable (roadmap 22)
+
+- [x] Unified and split diff views, Myers edit scripts, wrapped text grids and TSV copying.
+- [ ] Validate on the full CI matrix before release.
+
+## Editor annotations (roadmap 23)
+
+- [x] Moving extmarks, virtual text, linked and highlighted text areas, gutters and UTF-16 limits.
+- [ ] Validate on the full CI matrix before release.
+
+## Flexbox (roadmap 24)
+
+- [x] Flex and list layout, measured leaves, cached rectangles and z-ordered focus layers.
+- [ ] Validate on the full CI matrix before release.
+
+## Small widgets (roadmap 25)
+
+- [x] Half-cell sliders, scrolling tabs, BigText, FIGlet input and Model 2 QR generation.
+- [ ] Validate on the full CI matrix before release.
+
+## Buffer effects (roadmap 26)
+
+- [x] Fourteen color matrices and still and animated effects with channel targets, masks and a shared clock.
+- [ ] Validate on the full CI matrix before release.

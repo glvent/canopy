@@ -21,11 +21,14 @@ with `Input.poll` in raw mode, routes them through `FocusManager`, a
 `CONOUT$`. The test checks the edited text and the focus movement. It also
 checks that keys drained before a newly opened dialog's first frame never
 reach the field behind it, and that Enter accepts and restores focus. This
-test passed in all four Windows jobs.
+test passed in all four Windows jobs. A second test injects an SGR mouse press
+and release and a bracketed paste as key records, the way a console with
+virtual-terminal input delivers them, and checks that `poll` decodes them to
+mouse and paste events.
 
 Scope: the Windows evidence covers the console key-record path (characters,
-DEL, Tab, CR) and ANSI output. It does not cover mouse records, bracketed
-paste, resize records, or rendering fidelity in a real console window.
+DEL, Tab, CR, and VT mouse and paste sequences) and ANSI output. It does not
+cover events from a live console window, or rendering fidelity there.
 
 `ubuntu-latest` moved to Ubuntu 26.04 between the last `main` run and this
 branch. Its GCC rejects the PTY tests' typed `openpty` declaration

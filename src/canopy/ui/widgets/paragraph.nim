@@ -107,6 +107,9 @@ func lineCount*(p: Paragraph, width: int): int =
   else: result = p.text.lines.len
   result += space.vertical
 
+func measure*(p: Paragraph, width: int): int = p.lineCount(width)
+  ## The `measure` contract (see `canopy/ui/widgets/measure`): `lineCount`.
+
 func lineWidth*(p: Paragraph): int =
   ## Columns the widest line needs unwrapped, block included. Canopy extension.
   for line in p.text.lines: result = max(result, line.width)

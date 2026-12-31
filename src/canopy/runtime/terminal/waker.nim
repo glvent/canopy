@@ -3,10 +3,12 @@
 ## `attach` a waker to an `Input`; `wake` then makes the current or next `poll` return a `Wake`
 ## event once already-decoded events have been served. Wakes coalesce: several calls before a
 ## poll yield one event. On POSIX the waker is a non-blocking self-pipe and `wake` is
-## async-signal-safe. On Windows it is a flag that `poll` checks between waits of at most 50 ms,
-## so a wake can take that long to arrive.
+## async-signal-safe. On Windows it is a manual-reset event object that `poll` waits on together
+## with the console.
 when defined(windows):
-  import std/atomics
+  import std/[os, winlean]
+
+  proc resetEvent(event: Handle): WINBOOL {.stdcall, dynlib: "kernel32", importc: "ResetEvent".}
 else:
   import std/[os, posix]
 
@@ -16,18 +18,19 @@ type
     ## `Waker()` is a closed waker that never fires. Close a waker once, after detaching it from
     ## every input.
     when defined(windows):
-      flag: ptr Atomic[bool]
+      event: Handle
     else:
       readEnd, writeEnd: cint
 
 func isOpen*(waker: Waker): bool =
-  when defined(windows): waker.flag != nil
+  when defined(windows): waker.event != 0
   else: waker.readEnd != waker.writeEnd
 
 proc initWaker*(): Waker =
-  ## Raises `OSError` when the pipe cannot be created.
+  ## Raises `OSError` when the pipe or event cannot be created.
   when defined(windows):
-    result.flag = cast[ptr Atomic[bool]](allocShared0(sizeof(Atomic[bool])))
+    result.event = createEvent(nil, 1, 0, nil)
+    if result.event == 0: raiseOSError(osLastError())
   else:
     var fds: array[2, cint]
     if pipe(fds) != 0: raiseOSError(osLastError())
@@ -44,7 +47,7 @@ proc wake*(waker: Waker) =
   ## Makes the attached input's poll return `Wake`. Safe from any thread and, on POSIX, from a
   ## signal handler; does nothing once closed.
   when defined(windows):
-    if waker.flag != nil: waker.flag[].store(true)
+    if waker.isOpen: discard setEvent(waker.event)
   else:
     if not waker.isOpen: return
     let saved = errno
@@ -55,9 +58,12 @@ proc wake*(waker: Waker) =
 
 proc drain*(waker: Waker): bool =
   ## Clears pending wakes and reports whether there were any. `Input.poll` calls it; loops that
-  ## wait on other sources call it after `wakeFd` becomes readable.
+  ## wait on other sources call it after `wakeFd` becomes readable or `wakeHandle` is signalled.
   when defined(windows):
-    waker.flag != nil and waker.flag[].exchange(false)
+    # A wake between the check and the reset is reported by this call, so none is lost.
+    if not waker.isOpen or waitForSingleObject(waker.event, 0) != WAIT_OBJECT_0: return false
+    discard resetEvent(waker.event)
+    true
   else:
     if not waker.isOpen: return false
     var buffer: array[64, byte]
@@ -67,7 +73,12 @@ proc drain*(waker: Waker): bool =
       elif count < 0 and errno == EINTR: continue
       else: break
 
-when not defined(windows):
+when defined(windows):
+  func wakeHandle*(waker: Waker): Handle =
+    ## The event object that is signalled after `wake`, for loops that also wait on other
+    ## handles; 0 when closed. Windows only.
+    waker.event
+else:
   func wakeFd*(waker: Waker): cint =
     ## The descriptor that becomes readable after `wake`, for loops that also poll other
     ## sources; -1 when closed. POSIX only.
@@ -77,8 +88,8 @@ proc close*(waker: var Waker) =
   ## Releases the channel. Other copies, including one attached to an input, must not be used
   ## afterwards; detach first.
   when defined(windows):
-    if waker.flag != nil: deallocShared(waker.flag)
-    waker.flag = nil
+    if waker.isOpen: discard closeHandle(waker.event)
+    waker.event = 0
   else:
     if waker.isOpen:
       discard posix.close(waker.readEnd); discard posix.close(waker.writeEnd)

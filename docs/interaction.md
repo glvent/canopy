@@ -26,6 +26,8 @@ lifecycle. Nothing here reads input or draws on its own.
 | `ui/controls/editing` | Grapheme boundaries, word classes, input sanitizing, undo history |
 | `ui/controls/textinput`, `textarea` | Single-line and multiline editors |
 | `ui/controls/common` | `ControlTheme`, `defaultTheme`, `controlTheme(colors)`, `drawInteractive`, `Button` |
+| `ui/controls/checkbox` | `Checkbox` and `RadioGroup` |
+| `ui/controls/menu`, `select` | Popup and context menu, dropdown select |
 | `ui/controls/form` | Labeled fields, validation, submit/reset |
 | `ui/controls/palette` | Command registry, fuzzy ranking, modal palette |
 | `ui/controls/tree` | Application-owned tree data, tree state and view |
@@ -232,8 +234,8 @@ Key sequences (chords of chords) and configuration files are not supported.
 
 ### Default bindings
 
-`text` bindings also apply in text areas, after `textarea`. The palette also
-uses `list` navigation. Editing and navigation bindings repeat.
+`text` bindings also apply in text areas, after `textarea`. The palette, radio
+groups, menus and selects also use `list` navigation. Editing and navigation bindings repeat.
 
 | Context | Action | Keys |
 | --- | --- | --- |
@@ -291,6 +293,14 @@ uses `list` navigation. Editing and navigation bindings repeat.
 | `dialog` | `focus.next` | `Right` |
 | `button` | `button.press` | `Enter`, `Space` |
 | `form` | `form.submit` | `Enter` |
+| `checkbox` | `checkbox.toggle` | `Space` |
+| `radio` | `list.previous` | `Left` |
+| `radio` | `list.next` | `Right` |
+| `select` | `select.open` | `Enter`, `Space`, `Alt+Down` |
+| `menu` | `menu.dismiss` | `Esc` |
+| `menu` | `list.activate` | `Space` |
+| `split` | `split.shrink` | `Left`, `Up` |
+| `split` | `split.grow` | `Right`, `Down` |
 
 ## Text controls
 
@@ -369,11 +379,122 @@ always byte offsets on grapheme boundaries.
 - **Button** (`ButtonState`, `Button`): Enter, Space, or a left click released
   over it returns `button.press`. Focus shows `▸ label ◂`, not only color.
 
+## Choice controls
+
+- **Checkbox** (`CheckboxState`, `Checkbox`): draws `[x] label` or
+  `[ ] label`, after the theme marker when focused. Space, or a left click
+  released over it, flips `checked` and returns `checkbox.toggle` with the
+  checkbox ID as subject.
+- **RadioGroup** (`RadioGroupState`, `RadioGroup`): one choice among
+  `options`, drawn `(•) chosen` and `( ) other`, one per row (`Vertical`) or
+  on one row (`Horizontal`). Up/Down, Left/Right, Home and End move the
+  choice; a left press on an option chooses it. A change returns
+  `radio.select` with the group ID as subject. `size` gives the cells the
+  group needs.
+- **Menu** (`MenuState`, `Menu`): a modal list of palette `Command` values.
+  `open(fm, anchor)` places it below the anchor rectangle, or above when there
+  is more room there, shifted left to stay inside the bounds passed to
+  `renderControl`; `openAt(fm, position)` opens a context menu at a point.
+  Up/Down, Home/End and PageUp/PageDown move over enabled items; Enter, Space,
+  or a release over an enabled item after a press inside the menu closes it and
+  returns the item's action with its ID as subject. The release of the press
+  that opened a context menu does not activate. Escape or a press outside
+  returns `menu.dismiss`. Focus returns to the control focused before opening.
+  Render the menu after everything it covers.
+- **Select** (`SelectState`, `Select`): a one-line `label ▾` control over
+  `options`. While closed, Up/Down/Home/End change the value directly, and
+  Enter, Space, Alt+Down or a left press opens a dropdown menu below it.
+  Choosing an option closes the menu and returns `select.choose` with the
+  select ID as subject, `changed` when the value differs. Call
+  `renderDropdown` after everything the dropdown covers.
+
+## Layout and feedback controls
+
+- **SplitPane** (`SplitPaneState`, `SplitPane`): divides an area into two
+  panes side by side (`Horizontal`) or stacked (`Vertical`) with a one-cell
+  divider at `position`, clamped so the panes keep `minFirst` and `minSecond`
+  cells. `panes(state, area)` gives the two pane rectangles without drawing;
+  `renderControl` draws and registers the divider and returns them. The
+  divider is `│` or `─`, and `┃` or `━` in `focusedBorder` while focused or
+  dragged. Left/Up and Right/Down move it by `step` cells, and a left drag
+  moves it with the pointer; both return a consumed, `changed` result with no
+  action.
+- **Toast** (`ToastQueue`, `ToastView`): short timed notices. `push(text,
+  now, durationMs, kind, id)` adds one and drops the oldest beyond `limit`; a
+  nonempty `id` replaces the queued toast with that ID. `prune(now)` removes
+  expired ones and reports whether any went; `msLeft(now)` is the milliseconds
+  until the next expiry, -1 when empty, to merge into the poll deadline.
+  `ToastView.render` stacks them away from the `anchor` corner of the area,
+  the bottom right by default, with the newest in the corner. Each is one row,
+  or with `boxed` a rounded box of up to `maxLines` wrapped rows. `Success`
+  and `Error` toasts start with `✓` and `✗`; `withStyle` changes a kind's mark
+  and colors. Toasts take no focus. To dismiss one on a click, find it with
+  `layout(area, queue)`, which returns the rectangles `render` draws, and call
+  `dismiss(index)`.
+
 ## Limitations
 
 - No IME composition events: the parser delivers committed text only.
 - No system clipboard; copy and cut use `state.clipboard`. Masked fields never
   copy or cut.
 - Validators are synchronous. Async checks set `setExternalError` later.
-- Text areas do not soft-wrap; long lines scroll horizontally.
+- Soft wrap in text areas (`wrap`) breaks at word boundaries only; there is no
+  hyphenation.
 - Keymaps have no multi-chord sequences or configuration file format.
+
+## Layered key sequences
+
+Keep one KeySequenceState per input surface. Build layers with initKeyLayer or
+asLayer(existingKeymap). Pass layers oldest first to state.resolve with the active contexts,
+event, app.timers, app.now and focus manager. Higher priority wins, with the newest layer
+first on ties. A handler may decline by returning false. A fallthrough binding allows lower
+layers to run even when handled. A target matches focus exactly or, with within enabled,
+a registered enclosing scope. Printable input can be reserved for an editor with textEntry.
+
+Bind "g g", "ctrl+x ctrl+s", "<leader> f" or "{count}j" with bindKey. The default leader
+is Space. Pending keys expire after 1500 ms. Set timeoutMs to 300 for ambiguous bindings
+such as "g" alongside "g g". Call state.expire(app.timers, app.fired) after every poll to
+obtain a deferred action. A mismatch cancels without replay. Escape cancels and Backspace
+removes one chord. Use pendingHints to show completions and conflicts to inspect layers.
+
+An ExLine exposes a TextInputState. Render and edit it like any other input. complete uses
+the palette matcher over names and aliases. execute returns an action and whitespace-separated
+arguments or an error. nargs accepts 0, 1, ?, * and +. No shell command runs.
+
+## ScrollBox
+
+Create a ScrollBox with a StickyEdge on either axis. Each frame, pass layout the viewport,
+child heights and optional content width. Iterate visible to draw the intersecting slices
+yourself, or call render with a callback that draws each visible child in local coordinates
+through the clipped Frame. Use childAt for pointer mapping. Call anchor before a height
+change to preserve a child's screen position, or scrollChildIntoView to reveal it.
+
+Route wheel events through handleScroll from the deepest box first. A false result lets
+the parent try. Shift switches axes. For a draggable bar, pass the same rectangle to
+renderBar and handleBar, including drag and release events outside it. Call repeatBar
+on timer wakes during an arrow hold. The initial delay is 500 ms and repeats are 200 ms apart.
+
+## Logical selection
+
+Import canopy/ui/interaction/selection. Attach a newSelection to a terminal and keep
+the returned FrameHookId to detach it. Register each source during drawing with
+registerText, or supply a CellOffset map to register. Each grapheme maps its visible
+rectangle to a half-open UTF-8 byte range. Omit chrome. Register the entire source
+even when only part is visible so selectedText can include rows outside the viewport.
+Pass pointer events and app.now to handle. A single click selects a cell on release,
+a double click selects a word and a triple click trims a logical line. Ctrl-click extends
+the selection. The default highlight reverses the cells. Pass your ControlTheme's
+selection style to override it.
+
+Import canopy/ui/interaction/clipboard for copyText and pasteHost. BestAvailable tries
+a host helper then OSC 52. TerminalOnly, HostOnly and AllAvailable give explicit routing.
+Remote sessions skip host tools unless allowRemote is true. Terminal requests have no
+acknowledgment. Request terminal reads separately with TerminalQuery.Clipboard.
+
+### Editor decorations
+
+TextArea reserves the gutter before wrapping or mapping pointer positions. Extmarks
+are byte ranges that follow edits, including undo and redo. A zero-length mark
+moves right when text is inserted at its anchor. Literal control data is opt-in
+and rendered with caret or hexadecimal notation. Continue to pass pasted text
+through insertText.

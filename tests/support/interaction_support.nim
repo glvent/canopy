@@ -2,22 +2,10 @@
 import std/options
 
 import canopy/ui/controls/index
+from canopy/runtime/backends/test import rowText, rows, findText
+export rowText, rows, findText
 
 proc id*(name: string): ControlId = controlId(name)
-
-proc rowText*(buf: Buffer, y: int): string =
-  ## Row symbols; the trailing cells of wide clusters print as nothing.
-  var skip = 0
-  for x in buf.area.x..<buf.area.right:
-    if skip > 0:
-      dec skip
-      continue
-    let s = buf[x, y].symbol
-    result.add s
-    skip = max(0, cellWidth(s)-1)
-
-proc rows*(buf: Buffer): seq[string] =
-  for y in buf.area.y..<buf.area.bottom: result.add buf.rowText(y)
 
 proc key*(code: KeyCode, mods: KeyModifiers = {}): Event = keyEvent(code, modifiers = mods)
 proc ch*(text: string, mods: KeyModifiers = {}): Event =

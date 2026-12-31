@@ -1,6 +1,7 @@
 ## Backend-wide terminal operation types.
 import ../../core/layout/geometry
-export geometry
+import ../terminal/protocols
+export geometry, protocols
 
 type
   ClearType* {.pure.} = enum All, AfterCursor, BeforeCursor, CurrentLine, UntilNewLine

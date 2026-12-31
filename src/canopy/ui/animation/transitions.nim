@@ -2,15 +2,16 @@
 import std/math
 
 import ../../core/rendering/buffer
+import ../../core/styling/colors
 import ./[tween, playback]
 export buffer, tween
+export colors.ColorChannel
 
 type
   # Half-open cell range covering one glyph, so wide glyphs stay indivisible.
   CellSpan = tuple[first, last: int]
   TransitionEffect* {.pure.} = enum Fade, Slide, Wipe, Dissolve
   TransitionDirection* {.pure.} = enum Left, Right, Up, Down
-  ColorChannel* {.pure.} = enum Foreground, Background, Underline
   Palette* = proc(color: Color, channel: ColorChannel): Color {.closure.}
     ## Resolves a named or indexed color to RGB so fading has something to interpolate. Required
     ## only when the outgoing or incoming frame uses non-RGB colors.
@@ -83,6 +84,11 @@ proc resolve(t: Transition, c: Color, channel: ColorChannel): Color =
   if t.palette == nil: raise newException(ValueError, "RGB fade requires a palette for non-RGB colors")
   result = t.palette(c, channel)
   if result.kind != ColorKind.Rgb: raise newException(ValueError, "Palette must return RGB colors")
+
+proc terminalPaletteResolver*(): Palette =
+  ## A `Palette` that resolves through the thread's `TerminalPalette` (`toRgb`), for a fade
+  ## over named, indexed or default colors.
+  result = proc(color: Color, channel: ColorChannel): Color = rgbColor(toRgb(color, channel))
 
 proc fade(t: Transition, cell: Cell, p: float): Cell =
   result = cell

@@ -1,13 +1,17 @@
 ## Styled text and color: modifiers, alignment, named/indexed/RGB colors, HSL and HSLuv
-## conversions, Unicode display widths, the detected color depth, and word-wrapped notes in a
-## scroll view.
+## conversions, alpha blending and contrast, Unicode display widths, the detected color depth, and
+## word-wrapped notes in a scroll view.
 import std/[monotimes, options, strutils]
 
 import canopy
 import canopy/runtime/terminal/input
+import canopy/ui/interaction/[selection, ids]
+import canopy/ui/controls/scrollbox
 import common
 
-const help* = "←/→ or wheel: rotate hues · ↑/↓, wheel or click: notes"
+let noteSelection* = newSelection()
+
+const help* = "←/→: hues · ↑/↓: notes · drag: select · y: copy"
 
 const notes = [
   "Paragraph, Dialog and TextArea share one word wrapper, so a measured height matches what renders.",
@@ -22,7 +26,7 @@ var
   hueOffset = 0
   colorHit: Rect
   notesHit: Rect
-  notesScroll = initScrollState()
+  notesBox = initScrollBox()
   selectedNote = 0
   noteHeights: seq[int]
 
@@ -69,6 +73,24 @@ proc colorText(width: int): Text =
     for x in 0..<columns: spans.add(swatch(convert(float32((x * 360 div columns + hueOffset) mod 360)), 1))
     lines.add(initLine(spans))
   lines.add(initLine(""))
+  # The accent at rising alpha: each cell is blended over the panel when it is written, so the
+  # terminal only ever receives opaque colors. The text keeps a readable color from `contrastRatio`.
+  lines.add(initLine(initSpan("Alpha (withBg(color, alpha))", accent().bold())))
+  const label = " blended at write time "
+  var ramp: seq[Span]
+  let steps = max(1, min(columns, 32))
+  for x in 0..<steps:
+    let alpha = if steps == 1: 255 else: x * 255 div (steps - 1)
+    let shown = blend(accentColor(), color(ColorKind.Reset), uint8(alpha), ColorChannel.Background)
+    let ink = if contrastRatio(rgbColor(255, 255, 255), shown) >= contrastRatio(rgbColor(0, 0, 0),
+        shown): rgbColor(255, 255, 255) else: rgbColor(0, 0, 0)
+    ramp.add initSpan(if x < label.len: $label[x] else: " ",
+      initStyle().withFg(ink).withBg(accentColor(), alpha))
+  lines.add(initLine(ramp))
+  lines.add(initLine([initSpan("Accent on background contrast: "),
+    initSpan(formatFloat(contrastRatio(accentColor(), color(ColorKind.Reset)), ffDecimal, 1) & ":1",
+      accent().bold())]))
+  lines.add(initLine(""))
   lines.add(initLine([initSpan("Detected color depth: "),
     initSpan($detectColorDepth(), accent().bold()),
     initSpan(" · colors degrade to fit automatically")]))
@@ -89,15 +111,34 @@ proc renderNotes(frame: var Frame, area: Rect) =
     if i < notes.high: lines.add initLine("")
     rows.add lines
     noteHeights.add lines.len
-  var total = 0
-  for h in noteHeights: total += h
-  notesScroll.setExtent(total, notesHit.height)
-  for slice in visibleSlices(noteHeights, notesScroll.offset, notesHit.height):
-    for r in 0..<slice.rows:
-      frame.buffer[].setLine(notesHit.x, notesHit.y + slice.y + r, rows[slice.item][slice.skip + r],
-        notesHit.width)
+  notesBox.layout(notesHit, noteHeights)
+  var cells: seq[CellOffset]
+  let source = notes.join("\n")
+  var starts: array[notes.len, int]
+  for i in 1..<notes.len: starts[i] = starts[i-1] + notes[i-1].len + 1
+  for slice in notesBox.visible:
+    var offset = 0
+    for r in 0..<slice.skip+slice.rows:
+      let line = rows[slice.item][r]
+      let text = $line
+      let prefix = if r == 0: "• ".len else: 0
+      let body = text[prefix..^1]
+      if body.len == 0: continue
+      let found = notes[slice.item].find(body, offset)
+      if found >= 0: offset = found + body.len
+      if r < slice.skip: continue
+      let y = notesHit.y + slice.y + r - slice.skip
+      frame.buffer[].setLine(notesHit.x, y, line, notesHit.width)
+      if found >= 0:
+        var x = notesHit.x + (if r == 0: 2 else: 0)
+        for bounds in graphemeBounds(body):
+          let w = cellWidth(body[bounds])
+          let base = starts[slice.item]+found
+          cells.add CellOffset(area: initRect(x,y,w,1), first: base+bounds.a, last: base+bounds.b+1)
+          x += w
+  noteSelection.register(controlId("notes"), source, cells)
   # The scrollbar replaces the panel's right border, as on the Widgets page.
-  var bar = notesScroll.toScrollbarState
+  var bar = notesBox.scroll.toScrollbarState
   frame.renderStatefulWidget(initScrollbar().withBeginSymbol(none(string))
     .withEndSymbol(none(string)).withTrackSymbol("│").withTrackStyle(muted())
     .withThumbSymbol("┃").withThumbStyle(accent()),
@@ -108,7 +149,7 @@ proc selectNote(index: int) =
   var first = 0
   for i in 0..<selectedNote: first += noteHeights[i]
   # Reveal the note's text, not the blank row after it.
-  notesScroll.reveal(first, noteHeights[selectedNote] - int(selectedNote < notes.high))
+  notesBox.scroll.reveal(first, noteHeights[selectedNote] - int(selectedNote < notes.high))
 
 proc render*(frame: var Frame, area: Rect) =
   let columns = horizontal([fill(3), fill(4), fill(3)]).split(area)
@@ -139,11 +180,11 @@ proc handle*(event: input.Event): bool =
     return true
   let notesDelta = event.wheel(notesHit)
   if notesDelta != 0:
-    notesScroll.scrollBy(notesDelta * 2)
+    notesBox.scrollBy(notesDelta * 2)
     return true
   let click = event.clickPosition
   if click.isSome and notesHit.contains(click.get):
-    let hit = itemAt(noteHeights, notesScroll.offset, click.get.y - notesHit.y)
+    let hit = notesBox.childAt(click.get)
     if hit.isSome: selectNote(hit.get.item)
     return true
   if not event.isPress: return false

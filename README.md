@@ -11,7 +11,8 @@ evidence and its limits.
 ## Quick start
 
 Canopy needs Nim 2.2.0 or newer and a C compiler. Runtime and normal tests need Nim only; Rust
-is used solely to regenerate the pinned compatibility fixtures.
+is used solely to regenerate the pinned compatibility fixtures. The core is Nim only; `canopy/ext/*`
+modules compile bundled C, and only when an application imports one.
 
 ```sh
 nimble install
@@ -49,7 +50,8 @@ withTerminal(terminal, initAnsiBackend()):
 
 Each `draw` renders the whole UI; Canopy sends only the changed cells. `withTerminal` and
 `withInput` restore the terminal on exit, including on exceptions. The application owns the
-event loop, and the library installs no threads, timers or signal handlers unless asked.
+event loop, and the library installs no threads, timers or signal handlers unless asked; the
+opt-in `App` in `canopy/ui/app` merges animation and application deadlines into one poll.
 
 ## Features
 
@@ -60,7 +62,7 @@ event loop, and the library installs no threads, timers or signal handlers unles
 - **Unicode 17**: native grapheme segmentation and display widths, tested against every
   official grapheme case.
 - **Terminal backends** for POSIX and Windows consoles, and a `TestBackend` for deterministic
-  tests. Synchronized output, cursor shapes, window titles, OSC 52 clipboard writes, OSC 8
+  tests. Synchronized output, cursor shapes, window titles, OSC 52 clipboard requests and writes, OSC 8
   hyperlinks, curly and dotted underlines, and Kitty graphics builders are all opt-in.
 - **Input** decoding for keys, mouse, paste, focus and resize, with the Kitty keyboard
   protocol, a capability query, a `Waker` for background threads and an opt-in SIGWINCH
@@ -68,21 +70,33 @@ event loop, and the library installs no threads, timers or signal handlers unles
 - **Animation** (`canopy/ui/animation/index`): typed tweens, easing, timelines, springs,
   spinners, buffer transitions and shared reduced motion. See [animation](docs/animation.md).
 - **Interaction** (`canopy/ui/controls/index`): focus, hover, keymaps, text inputs and text
-  areas with soft wrap, forms, a command palette, a tree and dialogs. See
+  areas with soft wrap, forms, a command palette, a tree, dialogs, checkboxes, radio groups,
+  menus, selects, split panes, scroll boxes, key sequences and toasts. See
   [interaction](docs/interaction.md).
+- **Documents and layout** include streaming Markdown, syntax highlighting,
+  unified and split diffs, wrapped tables, editor annotations and flex trees.
+  [Content modules](docs/content.md) also cover big text, QR codes and color effects.
+  Tree-sitter users can prepare the [companion grammars](tools/grammars/README.md)
+  and import only the languages their app uses.
 
 ## More
 
 `import canopy` provides rendering, geometry, styles, text, buffers, widgets, terminal management
-and backends. Import `canopy/runtime/terminal/input` for input. The library keeps no global state
-beyond two thread-local tables, the layout cache and the hyperlink URLs. Focused imports such as
+and backends. Import `canopy/runtime/terminal/input` for input. Layout caches, terminal palettes and hyperlink URLs are thread-local.
+Optional output capture redirects stdout and stderr for the entire process. Focused imports such as
 `canopy/core/layout/index` and `canopy/core/rendering/buffer` are supported.
 
 - Start with the [usage guide](docs/guide.md) and the [Ratatui migration guide](docs/migration.md).
-  `nimble docs` builds the API documentation.
+  The docs workflow publishes the [API documentation](https://glvent.github.io/canopy/) from
+  `main`, so it also covers unreleased changes; `nimble docs` builds it locally under
+  `build/docs`.
 - `nim r examples/showcase/showcase.nim`, in a terminal of at least 80×24, tours every widget,
   style, layout, animation, input and control. `scripts/agent.sh` runs Canopy Agent, a scripted
-  coding-agent harness built with Canopy.
+  coding-agent harness built with Canopy, and `scripts/agent.sh test` drives it through every UI
+  path in a pseudo-terminal. The showcase Recorder page and `scripts/agent.sh --record FILE`
+  record a session as an asciicast or SVG. Use `scripts/agent.sh --split` to keep finished
+  turns in terminal scrollback. In the showcase, press **9** for the Lab and use Left
+  and Right to switch samples. A 100 × 32 terminal fits the complete QR sample.
 - `nimble test` runs the tests, `nimble examples` compiles the examples, and `nimble bench` runs
   the recorded benchmark workloads.
 - [CHANGELOG](CHANGELOG.md), [milestones](docs/planning/milestones.md),

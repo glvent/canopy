@@ -3,6 +3,7 @@ import std/[strutils, unittest]
 
 import canopy/core/styling/style
 import canopy/runtime/terminal/graphics
+import canopy/core/text/unicode
 
 suite "Kitty graphics":
   test "a small image is one command with every key":
@@ -33,3 +34,29 @@ suite "Kitty graphics":
     check deleteImage(42) == "\e_Ga=d,d=I,q=2,i=42\e\\"
     check placeholderStyle(0x010203) == initStyle().withFg(rgbColor(1, 2, 3)).withBg(ColorKind.Reset)
     check ImagePlaceholder == "\u{10EEEE}"
+
+  test "multi-row placements and placeholder cells":
+    check transmitImage(7, "\x01\x02\x03\xff", 1, 1, columns = 3, rows = 2) ==
+      "\e_Ga=T,U=1,q=2,f=32,s=1,v=1,c=3,r=2,i=7,m=0;AQID/w==\e\\"
+    expect ValueError: discard transmitImage(7, "\x01\x02\x03\xff", 1, 1, rows = 0)
+    check placeImage(42, 4, 3) ==
+      "\e_Ga=d,d=i,q=2,i=42\e\\\e_Ga=p,U=1,q=2,i=42,c=4,r=3\e\\"
+    expect ValueError: discard placeImage(42, 0, 3)
+    expect ValueError: discard placeImage(0, 1, 1)
+
+  test "the diacritics table matches Kitty's rowcolumn-diacritics.txt":
+    check MaxPlaceholderCells == 297
+    check PlaceholderDiacritics[0] == 0x0305 and PlaceholderDiacritics[1] == 0x030D
+    check PlaceholderDiacritics[^1] == 0x1D244
+    for i in 1..PlaceholderDiacritics.high:
+      check PlaceholderDiacritics[i] > PlaceholderDiacritics[i - 1]
+
+  test "placeholder cells are one grapheme one cell wide":
+    check placeholderCell(0, 1) == "\u{10EEEE}̅̍"
+    check placeholderCell(1, 0) == "\u{10EEEE}̍̅"
+    for i in [0, 1, 100, 296]:
+      let cell = placeholderCell(i, 296 - i)
+      check graphemes(cell) == @[cell]
+      check displayWidth(cell) == 1
+    expect ValueError: discard placeholderCell(297, 0)
+    expect ValueError: discard placeholderCell(0, -1)

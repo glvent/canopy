@@ -96,7 +96,7 @@ suite "TextInput events":
     fm.focusedOn([s.id])
     let r = fm.send(s, parse("\e[200~a\tb\r\nc\x1b[31m\e[201~"))
     check r.changed
-    check s.text == "a    b c[31m"
+    check s.text == "a    b c"
     var first = initTextInputState(id("f"), newlinePolicy = NewlinePolicy.FirstLine)
     var fm2 = initFocusManager()
     fm2.focusedOn([first.id])

@@ -244,3 +244,40 @@ suite "ANSI backend":
     expect IOError: backend.init()
     check not backend.initialized
     backend.restore()
+
+suite "ANSI backend sink":
+  test "every byte goes to the sink and the size is the one given":
+    let written = new string
+    var flushes = 0
+    let sink = initOutputSink(proc(data: string) = written[].add(data), proc() = inc flushes)
+    var backend = initAnsiBackend(sink, initSize(12, 3), colorDepth = ColorDepth.TrueColor)
+    check backend.size == initSize(12, 3)
+    check backend.windowSize.columnsRows == initSize(12, 3)
+    backend.init()
+    check backend.initialized
+    check written[] == "\e[?1049h"
+    written[].setLen(0)
+    backend.draw([(1, 0, styled("x", rgbColor(1, 2, 3)))])
+    backend.flush()
+    check written[] == "\e[?2026h\e[1;2H\e[0;38;2;1;2;3mx\e[?2026l"
+    check flushes > 0
+    # The cursor is tracked from what was written; nothing asks the far terminal.
+    check backend.getCursorPosition == initPosition(2, 0)
+    backend.sinkSize = initSize(20, 5)
+    check backend.size == initSize(20, 5)
+    written[].setLen(0)
+    backend.restore()
+    check written[].endsWith("\e[?1049l")
+    check not backend.initialized
+
+  test "bufferSink appends, empty writes are skipped, and a missing proc is refused":
+    let target = new string
+    var calls = 0
+    let counting = initOutputSink(proc(data: string) = inc calls)
+    counting.put(""); counting.put("a"); counting.flushSink()
+    check calls == 1
+    let sink = bufferSink(target)
+    check sink.isSet and not OutputSink().isSet
+    sink.put("ab"); sink.put("c")
+    check target[] == "abc"
+    expect ValueError: discard initAnsiBackend(OutputSink(), initSize(1, 1))

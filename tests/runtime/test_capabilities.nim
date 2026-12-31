@@ -16,7 +16,10 @@ suite "terminal capabilities":
   test "queries are written in a fixed order with DA1 last":
     check querySequence({}) == "\e[c"
     check querySequence(AllCapabilityQueries) == "\e[?2026$p\e[?u" &
-      "\e_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\e\\\e[>0q\e]11;?\e\\\e[c"
+      "\e_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\e\\\e[>0q\e]11;?\e\\" &
+      "\e[?1004$p\e[?1016$p\e[?2004$p\e[?2027$p\e[?2031$p" &
+      "\eP+q4d73\e\\\eP+q524742\e\\\eP+q5463\e\\\e[6n\e[?2;1;0S" &
+      "\e]99;i=canopy-notifications:p=?;\e\\\e]1337;Capabilities\e\\\e]7501;?\e\\\e[c"
     check querySequence({CapabilityQuery.Version}) == "\e[>0q\e[c"
 
   test "replies set the matching capability":

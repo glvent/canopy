@@ -24,6 +24,11 @@ type
     start: TextPos
     removed, inserted: string
     before, beforeAnchor, after: TextPos
+  Extmark* = object
+    ## A half-open UTF-8 range. Virtual text overlays cells at its start.
+    id*, first*, last*: int
+    style*: Style
+    virtual*: string
   Editor* = object
     ## Lines, cursor, selection anchor and undo history. The selection is the range between
     ## `anchor` and `cursor`; it is empty when they are equal.
@@ -37,6 +42,9 @@ type
     undoLimit*: int ## Maximum undo steps; the oldest are dropped. Default 100.
     tabWidth*: int ## Spaces per inserted tab. Default 4.
     newlinePolicy*: NewlinePolicy ## How a single-line editor treats inserted line breaks.
+    marks: seq[Extmark]
+    nextMark: int
+    maxUtf16*: int ## Optional UTF-16 code unit limit. Zero means unlimited.
     maxGraphemes*: int ## Maximum clusters per editor; 0 means unlimited.
   VisualRow* = tuple[line, first, last: int]
     ## One row of soft-wrapped text: bytes `first ..< last` of `line`. A position at `last` belongs
@@ -69,11 +77,57 @@ func utf8Length(s: string, i: int): int =
     return 4
   0
 
+func stripEscapes*(text: string): string =
+  ## Removes terminal escape sequences in ESC and C1 form, as OpenTUI's `stripAnsiSequences`
+  ## does (tests/fixtures/opentui/paste.json): a control sequence through its final byte, a
+  ## control string (OSC, DCS, SOS, PM, APC) through BEL or ST, and any other escape through its
+  ## final byte. A sequence also ends at the first byte that cannot continue it, so a lone ESC
+  ## and a cut-off sequence go too. Other control characters stay.
+  type Kind = enum Control, String, Escape
+  func c1(text: string, i: int, codes: set[uint8]): bool =
+    i+1 < text.len and text[i] == '\xC2' and uint8(text[i+1]) in codes
+  var i = 0
+  template skip(range: set[char]) =
+    while i < text.len and text[i] in range: inc i
+  while i < text.len:
+    var kind: Kind
+    if text[i] == '\e':
+      inc i
+      if i < text.len and text[i] in {'[', 'P', ']', 'X', '^', '_'}:
+        kind = if text[i] == '[': Control else: String
+        inc i
+      else: kind = Escape
+    elif c1(text, i, {0x9B'u8}):
+      kind = Control
+      i += 2
+    elif c1(text, i, {0x90'u8, 0x98, 0x9D, 0x9E, 0x9F}):
+      kind = String
+      i += 2
+    else:
+      result.add text[i]
+      inc i
+      continue
+    case kind
+    of Control:
+      skip({'\x30'..'\x3f'})
+      skip({'\x20'..'\x2f'})
+      if i < text.len and text[i] in {'\x40'..'\x7e'}: inc i
+    of String:
+      while i < text.len and text[i] notin {'\a', '\e'} and not c1(text, i, {0x9C'u8}): inc i
+      if i < text.len and text[i] == '\a': inc i
+      elif c1(text, i, {0x9C'u8}): i += 2
+      elif i+1 < text.len and text[i] == '\e' and text[i+1] == '\\': i += 2
+    of Escape:
+      skip({'\x20'..'\x2f'})
+      if i < text.len and text[i] in {'\x30'..'\x7e'}: inc i
+
 func sanitize*(text: string, tabWidth = 4, multiline = true,
     policy = NewlinePolicy.Space): string =
-  ## Makes text safe to insert: invalid UTF-8 bytes become U+FFFD, tabs become `tabWidth`
-  ## spaces, CRLF and CR become LF, and other C0/C1 controls and DEL are removed. For a
-  ## single-line editor, line breaks then follow `policy`.
+  ## Makes text safe to insert: terminal escape sequences are removed (`stripEscapes`), invalid
+  ## UTF-8 bytes become U+FFFD, tabs become `tabWidth` spaces, CRLF and CR become LF, and other
+  ## C0/C1 controls and DEL are removed. For a single-line editor, line breaks then follow
+  ## `policy`.
+  let text = if '\e' in text or '\xC2' in text: stripEscapes(text) else: text
   var i = 0
   while i < text.len:
     let n = utf8Length(text, i)
@@ -187,8 +241,16 @@ func wordRightCol*(line: string, col: int): int =
 
 # Display cells.
 
+func visibleCluster*(cluster: string): string =
+  ## Never send stored literal controls to a terminal.
+  if cluster.len == 1 and cluster[0].ord < 32: return "^" & char(cluster[0].ord+64)
+  if cluster == "\x7f": return "^?"
+  if cluster.len == 2 and cluster[0] == '\xc2' and cluster[1].ord in 128..159:
+    return "<" & toHex(cluster[1].ord,2) & ">"
+  cluster
+
 func cellsOf*(cluster: string, mask = ""): int =
-  if mask.len > 0: canopyUnicode.cellWidth(mask) else: canopyUnicode.cellWidth(cluster)
+  if mask.len > 0: canopyUnicode.cellWidth(mask) else: canopyUnicode.displayWidth(visibleCluster(cluster))
 
 func columnOf*(line: string, col: int, mask = "", first = 0): int =
   ## Display cells between byte offsets `first` and `col`; `first` is the start of a visual row.
@@ -231,11 +293,32 @@ func visualRows*(line: string, index, width: int): seq[VisualRow] =
 
 # Editor.
 
+func utf16Length*(value: string): int =
+  for r in value.runes: result += (if int(r) > 0xffff: 2 else: 1)
+
+func takeUnits(value: string, units: int): string =
+  var remaining = units
+  for r in value.runes:
+    remaining -= (if int(r) > 0xffff: 2 else: 1)
+    if remaining < 0: break
+    result.add r.toUTF8
+
+func prepare(e: Editor, value: string, literal: bool): string =
+  if literal:
+    var i = 0
+    while i < value.len:
+      let n = utf8Length(value,i)
+      if n == 0: result.add "\uFFFD"
+      elif e.multiline or value[i] notin {'\n','\r'}: result.add value[i..<i+n]
+      i += max(1,n)
+  else: result = sanitize(value,e.tabWidth,e.multiline,e.newlinePolicy)
+  if e.maxUtf16 > 0: result = takeUnits(result,e.maxUtf16)
+
 func initEditor*(text = "", multiline = false, undoLimit = 100, tabWidth = 4,
-    newlinePolicy = NewlinePolicy.Space, maxGraphemes = 0): Editor =
+    newlinePolicy = NewlinePolicy.Space, maxGraphemes = 0, maxUtf16 = 0, literal = false): Editor =
   result = Editor(multiline: multiline, undoLimit: undoLimit, tabWidth: tabWidth,
-    newlinePolicy: newlinePolicy, maxGraphemes: maxGraphemes, preferred: -1, sealed: true)
-  let clean = sanitize(text, tabWidth, multiline, newlinePolicy)
+    newlinePolicy: newlinePolicy, maxUtf16: maxUtf16, maxGraphemes: maxGraphemes, preferred: -1, sealed: true)
+  let clean = result.prepare(text,literal)
   result.lines = clean.split('\n')
   result.cursor = pos(result.lines.high, result.lines[^1].len)
   result.anchor = result.cursor
@@ -276,6 +359,23 @@ func posAt*(e: Editor, offset: int): TextPos =
     rest -= line.len+1
   pos(e.lines.high, e.lines[^1].len)
 
+func extmarks*(e: Editor): lent seq[Extmark] = e.marks
+
+proc addExtmark*(e: var Editor, first,last: int, style = initStyle(), virtual = ""): int {.discardable.} =
+  ## Insertions at the start move the mark right. Insertions at the end stay outside.
+  inc e.nextMark
+  let a = e.offsetOf(e.posAt(first))
+  let b = e.offsetOf(e.posAt(last))
+  e.marks.add Extmark(id: e.nextMark, first: min(a,b), last: max(a,b),
+    style: style, virtual: sanitize(virtual,multiline = false))
+  e.nextMark
+
+proc removeExtmark*(e: var Editor, id: int) =
+  for i,mark in e.marks:
+    if mark.id == id:
+      e.marks.delete(i)
+      break
+
 func textBetween*(e: Editor, a, b: TextPos): string =
   if a.line == b.line: return e.lines[a.line][a.col..<b.col]
   result = e.lines[a.line][a.col..^1]
@@ -297,6 +397,18 @@ func endOf(start: TextPos, text: string): TextPos =
 
 proc replaceRange(e: var Editor, a, b: TextPos, text: string): TextPos =
   ## Replaces `a..b` with already-sanitized `text`; returns the end of the inserted text.
+  if e.marks.len > 0:
+    let lo = e.offsetOf(a)
+    let hi = e.offsetOf(b)
+    func shifted(at: int, right: bool): int =
+      if at < lo: at
+      elif at > hi or (at == hi and hi > lo): at + text.len - (hi-lo)
+      elif right: lo+text.len
+      else: lo
+    for m in e.marks.mitems:
+      let point = m.first == m.last
+      m.first = shifted(m.first,true)
+      m.last = max(m.first,shifted(m.last,point))
   let head = e.lines[a.line][0..<a.col]
   let tail = e.lines[b.line][b.col..^1]
   let pieces = text.split('\n')
@@ -370,6 +482,8 @@ proc seal*(e: var Editor) =
   e.sealed = true
 
 proc limitInsert(e: Editor, text: string, replaced: string): string =
+  let text = if e.maxUtf16 <= 0: text
+    else: takeUnits(text,e.maxUtf16-utf16Length(e.text)+utf16Length(replaced))
   if e.maxGraphemes <= 0: return text
   let available = e.maxGraphemes - e.clusterTotal + clusterCount(replaced.replace("\n", " "))
   if available <= 0: return ""
@@ -379,8 +493,8 @@ proc limitInsert(e: Editor, text: string, replaced: string): string =
     result.add cluster
     inc count
 
-proc insertWith(e: var Editor, text: string, kind: EditKind): bool =
-  var clean = sanitize(text, e.tabWidth, e.multiline, e.newlinePolicy)
+proc insertWith(e: var Editor, text: string, kind: EditKind, literal = false): bool =
+  var clean = e.prepare(text,literal)
   let (a, b) = e.selection
   clean = e.limitInsert(clean, e.textBetween(a, b))
   let k = if a != b: ekOther else: kind
@@ -400,6 +514,10 @@ proc insertText*(e: var Editor, text: string): bool {.discardable.} =
   e.sealed = true
   result = e.insertWith(text, ekOther)
   e.sealed = true
+
+proc insertLiteral*(e: var Editor, value: string): bool {.discardable.} =
+  ## Insert application-provided text, retaining controls as data. Paste uses insertText.
+  e.insertWith(value, ekOther, true)
 
 proc deleteSelection*(e: var Editor): bool {.discardable.} =
   if not e.hasSelection: return false
@@ -538,9 +656,10 @@ proc selectAll*(e: var Editor) =
   e.preferred = -1
   e.sealed = true
 
-proc setText*(e: var Editor, text: string) =
+proc setText*(e: var Editor, text: string, literal = false) =
   ## Replaces the whole text, moves the cursor to the end and clears undo history.
-  let clean = sanitize(text, e.tabWidth, e.multiline, e.newlinePolicy)
+  let clean = e.prepare(text,literal)
+  e.marks.setLen(0)
   e.lines = clean.split('\n')
   e.cursor = pos(e.lines.high, e.lines[^1].len)
   e.anchor = e.cursor
@@ -549,6 +668,13 @@ proc setText*(e: var Editor, text: string) =
   e.sealed = true
   e.preferred = -1
   inc e.revision
+
+proc setMaxUtf16*(e: var Editor, units: int) =
+  ## Changing the limit invalidates history that could restore too much text.
+  e.maxUtf16 = max(0,units)
+  if units > 0 and utf16Length(e.text) > units: e.setText(e.text,literal = true)
+  e.undoStack.setLen(0)
+  e.redoStack.setLen(0)
 
 proc undo*(e: var Editor): bool {.discardable.} =
   if e.undoStack.len == 0: return false

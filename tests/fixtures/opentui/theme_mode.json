@@ -1,0 +1,132 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "kind": "opentui-theme-mode",
+      "name": "black",
+      "input": {
+        "reply": "1b5d31313b7267623a303030302f303030302f3030303007"
+      },
+      "expected": {
+        "mode": "dark"
+      }
+    },
+    {
+      "kind": "opentui-theme-mode",
+      "name": "white, ended by ST",
+      "input": {
+        "reply": "1b5d31313b7267623a666666662f666666662f666666661b5c"
+      },
+      "expected": {
+        "mode": "light"
+      }
+    },
+    {
+      "kind": "opentui-theme-mode",
+      "name": "dark gray, #rrggbb",
+      "input": {
+        "reply": "1b5d31313b2331653165316507"
+      },
+      "expected": {
+        "mode": "dark"
+      }
+    },
+    {
+      "kind": "opentui-theme-mode",
+      "name": "Solarized light",
+      "input": {
+        "reply": "1b5d31313b2366646636653307"
+      },
+      "expected": {
+        "mode": "light"
+      }
+    },
+    {
+      "kind": "opentui-theme-mode",
+      "name": "pure blue",
+      "input": {
+        "reply": "1b5d31313b7267623a30302f30302f666607"
+      },
+      "expected": {
+        "mode": "dark"
+      }
+    },
+    {
+      "kind": "opentui-theme-mode",
+      "name": "one hex digit per channel",
+      "input": {
+        "reply": "1b5d31313b7267623a382f382f3807"
+      },
+      "expected": {
+        "mode": "light"
+      }
+    },
+    {
+      "kind": "opentui-theme-mode",
+      "name": "brightness 128",
+      "input": {
+        "reply": "1b5d31313b7267623a383038302f383038302f3830383007"
+      },
+      "expected": {
+        "mode": "dark"
+      },
+      "issue": "541"
+    },
+    {
+      "kind": "opentui-theme-mode",
+      "name": "brightness 128.299",
+      "input": {
+        "reply": "1b5d31313b7267623a383138312f383038302f3830383007"
+      },
+      "expected": {
+        "mode": "light"
+      },
+      "issue": "541"
+    },
+    {
+      "kind": "opentui-theme-mode",
+      "name": "brightness 128.587",
+      "input": {
+        "reply": "1b5d31313b7267623a383038302f383138312f3830383007"
+      },
+      "expected": {
+        "mode": "light"
+      },
+      "issue": "541"
+    },
+    {
+      "kind": "opentui-theme-mode",
+      "name": "brightness 128.114",
+      "input": {
+        "reply": "1b5d31313b2338303830383107"
+      },
+      "expected": {
+        "mode": "light"
+      },
+      "issue": "541"
+    },
+    {
+      "kind": "opentui-theme-mode",
+      "name": "brightness 129",
+      "input": {
+        "reply": "1b5d31313b7267623a383138312f383138312f3831383107"
+      },
+      "expected": {
+        "mode": "light"
+      },
+      "issue": "541"
+    }
+  ],
+  "format": [
+    "Theme mode conformance vectors. Core (renderer-theme-mode.test.ts) and Rust (theme.rs) run this file. A row is [name, reply, mode, issue?].",
+    "reply is an OSC 11 reply as a terminal sends it. mode is the theme mode of its background: \"dark\" or \"light\".",
+    "A background is light when its brightness (299 R + 587 G + 114 B) / 1000, computed exactly, is above 128."
+  ],
+  "dependencies": {
+    "opentui": "c958ac51041445e0ba03ddfa9487d48846f948a5"
+  },
+  "generatedBy": {
+    "command": "nim r tools/opentui/import.nim <opentui-checkout>",
+    "source": "packages/core/src/theme-mode.conformance.json"
+  }
+}

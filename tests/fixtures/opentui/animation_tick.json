@@ -1,0 +1,376 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "kind": "opentui-animation-tick",
+      "name": "idle",
+      "input": {
+        "rates": [],
+        "offsets": [],
+        "options": {}
+      },
+      "expected": {
+        "frames": 0,
+        "ticks": []
+      }
+    },
+    {
+      "kind": "opentui-animation-tick",
+      "name": "one at 20 fps",
+      "input": {
+        "rates": [
+          20
+        ],
+        "offsets": [
+          0
+        ],
+        "options": {}
+      },
+      "expected": {
+        "frames": 20,
+        "ticks": [
+          20
+        ]
+      }
+    },
+    {
+      "kind": "opentui-animation-tick",
+      "name": "one at 12.5 fps",
+      "input": {
+        "rates": [
+          12.5
+        ],
+        "offsets": [
+          0
+        ],
+        "options": {}
+      },
+      "expected": {
+        "frames": 12.6,
+        "ticks": [
+          12.6
+        ]
+      }
+    },
+    {
+      "kind": "opentui-animation-tick",
+      "name": "issue 350: 20, 12.5 and 10 fps share the 20 fps frames",
+      "input": {
+        "rates": [
+          20,
+          12.5,
+          10
+        ],
+        "offsets": [
+          0,
+          17,
+          31
+        ],
+        "options": {}
+      },
+      "expected": {
+        "frames": 20,
+        "ticks": [
+          20,
+          12.4,
+          10
+        ]
+      }
+    },
+    {
+      "kind": "opentui-animation-tick",
+      "name": "10 and 12.5 fps",
+      "input": {
+        "rates": [
+          10,
+          12.5
+        ],
+        "offsets": [
+          0,
+          23
+        ],
+        "options": {}
+      },
+      "expected": {
+        "frames": 12.6,
+        "ticks": [
+          10,
+          12.6
+        ]
+      }
+    },
+    {
+      "kind": "opentui-animation-tick",
+      "name": "25 and 20 fps",
+      "input": {
+        "rates": [
+          25,
+          20
+        ],
+        "offsets": [
+          0,
+          9
+        ],
+        "options": {}
+      },
+      "expected": {
+        "frames": 25,
+        "ticks": [
+          25,
+          20
+        ]
+      }
+    },
+    {
+      "kind": "opentui-animation-tick",
+      "name": "equal rates mounted apart tick together",
+      "input": {
+        "rates": [
+          12.5,
+          12.5
+        ],
+        "offsets": [
+          0,
+          30
+        ],
+        "options": {}
+      },
+      "expected": {
+        "frames": 12.6,
+        "ticks": [
+          12.6,
+          12.6
+        ]
+      }
+    },
+    {
+      "kind": "opentui-animation-tick",
+      "name": "OpenCode's spinners",
+      "input": {
+        "rates": [
+          25,
+          12.5,
+          12.5
+        ],
+        "offsets": [
+          0,
+          13,
+          57
+        ],
+        "options": {}
+      },
+      "expected": {
+        "frames": 25,
+        "ticks": [
+          25,
+          12.4,
+          12.4
+        ]
+      }
+    },
+    {
+      "kind": "opentui-animation-tick",
+      "name": "tolerance 0 keeps exact due times",
+      "input": {
+        "rates": [
+          20,
+          12.5,
+          10
+        ],
+        "offsets": [
+          0,
+          17,
+          31
+        ],
+        "options": {
+          "tolerance": 0
+        }
+      },
+      "expected": {
+        "frames": 30,
+        "ticks": [
+          20,
+          12.6,
+          10
+        ]
+      }
+    },
+    {
+      "kind": "opentui-animation-tick",
+      "name": "tolerance 0 with timers that fire 1 ms early",
+      "input": {
+        "rates": [
+          20
+        ],
+        "offsets": [
+          0
+        ],
+        "options": {
+          "tolerance": 0,
+          "early": true
+        }
+      },
+      "expected": {
+        "frames": 20,
+        "ticks": [
+          20
+        ]
+      }
+    },
+    {
+      "kind": "opentui-animation-tick",
+      "name": "close rates 20, 19 and 18 fps",
+      "input": {
+        "rates": [
+          20,
+          19,
+          18
+        ],
+        "offsets": [
+          0,
+          7,
+          13
+        ],
+        "options": {}
+      },
+      "expected": {
+        "frames": 20,
+        "ticks": [
+          20,
+          19,
+          18
+        ]
+      }
+    },
+    {
+      "kind": "opentui-animation-tick",
+      "name": "close rates 25, 24 and 23 fps",
+      "input": {
+        "rates": [
+          25,
+          24,
+          23
+        ],
+        "offsets": [
+          0,
+          7,
+          13
+        ],
+        "options": {}
+      },
+      "expected": {
+        "frames": 25,
+        "ticks": [
+          25,
+          24,
+          23
+        ]
+      }
+    },
+    {
+      "kind": "opentui-animation-tick",
+      "name": "above maxFps, ticks arrive as counts",
+      "input": {
+        "rates": [
+          100
+        ],
+        "offsets": [
+          0
+        ],
+        "options": {
+          "rust": [
+            60,
+            [
+              100
+            ]
+          ]
+        }
+      },
+      "expected": {
+        "frames": 62.6,
+        "ticks": [
+          100.2
+        ]
+      }
+    },
+    {
+      "kind": "opentui-animation-tick",
+      "name": "a live loop adds no frames for ticks",
+      "input": {
+        "rates": [
+          20
+        ],
+        "offsets": [
+          0
+        ],
+        "options": {
+          "live": true,
+          "rust": [
+            60,
+            [
+              20
+            ]
+          ]
+        }
+      },
+      "expected": {
+        "frames": 62.4,
+        "ticks": [
+          20
+        ]
+      }
+    },
+    {
+      "kind": "opentui-animation-bound",
+      "name": "bound",
+      "input": {
+        "seed": 350,
+        "trials": 12,
+        "seconds": 2,
+        "bases": [
+          50,
+          25,
+          20,
+          12.5
+        ],
+        "divisors": [
+          1,
+          2,
+          4
+        ],
+        "mixed": [
+          60,
+          33,
+          25,
+          24,
+          23,
+          20,
+          19,
+          18,
+          15,
+          13.3,
+          12,
+          11.5,
+          10,
+          4
+        ]
+      },
+      "expected": {}
+    }
+  ],
+  "format": [
+    "Animation tick conformance vectors. Core (renderer.scheduling.test.ts) and Rust (tests/animation.rs) run this file.",
+    "Each subscriber requests a frame in its tick, on a manual clock that steps 1 ms at a time, with frames at up to 60 per second.",
+    "A frame row is [name, rates, offsets, options, frames, ticks]: subscribers at rates (fps) mounted at offsets (ms) count frames and ticks per second over the 5 s after the first. Slower subscribers tick up to half an interval late, so close rates that never align share frames.",
+    "options: tolerance (ms) and early (timers fire 1 ms early) are Core only: Rust has no tolerance option and its timers fire on time. live adds a frame source at the frame rate cap: Core's requestLive, Rust's animate.",
+    "rust: Rust's [frames, ticks] where the frame rate cap decides them. Core's manual clock floors timer delays to whole ms, so its 60 fps cap paces frames 16 ms apart; Rust's paces them 1/60 s apart.",
+    "bound: trials of random rates, mount offsets and content frames from a Park-Miller generator; frames per second never exceed the fastest rate (at most 60) plus the content frames alone, and each subscriber gets its rate within 1 tick per second."
+  ],
+  "dependencies": {
+    "opentui": "c958ac51041445e0ba03ddfa9487d48846f948a5"
+  },
+  "generatedBy": {
+    "command": "nim r tools/opentui/import.nim <opentui-checkout>",
+    "source": "packages/core/src/tests/animation-tick.conformance.json"
+  }
+}

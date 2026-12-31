@@ -1,6 +1,6 @@
 # Shared interfaces (integrated)
 
-All runtime modules live under `src/canopy/`; `src/canopy.nim` re-exports rendering modules, never input. Focused imports include `canopy/core/layout/geometry`, `canopy/core/styling/style`, `canopy/core/text/index`, and `canopy/core/rendering/buffer`. Public objects use value semantics. Coordinates/lengths use `int`, constrained to nonnegative u16 range at geometry boundaries. Nim 2.2.0+, no runtime Rust/C dependency beyond standard OS APIs.
+All runtime modules live under `src/canopy/`; `src/canopy.nim` re-exports rendering modules, never input. Focused imports include `canopy/core/layout/geometry`, `canopy/core/styling/style`, `canopy/core/text/index`, and `canopy/core/rendering/buffer`. Public objects use value semantics. Coordinates/lengths use `int`, constrained to nonnegative u16 range at geometry boundaries. Nim 2.2.0+, no runtime Rust/C dependency beyond standard OS APIs: core is Nim only; `canopy/ext/*` modules compile bundled C from `src/canopy/vendor/<lib>/`, and nothing outside `ext/` may import them.
 
 ## Source organization
 
@@ -63,8 +63,26 @@ Backend generic contract: `draw(var B, openArray[CellUpdate])`, `flush(var B)`, 
 
 `draw` resets/autoresizes before rendering, as `beginFrame` does on its own; `applyBuffer`/`applyBufferWithCursor` present the existing current buffer. Both commit only after successful output. `getFrame`, `currentBufferMut`, `flush`, and `swapBuffers` support manual presentation: terminal `flush` emits differences only, backend `flush` flushes output, and `swapBuffers` commits without counting a frame. Cursor access, `size`, `windowSize`, `resize`, `autoresize`, `clear`, `invalidate`, and inline `insertBefore(height,proc(buffer:var Buffer))` are public. Initial blank buffers emit only actual differences, matching upstream; `invalidate` requests an explicit repaint.
 
+Render seams (Canopy extensions). `Style.fgAlpha`/`bgAlpha: Option[uint8]` belong to the color beside them: `patch` copies an overlay color with its alpha, and an overlay alpha alone restyles the base color. `Cell.setStyle` blends per channel as `(s*a + d*(255-a) + 127) div 255`, resolving non-RGB colors with `toRgb(color, channel)` through the thread's `TerminalPalette`; alpha 255 and an absent alpha store the color unchanged. `blit(dst, src, srcRect, dstPos, alpha=255)` and `blitIf(..., predicate, alpha)` take absolute coordinates and clip to both buffers. `Offscreen` holds `buffer`; `frame(var Offscreen)` borrows it. `measure(widget, width: int): int` is the height contract, found by `mixin` like `render`. `addFrameHook(terminal, onBegin: proc(frame: var Frame), onEnd: proc(frame: var Frame): bool): FrameHookId`; a frame renders at most twice.
+
+Runtime seams (Canopy extensions). `OutputSink(write, flush)` from `canopy/runtime/backends/sink`; `initAnsiBackend(sink, size, ...)` and `initInput(sink, size, capabilities)` use one in place of a file, with `sinkSize`/`resize` for the size and `feed` for input. `TerminalState.apply(reply): bool` decodes one reply and adds to `changed`; `stateQuerySequence(set[TerminalQuery])` ends with DA1 and is empty for an empty set. `Timers.after/every(now, duration, callback): TimerId`, `nextDue`, `takeDue(now)`; `Ticks.subscribe(now, fps, callback): TickId`, `nextDue`, `run(now)`. Neither reads a clock. `App.next` order after a poll: animator, replies, signals, timers, ticks. A source takes part through `takeReplies(source): seq[string]`, `write(source, data)`, `takeSignals(source): set[LifecycleSignal]` and `inputClock(source)`, each found with `compiles`.
+
+Recording (Canopy extension). `RecordingTerminal[B]` holds `inner: B` and `recording: Recording` (a ref shared with `App.recording`); it forwards every backend call, and optional ones only when `B` has them. A frame opens at the first `draw`, clear or frame-hook begin and closes at `flush`. `RecordedFrame(at, drawTime, size, clear, updates, cursor, bytes, byteCount)`; `RecordedEvent(at, event)`; times are `Duration`s since `restart`, read from `recording.clock`, which `app.record` sets to the event source's `inputClock` when it has one. `paused` drops frames, events and bytes; `restart` keeps `paused`.
+
 ## Optional input
-`canopy/runtime/terminal/input` exports `Input`, `InputParser`, `Event`, keyboard/mouse enums, and `InputCapabilities`. `initInput`, `init`/`restore` and `withInput` manage native modes and event reporting. `read` blocks; `poll(timeoutMs)` returns `Option[Event]` (zero nonblocking, negative blocking). `feed`, `nextEvent` and `drain` expose the incremental parser. Unsupported sequences retain their raw bytes. See [input](input.md) for event and capability semantics.
+`canopy/runtime/terminal/input` exports `Input`, `InputParser`, `Event`, keyboard/mouse enums, and `InputCapabilities`. `initInput`, `init`/`restore` and `withInput` manage native modes and event reporting. `read` blocks; `poll(timeoutMs)` returns `Option[Event]` (zero nonblocking, negative blocking). `feed`, `nextEvent` and `drain` expose the incremental parser. Unsupported sequences retain their raw bytes. `EscapeTimeoutMs` and `SequenceTimeoutMs` bound unfinished sequences; `enableLifecycleSignals`/`takeSignals`/`raiseDefault` report SIGINT, SIGTERM, SIGHUP, SIGTSTP and SIGCONT. See [input](input.md) for event and capability semantics.
 
 ## Reference schema (reference worker)
 Checked-in JSON fixtures: versioned root with pinned dependencies and cases. Each case has `name`, `kind`, `input`, and `expected`. Rendering expected includes `area`, row-major complete cells (`symbol`, named/tagged colors, modifiers, `skip`), `cursor` nullable, and `state` when applicable. Layout expected includes segments and spacers. Unicode expected includes graphemes and width. Define exact serialization in `docs/reference.md`; reference adapter tests translate JSON explicitly, independent of runtime JSON format.
+
+## Highlighters
+
+Highlighter receives the whole source and normalized language and returns Capture
+values with UTF-8 byte offsets. Endpoints are exclusive. The most specific dotted
+scope wins overlaps. Retain a treeHighlighter closure between calls on one thread
+to reuse syntax trees on append.
+
+A flex tree owns per-frame nodes. Layout returns one rectangle per insertion,
+including empty placeholders for hidden nodes and contents wrappers. The cache
+uses styles, geometry, child order and explicit measurement revisions. A measured
+node with no revision disables caching for that tree.

@@ -2,7 +2,7 @@
 ##
 ## Colors are truecolor values; the ANSI backend downsamples them on 256- and 16-color
 ## terminals, so one palette serves every terminal.
-import std/[os, strutils, monotimes, times]
+import std/[strutils, monotimes, times]
 
 import canopy
 import canopy/ui/animation/index as animation
@@ -16,12 +16,6 @@ var
     ## One animator for the whole app, so reduced motion applies everywhere at once.
   clock* = getMonoTime()
     ## The time of the frame being drawn; spinners and shimmer read it.
-  pillCaps* =
-    if getEnv("TERM_PROGRAM").toLowerAscii in ["ghostty", "wezterm", "rex"] or
-        getEnv("TERM").toLowerAscii.contains("kitty"): RoundCaps
-    else: SquareCaps
-    ## Rounded pill ends use Powerline glyphs, which these terminals draw without a Nerd Font.
-    ## `--round` and `--square` override the guess.
   fm* = initFocusManager()
     ## Focus for the whole app; it also tracks the pointer for hover feedback.
 
@@ -55,19 +49,14 @@ proc muted*(): Style = fg(scheme.muted)
 proc faintStyle*(): Style = fg(scheme.faint)
 proc motion*(): bool = not animator.reducedMotion
 
-proc pill*(text: string, foreground, fill: Color, bold = true): seq[Span] =
-  ## Text on a filled run with a cap at each end.
-  var style = initStyle().withFg(foreground).withBg(fill)
-  if bold: style = style.bold()
-  pill(text, style, pillCaps)
-
-proc keyHints*(text: string): seq[Span] =
-  ## Styles "key: action · key: action" help text with keys as keycap pills.
-  var hints: seq[KeyHint]
+proc keyHints*(text: string): seq[seq[Span]] =
+  ## Splits "key: action · key: action" help text into one styled hint each: the key in muted
+  ## text, the action faint.
   for hint in text.split(" · "):
     let colon = hint.find(": ")
-    hints.add(if colon < 0: ("", hint) else: (hint[0..<colon], hint[colon + 2..^1]))
-  keyHints(hints, fg(scheme.muted).withBg(scheme.raisedSurface), faintStyle(), pillCaps)
+    if colon < 0: result.add(@[initSpan(hint, faintStyle())])
+    else: result.add(@[initSpan(hint[0..<colon], muted()), initSpan(" " & hint[colon + 2..^1],
+      faintStyle())])
 
 func spansWidth*(spans: openArray[Span]): int =
   for span in spans: result += span.width

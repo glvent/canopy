@@ -201,6 +201,9 @@ func verticalSpace*(b: Block): int =
     ord(Border.Bottom in b.borders or b.hasTitle(TitlePosition.Bottom)) +
     b.padding.top + b.padding.bottom)
 
+func measure*(b: Block, width: int): int = b.verticalSpace
+  ## The `measure` contract: the rows the borders, titles and padding take with nothing inside.
+
 proc render*(b: Block, area: Rect, buf: var Buffer) =
   let a = area.intersection(buf.area)
   if a.isEmpty: return

@@ -3,6 +3,7 @@
 import std/[monotimes, times, strformat, strutils, os]
 
 import canopy
+import canopy/runtime/backends/recording
 
 let scale = if paramCount() == 0: 1 else: parseInt(paramStr(1))
 if scale < 1 or scale > 100: quit("Scale must be between 1 and 100", 1)
@@ -61,6 +62,20 @@ measure("table render (10000x6 data, 160x50 viewport)", 200):
   state.select((iteration * 47) mod rows.len)
   table.render(tableArea, tableBuffer, state)
   checksum += uint64(state.offset + tableBuffer.content[160].symbol.len)
+
+# Text writes: the same 160x50 screen with an opaque style, then with a translucent background,
+# which blends every cell and resolves colors to RGB.
+let writeArea = initRect(0, 0, 160, 50)
+var writeBuffer = initBuffer(writeArea)
+let writeLine = "Canopy native Unicode世界 café layout buffer widgets ".repeat(4)
+let opaqueStyle = initStyle().withFg(rgbColor(200, 200, 200)).withBg(rgbColor(10, 20, 30))
+measure("setStringn opaque (160x50)", 2000):
+  for y in 0..<50: discard writeBuffer.setStringn(0, y, writeLine, 160, opaqueStyle)
+  checksum += uint64(writeBuffer.content[iteration mod writeBuffer.content.len].symbol.len)
+let veilStyle = initStyle().withFg(rgbColor(200, 200, 200)).withBg(rgbColor(10, 20, 30), 128)
+measure("setStringn translucent (160x50)", 2000):
+  for y in 0..<50: discard writeBuffer.setStringn(0, y, writeLine, 160, veilStyle)
+  checksum += uint64(writeBuffer.content[iteration mod writeBuffer.content.len].bg.b)
 
 let diffArea = initRect(0, 0, 240, 80)
 var before = initBuffer(diffArea)
@@ -129,4 +144,35 @@ block:
   output.close()
   checksum += uint64(getFileSize(path) mod 1_000_003)
   removeFile(path)
+# The same 5% changed frame through a RecordingTerminal, which copies each frame's updates and
+# times it. The recording restarts each iteration so it keeps one frame; the exports then run
+# over 100 recorded frames.
+block:
+  let recording = newRecording()
+  var terminal = initTerminal(initRecordingTerminal(initTestBackend(120, 40), recording))
+  var tick = 0
+  proc changed(f: var Frame) =
+    for y in 0..<f.area.height: f.bufferMut.setString(0, y, screenText[y][0..<f.area.width])
+    for i in countup(tick mod 20, f.area.area - 1, 20):
+      f.bufferMut.content[i].setSymbol("#")
+  measure("recorded frame 5% changed (120x40)", 1000):
+    inc tick
+    recording.restart()
+    terminal.backend.inner.updates.setLen(0)
+    terminal.backend.inner.operations.setLen(0)
+    discard terminal.draw(changed)
+    checksum += uint64(recording.frames[^1].updates.len mod 7)
+  recording.restart()
+  terminal.clear()
+  for i in 0..<99:
+    inc tick
+    terminal.backend.inner.updates.setLen(0)
+    terminal.backend.inner.operations.setLen(0)
+    discard terminal.draw(changed)
+  measure("recording frameBuffer (100 frames, 120x40)", 100):
+    checksum += uint64(recording.frameBuffer().content.len mod 5)
+  measure("recording toSvg (120x40)", 100):
+    checksum += uint64(recording.toSvg().len mod 1_000_003)
+  measure("recording toAsciicast (100 frames, 120x40)", 20):
+    checksum += uint64(recording.toAsciicast().len mod 1_000_003)
 echo "checksum=", checksum

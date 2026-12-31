@@ -1,9 +1,11 @@
 ## Interaction layer workloads: registration and routing, typing, large text areas, palette
-## ranking and tree flattening. Run a release build; an optional argument scales iterations.
+## ranking, tree flattening, input parsing and timers. Run a release build; an optional argument scales iterations.
 import std/[monotimes, times, strformat, strutils, os, options]
 
 import canopy
 import canopy/ui/controls/index
+import canopy/ui/timers
+from canopy/runtime/terminal/parser import InputParser, feed, drain
 
 let scale = if paramCount() == 0: 1 else: parseInt(paramStr(1))
 if scale < 1 or scale > 100: quit("Scale must be between 1 and 100", 1)
@@ -90,5 +92,32 @@ expandAll(items)
 measure("tree sync (11110 visible nodes)", 100):
   tree.sync(items)
   checksum += uint64(tree.rows.len)
+
+# Decoding 64 KiB of mixed input: text, CSI keys, SGR mouse, a paste and Kitty keys.
+
+var stream = ""
+while stream.len < 65536:
+  stream.add "hello wörld \e[A\e[1;5C\e[<0;12;7M\e[<0;12;7m\e[200~pasted text\e[201~\e[97;5u\eOP"
+var decoder: InputParser
+measure("parse 64 KiB of mixed input", 50):
+  decoder.feed(stream)
+  checksum += uint64(decoder.drain().len)
+
+# 1000 repeating timers and four tick rates over one second of 1 ms wakes.
+
+measure("timers (1000 repeating) + ticks, 1000 wakes", 5):
+  let start = getMonoTime()
+  var timers: Timers
+  var ticks = initTicks(start)
+  var ran = 0
+  for i in 0..<1000: discard timers.every(start, initDuration(milliseconds = 10 + i mod 90))
+  for fps in [60.0, 30.0, 20.0, 10.0]:
+    discard ticks.subscribe(start, fps, proc(tick: Tick) = ran += tick.ticks)
+  for ms in 1..1000:
+    let now = start + initDuration(milliseconds = ms)
+    checksum += uint64(ord(timers.nextDue.isSome))
+    while timers.takeDue(now).isSome: inc ran
+    ticks.run(now)
+  checksum += uint64(ran)
 
 echo "checksum=", checksum

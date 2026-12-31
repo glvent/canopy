@@ -40,3 +40,37 @@ proc scrollRegionUp*[B](b: var RecordingBackend[B], top, bottom, n: int) =
 proc scrollRegionDown*[B](b: var RecordingBackend[B], top, bottom, n: int) =
   mixin scrollRegionDown
   scrollRegionDown(b.inner, top, bottom, n)
+
+proc setPointer*[B](backend: var RecordingBackend[B], shape: PointerShape) =
+  ## Set the mouse pointer shape.
+  mixin setPointer
+  when compiles(setPointer(backend.inner, shape)): setPointer(backend.inner, shape)
+
+proc setThemeUpdates*[B](backend: var RecordingBackend[B], enabled: bool) =
+  ## Subscribe to color-scheme changes for this terminal session.
+  mixin setThemeUpdates
+  when compiles(setThemeUpdates(backend.inner, enabled)): setThemeUpdates(backend.inner, enabled)
+
+proc notify*[B](backend: var RecordingBackend[B], protocol: NotificationProtocol, body: string, title = "") =
+  ## Send a desktop notification using the selected protocol.
+  mixin notify
+  when compiles(notify(backend.inner, protocol, body, title)): notify(backend.inner, protocol, body, title)
+
+proc reportStatus*[B](backend: var RecordingBackend[B], status: ProgramStatus) =
+  ## Report program status directly to the terminal.
+  mixin reportStatus
+  when compiles(reportStatus(backend.inner, status)): reportStatus(backend.inner, status)
+
+proc reportResume*[B](backend: var RecordingBackend[B], report: ProgramResume, token: string) =
+  ## Report a resume command directly to the terminal.
+  mixin reportResume
+  when compiles(reportResume(backend.inner, report, token)): reportResume(backend.inner, report, token)
+
+proc writeGraphics*[B](backend: var RecordingBackend[B], data: string) =
+  ## Send graphics commands through the configured multiplexer.
+  mixin writeGraphics
+  when compiles(writeGraphics(backend.inner, data)): writeGraphics(backend.inner, data)
+
+proc copyToClipboard*[B](backend: var RecordingBackend[B], text: string) =
+  mixin copyToClipboard
+  when compiles(copyToClipboard(backend.inner, text)): copyToClipboard(backend.inner, text)

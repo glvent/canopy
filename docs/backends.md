@@ -54,6 +54,34 @@ frames cannot desynchronize them. `ansiStyle(cell)` and
 `ansiStyle(cell, depth)` return the complete, reset-prefixed sequence for one
 cell; Reset colors add no parameters after the leading reset.
 
+### Writing to a sink
+
+`initAnsiBackend(sink, size, ...)` takes an `OutputSink` from `canopy/runtime/backends/sink`
+in place of the output file. Every byte goes to the sink's `write` proc and `flush` calls its
+`flush` proc. The backend touches no terminal mode, reports `sinkSize` as its size (assign it
+on a resize) and tracks the cursor from what it wrote. `bufferSink(target)` appends to a
+`ref string`.
+
+### Recording
+
+`initRecordingTerminal(inner, recording)` from `canopy/runtime/backends/recording` wraps any
+backend and passes every call on to it. Each flush that wrote something becomes a
+`RecordedFrame` in the shared `Recording`: the cells drawn, whether the screen was cleared
+(partial clears become blank cells), the cursor if visible, the size, the time since the
+recording started and the time the frame took. `trackFrames(terminal, recording)`, which
+`App.record` calls, also keeps frames that changed nothing. To count the bytes a frame wrote,
+give an `AnsiBackend` the sink `recordingSink(recording, downstream)`; `keepBytes = false`
+counts them without keeping them. A file-mode `AnsiBackend` writes past the sink, so its frames
+record no bytes.
+
+`paused` stops recording while calls still reach the inner backend. Frames hold only changed
+cells, so after a pause call `restart` and redraw everything (`Terminal.clear`) to make the
+next frame a full screen. `frameBuffer(i)` rebuilds the screen after frame `i` and `replay`
+draws the frames into another backend, resizing it when it can be resized. Scrolling the
+terminal region (`appendLines`, `scrollRegionUp`) reaches the inner backend but is not
+rebuilt. `toAsciicast` writes each frame's recorded bytes, or encodes its cells through an
+`AnsiBackend` when it has none.
+
 ### Synchronized output
 
 With `synchronizedOutput = true` (the default), the first cell a `draw` writes
@@ -112,3 +140,53 @@ streams and use an 80 by 24 size fallback when no console window is available.
 Custom backends may be value types. They should implement the signatures in
 `docs/interfaces.md`, treat `bottom` as exclusive in scrolling methods, and
 raise on failed operations.
+
+## Terminal protocols
+
+Use the notification protocol from the capability reply with
+    terminal.notify(caps.notification, "Build finished", "Canopy")
+
+CANOPY_NOTIFICATION_PROTOCOL accepts osc99, osc777, osc9 or off. It overrides OSC 99
+and iTerm2 replies, which take precedence over XTVERSION and environment hints. An
+unknown terminal receives no notification. Set the ANSI backend's transport to Direct,
+Tmux or Screen to override local detection. Sink backends default to Direct.
+
+Use setPointer and setThemeUpdates for mouse shape and live scheme changes. Restoration
+resets both. App refreshes foreground and background on a scheme report.
+
+reportStatus sends an OSC 7501 ProgramStatus. Only Working and Blocked accept progress
+(0 through 100). Only Blocked accepts a kind. reportResume takes a ProgramResume and a
+terminal token. Neither report passes through a multiplexer. Resume arguments are visible
+in the terminal byte stream and in recordings. Keep secrets out of them. The token itself
+is never serialized. Invalid fields raise ValueError before the first byte is written.
+
+## Split footer
+
+Pass splitFooter() as the viewport of a main-screen terminal. Its default height is 12
+rows, capped by the screen. setFooterHeight moves the live region. writeToScrollback
+queues styled lines or plain strings. A frame drains eight snapshots. Request another
+frame while pendingScrollback is positive. A ScrollbackSurface can commit a growing
+stable prefix without reprinting previous rows. Restoration drains the queue, clears
+the live rows and puts the cursor below the last committed row.
+
+The optional canopy/runtime/terminal/capture module redirects process stdout and stderr
+to one pipe. Use startCapture before terminal setup. Pass its output to both initAnsiBackend
+and initInput. Call drain while polling and submit the rows from stopCapture before
+restoring the terminal. Close the capture after restoration. See examples/agent/agent.nim
+for the order. The reader drops overflowing lines at 64 MiB and reports their count.
+Capture is process-wide. Child processes that inherit the pipe must exit or close their
+writers before stopCapture can finish. Use one capture at a time.
+
+### Width probes and terminal identity
+
+TerminalCapabilities.version retains the raw XTVERSION response. Use terminalName
+and terminalVersion for its components and widthMethod for the selected measurement
+policy. The optional widthProbeSequence writes two OSC 66 samples on row two. Use
+it only on a newly entered alternate screen with at least three rows, request a
+cursor report from the input parser and feed the replies into the same capability
+object through DA1. Normal startup never writes these samples.
+
+CANOPY_FORCE_WCWIDTH, CANOPY_FORCE_UNICODE and CANOPY_FORCE_NOZWJ override the
+reported policy. CANOPY_FORCE_EXPLICIT_WIDTH=0 disables explicit width hints.
+CANOPY_GRAPHICS=0 disables graphics inference. Direct probes and identity hints
+are separate so a later identity change can discard stale hints.

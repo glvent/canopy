@@ -76,6 +76,16 @@ suite "keymaps":
     check keys.unbindAction("global", actionId("save")) == 2
     check keys.len == 0
 
+  test "control contexts do not conflict with the contexts they layer over":
+    let keys = defaultKeymap()
+    check keys.conflicts([RadioContext, ListContext]).len == 0
+    check keys.conflicts([MenuContext, ListContext]).len == 0
+    check keys.conflicts([CheckboxContext, FocusContext]).len == 0
+    check keys.conflicts([SplitContext, FocusContext]).len == 0
+    check resolve([keys], [RadioContext, ListContext], keyEvent(KeyCode.Left)) == some(ListPrevious)
+    check resolve([keys], [MenuContext, ListContext], keyEvent(KeyCode.Enter)) == some(ListActivate)
+    check resolve([keys], [SelectContext], keyEvent(KeyCode.Down, modifiers = alt)) == some(SelectOpen)
+
   test "override layers take precedence and can disable a lower binding":
     let app = defaultKeymap()
     var control = initKeymap()

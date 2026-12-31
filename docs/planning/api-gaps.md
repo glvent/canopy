@@ -118,7 +118,8 @@ checks to each application; they are conveniences, not compatibility claims.
 `canopy/runtime/terminal/waker` adds `Waker` (`initWaker`, `wake`, `drain`, `close`, and
 `wakeFd` on POSIX) and `Input.attach`/`detach`, which make `poll` return the new
 `EventKind.Wake`. Crossterm offers no way to interrupt its `poll` from another thread; this is
-an extension, and on Windows the wake is checked every 50 ms rather than waited on.
+an extension. On Windows the waker is an event object that `poll` waits on together with the
+console, and `wakeHandle` returns it for loops that wait on other handles.
 
 ## Canopy key events and resize signal
 
@@ -195,6 +196,73 @@ row is a byte range of its line (`VisualRow`, from `visualRows`). The editor mov
 `moveRows`, and `columnOf` and `colAtColumn` measure from a row's start. Ratatui has no text
 area; this is not a compatibility claim.
 
+## Canopy App
+
+`canopy/ui/app` is an opt-in step object for the loop an application writes: `App.next` merges
+the application's deadline with the animator's next frame, polls, advances the animator, drops
+`Wake` and records end of input. It is not exported by `canopy`. Ratatui has no counterpart; this
+is an extension, not a compatibility claim.
+
+## Canopy scripted input
+
+`canopy/runtime/terminal/scripted` adds `ScriptedInput`, an event source on a virtual clock for
+in-process application tests, with `App`. `test` gains `rowText`, `rows` and `findText` for
+reading a buffer, and `events` gains `mouseEvent` and `pasteEvent`. Ratatui has no input source;
+these are extensions, not compatibility claims.
+
+## Canopy runtime seams
+
+`AnsiBackend` and `Input` gain sink constructors, so both run on a byte stream instead of a
+terminal device. `canopy/runtime/terminal/state` adds `TerminalState`, which `App.next` fills
+from terminal replies; `canopy/ui/timers` adds `Timers` and `Ticks`, which `App` exposes as
+`after`, `every` and `onTick`; `Input` reports lifecycle signals, and `App` restores the
+terminal on them and around `suspend`. `ScriptedInput` gains `drag`, `scroll` and `report`.
+`canopy/ext/*` modules compile C bundled under `canopy/vendor/`; `canopy/ext/smoke/smoke` is
+the first. None of these is exported by `canopy`. Ratatui has no counterpart; the input parser
+and tick scheduler are checked against OpenTUI fixtures, and these are extensions, not
+compatibility claims.
+
+## Canopy recording backend
+
+`canopy/runtime/backends/recording` adds `RecordingTerminal`, a backend wrapper that keeps each
+frame's cell changes, clears, cursor and draw time in a `Recording`, with the events `App.next`
+returns once `app.record` is called and the bytes a sink-mode ANSI backend wrote. It replays into
+any backend, rebuilds any frame's screen, reports frame stats and exports SVG, asciicast v2 and
+JSON. It is not exported by `canopy`. Ratatui and OpenTUI have no counterpart; this is an
+extension, not a compatibility claim.
+
+## Canopy choice controls
+
+`canopy/ui/controls/checkbox` adds `Checkbox` and `RadioGroup`, which follow the `Button`
+pattern: application-owned state, a per-frame widget and `handle` returning an `EventResult`.
+Ratatui has no interactive controls; these are extensions, not compatibility claims.
+
+## Canopy menu and select
+
+`canopy/ui/controls/menu` adds a modal popup and context menu over palette `Command` values, and
+`select` a dropdown select built on it. Ratatui has no menus; these are extensions, not
+compatibility claims.
+
+## Canopy split pane and toasts
+
+`canopy/ui/controls/splitpane` adds a two-pane layout with a movable divider, and `toast` a
+queue of timed notices with a renderer that draws rows or boxes at any corner. Ratatui leaves both to applications; these are
+extensions, not compatibility claims.
+
+## Canopy image widget
+
+`canopy/ui/widgets/image` draws raw RGBA pixels with Kitty Unicode placeholders or half
+blocks. Ratatui has no image widget; the third-party ratatui-image crate fills that role with
+its own decoders and protocols. This is an extension, not a compatibility claim, and it adds no
+image decoder or dependency.
+
+## Canopy render seams
+
+Alpha on `Style`, the color math in `canopy/core/styling/colors`, `blit`/`blitIf`, `Offscreen`,
+the `measure` contract, frame hooks and the horizontal `ScrollState` axis are Canopy
+extensions. Ratatui styles have no alpha and its buffers no compositing; a style without alpha
+takes the same path as before, so the pinned oracles are unchanged.
+
 ## Canopy animation extension
 
 `canopy/ui/animation/index` adds native tweens, easing, timelines, analytical springs,
@@ -203,3 +271,56 @@ scheduling, buffer transitions, spinner frames (`frameAt`, `Spinner`, `wakeIn`),
 motion. These are Canopy extensions,
 not Ratatui compatibility claims. See [animation contracts](../animation.md) and
 [validation](../validation/animation.md).
+
+## Terminal protocols
+
+Mouse shape, notification detection, program reports and theme subscriptions extend the
+backend contract. Unsupported optional operations are ignored. The reported width method describes terminal behavior. The application still chooses how to measure text.
+
+## Layered key sequences
+
+The opt-in interaction layer adds timed sequences and focus-aware layers. Existing Keymap
+lookups keep their caller-supplied order. ExLine parses arguments without shell quoting.
+
+## ScrollBox
+
+ScrollBox extends ScrollState with child coordinates and input handling. Its half-cell
+bar is separate from the Ratatui-compatible Scrollbar.
+
+## Split footer
+
+A split footer extends the inline viewport. Committed rows are no longer interactive.
+Output capture is explicit and affects the entire process.
+
+## Selection
+
+Frame hooks map viewport cells to the source for one logical region. Cross-region
+selection is unsupported. Clipboard helpers are optional system commands.
+
+## Markdown (roadmap 20)
+
+Tests compare 159 terminal frames from 110 documents, seven task cases and fresh parsing against streaming for 870 inputs. HTML equivalence is unverified.
+
+## Syntax highlighting (roadmap 21)
+
+The companion package under tools/grammars prepares 14 languages from pinned revisions. The query evaluator supports common equality, membership and anchored character tests. It does not implement arbitrary regular expressions or local binding analysis.
+
+## Diff and TextTable (roadmap 22)
+
+The parser displays the first patch. Myers bounds trace memory by rejecting edit distances over 4096. Intraline emphasis covers the changed middle between equal prefix and suffix graphemes.
+
+## Editor annotations (roadmap 23)
+
+Virtual text overlays existing cells and never changes document offsets. Replacing the full document clears extmarks. The UTF-16 limit is independent of maxGraphemes.
+
+## Flexbox (roadmap 24)
+
+Twenty pinned Yoga cases cover flat flex, distribution and alignment. The solver does not infer all intrinsic sizes of nested containers. Scroll overflow preserves child geometry for a caller-owned viewport.
+
+## Small widgets (roadmap 25)
+
+The FIGlet reader loads the 95 printable ASCII glyphs at full width. QR supports numeric, alphanumeric, UTF-8 byte and Shift JIS Kanji encoding with ECI. It does not implement structured append or FNC1.
+
+## Buffer effects (roadmap 26)
+
+The matrix input is RGBA. Terminal colors are opaque RGB, so the output alpha is only available from transform. The animated filters are native Canopy interpretations. Numerical equivalence to every upstream filter is unverified.

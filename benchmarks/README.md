@@ -26,6 +26,8 @@ Workloads:
 - Table: 10,000 rows × 6 columns, rendered into a 160×50 viewport; selection
   advances through the data. This measures viewport rendering and selection
   bookkeeping, not displaying all 10,000 rows simultaneously.
+- Text writes: `setStringn` fills 160×50 with mixed ASCII/Unicode text, once with an opaque
+  style and once with a translucent background that blends every cell.
 - Buffer diff: 240×80 cells, 5% with changed symbols/colors; each iteration
   constructs and counts the resulting update sequence.
 - Frames: whole `Terminal.draw` calls against `TestBackend` at 120×40 and
@@ -35,6 +37,8 @@ Workloads:
   each frame. The backend's history is cleared every iteration so it does not
   grow. One more workload runs the 5% frame through `AnsiBackend` (TrueColor,
   synchronized output) writing to a temporary file.
+- Recording: the 5% frame at 120×40 through a `RecordingTerminal`, then
+  `frameBuffer`, `toSvg` and `toAsciicast` over a 100-frame recording.
 
 Single local samples on 2026-09-05: Apple M4, arm64, 16 GiB RAM, macOS 27.0
 (26A5421a), Nim 2.2.10 (`bfeb3146d1638b39f69007a4ae5a23e23ae4e5ef`), release C
@@ -80,6 +84,41 @@ swaps, the sequence-based layout solver and the allocation-free text path, with 
 | Frame 5% changed, 240×80 | 3,528.8 | 487.2 |
 | ANSI frame 5% changed, 240×80 | 3,785.7 | 640.7 |
 
+### Text writes
+
+`setStringn` over a 160×50 buffer, opaque and with a translucent background. Recorded on
+2026-12-07 on the same machine, Nim 2.2.10, release build, `--mm:orc`, scale 1, best of five
+runs. "Before" is the commit ahead of style alpha, which has no translucent path.
+
+| Workload | Before µs | After µs |
+|---|---:|---:|
+| `setStringn` opaque, 160×50 | 251.5 | 242.5 |
+| `setStringn` translucent, 160×50 | n/a | 355.9 |
+
+The opaque difference is inside the run-to-run spread: a style without alpha takes one extra
+branch per cell.
+
+### Recording
+
+The 5% changed frame at 120×40 drawn straight to a `TestBackend` and through a
+`RecordingTerminal` around one, which copies the frame's updates and times it; the recording
+restarts each iteration. The exports then run over a 100-frame recording at 120×40:
+`frameBuffer` rebuilds the last screen from the first frame, `toSvg` draws it, and
+`toAsciicast` re-encodes every frame through an `AnsiBackend`, since the `TestBackend` wrote no
+bytes. Recorded on 2026-12-08 on the same machine, Nim 2.2.10, release build, scale 1, best of
+three runs on a busy machine.
+
+| Workload | ARC µs | ORC µs |
+|---|---:|---:|
+| Frame 5% changed, 120×40 | 205.2 | 133.3 |
+| Recorded frame 5% changed, 120×40 | 180.4 | 143.4 |
+| `frameBuffer`, 100 frames | 1,093.6 | 784.3 |
+| `toSvg`, 120×40 | 2,177.3 | 1,931.4 |
+| `toAsciicast`, 100 frames | 4,512.0 | 4,018.8 |
+
+Recording a frame costs less than the run-to-run spread. Exports cost tens of microseconds per
+frame and run once, after the session.
+
 The noninteractive gallery example, since replaced by the interactive
 `examples/showcase/`, rendered through `Terminal[TestBackend]` and printed a
 120×47 screen as plain text. It demonstrated Block, Clear, Fill, Paragraph, List, Table, Tabs, Gauge,
@@ -93,3 +132,25 @@ identical 47-line, 10,186-byte UTF-8 output.
 `nimble bench` also runs `animation_benchmarks.nim`: 1,000 active tweens and
 80×24 Unicode fade/slide/wipe/dissolve regions. Separate ARC/ORC measurements,
 checksums and timing boundaries are in [animation validation](../docs/validation/animation.md).
+
+## Content and presentation workloads
+
+Run `nim c -r -d:release --mm:orc --out:build/content_benchmarks benchmarks/content_benchmarks.nim`.
+The following measurements are from a single local run on macOS arm64 with
+Nim 2.2.10 and ORC, on 2026-12-11. They are descriptive, with no timing gate.
+The checksum was 567850.
+
+| Workload | Iterations | Mean µs |
+|---|---:|---:|
+| Layout and scroll 1,000 children | 1,000 | 0.58 |
+| Append 100 Markdown blocks and render at 60 columns | 100 | 629.39 |
+| Highlight 100 lines of Nim | 200 | 134.69 |
+| Split diff of 120 lines with one change | 100 | 428.99 |
+| Build and lay out 100 flex leaves | 1,000 | 10.52 |
+| Encode a URL with automatic QR mask selection | 100 | 58.64 |
+| Apply an invert matrix to a 100 × 30 buffer | 100 | 244.26 |
+
+An initial matrix implementation copied the entire frame when selecting the
+read buffer for each color lookup. Borrowing the buffer brought the workload
+from 213,907 µs to under 300 µs with the same checksum. Neighborhood filters
+still take one snapshot to keep results independent of traversal order.

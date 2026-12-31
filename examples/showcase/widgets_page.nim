@@ -1,9 +1,10 @@
 ## Core widgets: stateful List, Table and Scrollbar, Calendar, Paragraph, Logo, Mascot,
-## Fill, Clear, Shadow, filled blocks and a custom widget.
+## Fill, Clear, Shadow, filled blocks, an RGBA image and a custom widget.
 import std/[monotimes, strutils, times]
 
 import canopy
 import canopy/runtime/terminal/input
+import canopy/ui/widgets/image
 import common
 
 const help* = "↑/↓ or wheel: select · click: pick a row · ←/→: month · p: popup"
@@ -38,7 +39,24 @@ const catalog = [
   ("Fill / Clear", "Fill paints a region with one symbol; Clear resets it.", "no"),
   ("Shadow", "Darkens or paints the cells a widget offset exposes. Press p.", "no"),
   ("Filled block", "Solid background with soft corners; the popup and buttons use it.", "no"),
+  ("Image", "Raw RGBA pixels: Kitty placeholders where supported, half blocks elsewhere.", "no"),
   ("Custom widget", "Any type with render(widget, area, buffer) can be drawn.", "no")]
+
+proc gradientImage(): RgbaImage =
+  ## A 32×32 diagonal gradient with a transparent round hole, generated rather than decoded.
+  const size = 32
+  var pixels = newStringOfCap(size * size * 4)
+  for y in 0..<size:
+    for x in 0..<size:
+      let (dx, dy) = (x - size div 2, y - size div 2)
+      pixels.add chr(40 + x * 6)
+      pixels.add chr(200 - y * 4)
+      pixels.add chr(120 + (x + y) * 2)
+      pixels.add (if dx * dx + dy * dy < 36: '\0' else: '\xff')
+  newRgbaImage(0xCA0300, size, size, pixels)
+
+let gradient* = gradientImage()
+  ## The Kitty image id 0xCA0300 stays clear of the rounded-corner tiles at 0xCA0200.
 
 var
   listState = initListState().withSelected(0)
@@ -47,6 +65,8 @@ var
   month = initDate(now())
   popup = false
   listHit: Rect
+  images* = initImageStore(ImageProtocol.HalfBlock)
+    ## The showcase sets the protocol from the capability query; send it after each draw.
 
 proc select(index: int) =
   let i = (index + catalog.len) mod catalog.len
@@ -118,14 +138,17 @@ proc render*(frame: var Frame, area: Rect) =
   frame.renderWidget(tinyLogo(), initRect(art.x, art.y, art.width, 2))
   frame.renderWidget(initMascot(), initRect(art.x, art.y + 2, min(28, art.width), 7).intersection(art))
 
-  frame.renderWidget(panel("Custom widget + Fill/Clear"), bottom[2])
+  frame.renderWidget(panel("Custom + Fill + Image"), bottom[2])
   let side = panel("").inner(bottom[2])
   let badges = horizontal([fill(), fill()]).split(initRect(side.x, side.y, side.width, 3))
   frame.renderWidget(Badge(text: "Badge", style: accent()), badges[0])
   frame.renderWidget(Badge(text: "Custom", style: initStyle().withFg(ColorKind.Yellow)), badges[1])
-  let tile = initRect(side.x, side.y + 3, side.width, max(0, side.height - 3))
+  let lower = horizontal([fill(), length(min(10, side.width div 2))])
+    .split(initRect(side.x, side.y + 3, side.width, max(0, side.height - 3)))
+  let tile = lower[0]
+  initImage(gradient).render(lower[1].inner(initMargin(1, 0)), frame.buffer[], images)
   frame.renderWidget(initFill("░").withStyle(accent().dim()), tile)
-  let inset = tile.inner(initMargin(4, 1))
+  let inset = tile.inner(initMargin(3, 1))
   frame.renderWidget(initClear(), inset)
   frame.renderWidget(initParagraph("Fill + Clear").centered(), inset)
 

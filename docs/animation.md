@@ -179,7 +179,8 @@ destination is untouched. A change to the requested region or backing buffer
 area ends the transition and shows the new layout immediately. Apply to a fresh
 frame each time, never to the preceding effect output.
 
-`Fade` needs a `Palette` closure to resolve named/indexed/default colors to RGB.
+`Fade` needs a `Palette` closure to resolve named/indexed/default colors to RGB;
+`terminalPaletteResolver()` returns one backed by the thread's `terminalPalette`.
 Its `ColorChannel` argument distinguishes foreground/background/underline
 defaults. All three channels are resolved; no terminal theme is inferred.
 RGB-only cells need no palette. Invalid resolution raises `ValueError` before
@@ -195,6 +196,6 @@ marks progress smoothing as decorative while its job simulation keeps running.
 
 Run `nim r examples/showcase/showcase.nim` and open the Motion page for effects, direction,
 pause/restart, sequence/spring demos and mouse controls. `m` toggles reduced motion
-on every page. `nimble docs` generates the separate animation API alongside the
-rendering and input APIs. See [animation validation](validation/animation.md)
+on every page. The animation API is part of the
+[API documentation](https://glvent.github.io/canopy/) that `nimble docs` builds. See [animation validation](validation/animation.md)
 for executed checks and platform limits.
