@@ -1,0 +1,26 @@
+name: Set up cached Nim
+description: Reuse the Nim compiler and bundled tools across jobs for the same platform.
+inputs:
+  nim-version:
+    description: Exact Nim version to install
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@v4
+      id: toolchain
+      with:
+        path: .nim_runtime
+        key: nim-toolchain-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.nim-version }}
+    - uses: jiro4989/setup-nim-action@v2
+      if: steps.toolchain.outputs.cache-hit != 'true'
+      with:
+        nim-version: ${{ inputs.nim-version }}
+        nim-install-directory: .nim_runtime
+        repo-token: ${{ github.token }}
+    - name: Add cached tools to PATH
+      if: steps.toolchain.outputs.cache-hit == 'true'
+      shell: pwsh
+      run: |
+        Join-Path $env:GITHUB_WORKSPACE '.nim_runtime/bin' >> $env:GITHUB_PATH
+        Join-Path $HOME '.nimble/bin' >> $env:GITHUB_PATH
