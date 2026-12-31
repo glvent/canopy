@@ -9,13 +9,15 @@ permissions:
   contents: read
 jobs:
   build:
+    concurrency:
+      group: docs-build-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: jiro4989/setup-nim-action@v2
+      - uses: ./.github/actions/setup-nim
         with:
           nim-version: '2.2.10'
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
       # Documentation warnings, such as a broken link, fail this step.
       - run: nimble docs
       - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
